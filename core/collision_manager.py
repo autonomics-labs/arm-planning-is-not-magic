@@ -1,768 +1,439 @@
 """
-Collision management abstraction.
+Collision checking (docs/03_collision_checking.md).
 
-This module isolates collision checking from:
-- Planning
-- State spaces
-- Timing
+One idea runs this whole file:
 
-This mirrors real systems where collision checking is a service,
-not a planner responsibility.
+    The robot is a chain of CAPSULES (a line segment with a radius, like a sausage).
+    A configuration q is in collision when some capsule gets closer to something than
+    its radius. So every check is the same question:
+
+        distance(capsule axis segment, thing) <= capsule radius ?
+
+"Thing" is an obstacle shape (box, sphere, cylinder), the floor, or another capsule of
+the same robot (self-collision).
+
+Why capsules? The distance to a segment is cheap and exact, and a capsule hugs a robot link
+much better than a box. Why exact distances instead of "sample a few points along the
+link"? Because sampling misses thin obstacles that slip between the samples (issue #12).
+
+The planner calls this thousands of times per query (it is OMPL's "is q valid?"), so the
+work is vectorized with NumPy: one call handles every capsule against every shape of a type.
 """
 
 import math
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from collections import deque
+from typing import List, Optional, Sequence
 
 import numpy as np
 
 from core.robot_model import RobotModel
 
+# ---------------------------------------------------------------------------
+# Obstacle shapes
+# ---------------------------------------------------------------------------
+
 
 class CollisionShape(ABC):
-    """Abstract base class for collision shapes."""
+    """A solid, convex obstacle.
+
+    A new shape only has to answer one question: how far is each point from me
+    (0 if the point is inside)? Everything else follows from that:
+
+    - ``segment_distances`` finds each capsule axis's closest approach by searching along
+      the segment. The shape is convex, so distance along a straight line is a convex
+      (bowl-shaped) function of position, and the search cannot get stuck in a false dip.
+    - Shapes with a closed-form answer (Sphere, Box) override ``segment_distances`` to be
+      exact and fast, handling every shape of their type in one NumPy call.
+    - ``bounds`` (optional) gives an axis-aligned box around the shape, so the collision
+      manager can skip the exact distance for shapes that are obviously far away.
+    """
+
+    def bounds(self):
+        """(lowest corner, highest corner) of a box enclosing the shape.
+
+        The default is "everywhere", which is always correct, just never lets a check be
+        skipped. Override it for speed.
+        """
+        return np.full(3, -np.inf), np.full(3, np.inf)
 
     @abstractmethod
+    def distance_to_points(self, points: np.ndarray) -> np.ndarray:
+        """Distance from each point (array of shape (..., 3)) to this solid shape, 0 inside."""
+
+    @classmethod
+    def segment_distances(cls, shapes: Sequence["CollisionShape"], p1: np.ndarray,
+                          p2: np.ndarray, max_distance: float = np.inf) -> np.ndarray:
+        """Distance from every segment p1[j] -> p2[j] to every shape: array (len(shapes), N).
+
+        Distances above ``max_distance`` only need to be reported as "too far" (any value
+        > max_distance), which lets far-away segments skip the search.
+
+        Default: a golden-section search for each segment's closest point.
+          1. Skip what is clearly far. Moving along a segment changes the distance at most as
+             fast as you move, so no point of a segment is closer than
+             distance(midpoint) - half_length.
+          2. For the rest, keep a bracket [lo, hi] that must contain the closest point and
+             shrink it by 0.618 per step, reusing one probe each time; 35 steps leave about
+             5e-8 of the segment.
+        """
+        p1, p2 = np.asarray(p1, dtype=float), np.asarray(p2, dtype=float)
+        g = (np.sqrt(5.0) - 1.0) / 2.0
+        result = np.empty((len(shapes), len(p1)))
+        for k, shape in enumerate(shapes):
+            mid_distance = shape.distance_to_points((p1 + p2) / 2.0)
+            half_length = np.linalg.norm(p2 - p1, axis=-1) / 2.0
+            result[k] = mid_distance                          # step 1: good enough if far
+            near = np.flatnonzero(mid_distance - half_length <= max_distance)
+            if near.size == 0:
+                continue
+            a_pts, b_pts = p1[near], p2[near]
+
+            def dist_at(t, shape=shape, a_pts=a_pts, b_pts=b_pts):
+                return shape.distance_to_points(a_pts + t[:, None] * (b_pts - a_pts))
+
+            lo, hi = np.zeros(near.size), np.ones(near.size)
+            x1, x2 = hi - g, lo + g                           # two probes inside [lo, hi]
+            f1, f2 = dist_at(x1), dist_at(x2)
+            for _ in range(35):
+                left = f1 <= f2                  # minimum is left of x2: drop (x2, hi]
+                hi, lo = np.where(left, x2, hi), np.where(left, lo, x1)   # else drop [lo, x1)
+                # Thanks to the golden ratio, the surviving probe is one of the new probes;
+                # only one new distance is needed per step.
+                kept_x, kept_f = np.where(left, x1, x2), np.where(left, f1, f2)
+                new_x = np.where(left, hi - g * (hi - lo), lo + g * (hi - lo))
+                new_f = dist_at(new_x)
+                x1, f1 = np.where(left, new_x, kept_x), np.where(left, new_f, kept_f)
+                x2, f2 = np.where(left, kept_x, new_x), np.where(left, kept_f, new_f)
+            ends = np.minimum(dist_at(np.zeros(near.size)), dist_at(np.ones(near.size)))
+            result[k, near] = np.minimum(np.minimum(f1, f2), ends)
+        return result
+
+    # Convenience checks used by demos and tests ---------------------------------
+
     def check_point(self, point: np.ndarray) -> bool:
-        """Check if a point is inside the shape."""
-        pass
+        """True if the point is inside (or on the surface of) the shape."""
+        return bool(self.distance_to_points(np.asarray(point, dtype=float)) <= 0.0)
 
-    @abstractmethod
+    def check_capsule(self, p1: np.ndarray, p2: np.ndarray, radius: float) -> bool:
+        """True if the capsule (segment p1 -> p2 with this radius) touches the shape."""
+        p1 = np.asarray(p1, dtype=float).reshape(1, 3)
+        p2 = np.asarray(p2, dtype=float).reshape(1, 3)
+        return bool(type(self).segment_distances([self], p1, p2, radius)[0, 0] <= radius)
+
     def get_type(self) -> str:
-        """Return the type of shape."""
-        pass
+        """Short name of the shape, e.g. 'box'."""
+        return type(self).__name__.lower()
+
+
+class Sphere(CollisionShape):
+    """Solid sphere."""
+
+    def __init__(self, center: np.ndarray, radius: float):
+        self.center = np.array(center, dtype=float)
+        self.radius = float(radius)
+
+    def bounds(self):
+        return self.center - self.radius, self.center + self.radius
+
+    def distance_to_points(self, points: np.ndarray) -> np.ndarray:
+        return np.maximum(np.linalg.norm(points - self.center, axis=-1) - self.radius, 0.0)
+
+    @classmethod
+    def segment_distances(cls, shapes, p1, p2, max_distance=np.inf):
+        """Exact. The point of a segment closest to a sphere is the one closest to its center:
+        project the center onto the segment's line and clamp to the segment's ends."""
+        centers = np.array([s.center for s in shapes])[:, None, :]       # (S, 1, 3)
+        radii = np.array([s.radius for s in shapes])[:, None]            # (S, 1)
+        d = p2 - p1                                                      # (N, 3)
+        dd = np.sum(d * d, axis=-1)                                      # 0 for a point
+        t = np.sum((centers - p1) * d, axis=-1) / np.where(dd > 0.0, dd, 1.0)
+        closest = p1 + np.clip(t, 0.0, 1.0)[..., None] * d               # (S, N, 3)
+        return np.maximum(np.linalg.norm(closest - centers, axis=-1) - radii, 0.0)
 
 
 class Box(CollisionShape):
-    """Axis-aligned box collision shape."""
+    """Solid axis-aligned box."""
 
     def __init__(self, center: np.ndarray, size: np.ndarray):
-        """
-        Initialize box.
-
-        Args:
-            center: Center position (3,)
-            size: Size along each axis (3,)
-        """
         self.center = np.array(center, dtype=float)
         self.size = np.array(size, dtype=float)
         self.min_corner = self.center - self.size / 2.0
         self.max_corner = self.center + self.size / 2.0
-        self._mn0 = float(self.min_corner[0])
-        self._mn1 = float(self.min_corner[1])
-        self._mn2 = float(self.min_corner[2])
-        self._mx0 = float(self.max_corner[0])
-        self._mx1 = float(self.max_corner[1])
-        self._mx2 = float(self.max_corner[2])
 
-    def check_point(self, point: np.ndarray) -> bool:
-        """Check if point is inside box."""
-        return (
-            self._mn0 <= float(point[0]) <= self._mx0
-            and self._mn1 <= float(point[1]) <= self._mx1
-            and self._mn2 <= float(point[2]) <= self._mx2
-        )
+    def bounds(self):
+        return self.min_corner, self.max_corner
 
-    def check_capsule(self, p1: np.ndarray, p2: np.ndarray, radius: float) -> bool:
-        """Check if a capsule (segment p1→p2 with given radius) intersects this box."""
-        return self._check_capsule_coords(
-            float(p1[0]), float(p1[1]), float(p1[2]),
-            float(p2[0]), float(p2[1]), float(p2[2]),
-            radius,
-        )
+    def distance_to_points(self, points: np.ndarray) -> np.ndarray:
+        # On each axis: how far the point sticks out past the box (0 if within that slab).
+        overhang = np.maximum(np.maximum(self.min_corner - points, points - self.max_corner), 0.0)
+        return np.linalg.norm(overhang, axis=-1)
 
-    def _check_capsule_coords(
-        self,
-        x1: float,
-        y1: float,
-        z1: float,
-        x2: float,
-        y2: float,
-        z2: float,
-        radius: float,
-    ) -> bool:
-        """Fast scalar capsule check against this AABB using unpacked float coordinates."""
-        if (x1 < self._mn0 - radius and x2 < self._mn0 - radius) or (
-            x1 > self._mx0 + radius and x2 > self._mx0 + radius
-        ):
-            return False
-        if (y1 < self._mn1 - radius and y2 < self._mn1 - radius) or (
-            y1 > self._mx1 + radius and x2 > self._mx1 + radius
-        ):
-            return False
-        if (z1 < self._mn2 - radius and z2 < self._mn2 - radius) or (
-            z1 > self._mx2 + radius and z2 > self._mx2 + radius
-        ):
-            return False
-        return self._segment_box_dist_sq_coords(x1, y1, z1, x2, y2, z2) <= radius * radius
+    @classmethod
+    def segment_distances(cls, shapes, p1, p2, max_distance=np.inf):
+        """Exact segment-to-box distance for every box and every segment at once.
 
-    def _segment_box_distance_squared(self, p1: np.ndarray, p2: np.ndarray) -> float:
-        """Exact squared distance from line segment p1→p2 to this axis-aligned box."""
-        return self._segment_box_dist_sq_coords(
-            float(p1[0]), float(p1[1]), float(p1[2]),
-            float(p2[0]), float(p2[1]), float(p2[2]),
-        )
-
-    def _segment_box_dist_sq_coords(
-        self,
-        x1: float,
-        y1: float,
-        z1: float,
-        x2: float,
-        y2: float,
-        z2: float,
-    ) -> float:
-        """Exact squared distance from segment (x1,y1,z1)→(x2,y2,z2) to this AABB."""
-        dx = x2 - x1
-        dy = y2 - y1
-        dz = z2 - z1
-        mn0, mn1, mn2 = self._mn0, self._mn1, self._mn2
-        mx0, mx1, mx2 = self._mx0, self._mx1, self._mx2
-
-        # Collect parameter breakpoints where the segment crosses any AABB slab boundary;
-        # between adjacent breakpoints the squared distance is a single smooth quadratic.
-        ts = [0.0, 1.0]
-        if dx != 0.0:
-            inv = 1.0 / dx
-            t = (mn0 - x1) * inv
-            if 0.0 < t < 1.0:
-                ts.append(t)
-            t = (mx0 - x1) * inv
-            if 0.0 < t < 1.0:
-                ts.append(t)
-        if dy != 0.0:
-            inv = 1.0 / dy
-            t = (mn1 - y1) * inv
-            if 0.0 < t < 1.0:
-                ts.append(t)
-            t = (mx1 - y1) * inv
-            if 0.0 < t < 1.0:
-                ts.append(t)
-        if dz != 0.0:
-            inv = 1.0 / dz
-            t = (mn2 - z1) * inv
-            if 0.0 < t < 1.0:
-                ts.append(t)
-            t = (mx2 - z1) * inv
-            if 0.0 < t < 1.0:
-                ts.append(t)
-        if len(ts) > 2:
-            ts.sort()
-
-        ex = mn0 - x1 if x1 < mn0 else (x1 - mx0 if x1 > mx0 else 0.0)
-        ey = mn1 - y1 if y1 < mn1 else (y1 - mx1 if y1 > mx1 else 0.0)
-        ez = mn2 - z1 if z1 < mn2 else (z1 - mx2 if z1 > mx2 else 0.0)
-        best = ex * ex + ey * ey + ez * ez
-        if best == 0.0:
-            return 0.0
-
-        for i in range(len(ts) - 1):
-            a = ts[i]
-            b = ts[i + 1]
-            if b - a <= 1e-15:
-                continue
-            tm = 0.5 * (a + b)
-            px = x1 + tm * dx
-            py = y1 + tm * dy
-            pz = z1 + tm * dz
-            num = 0.0
-            den = 0.0
-            if px < mn0:
-                num += (x1 - mn0) * dx
-                den += dx * dx
-            elif px > mx0:
-                num += (x1 - mx0) * dx
-                den += dx * dx
-            if py < mn1:
-                num += (y1 - mn1) * dy
-                den += dy * dy
-            elif py > mx1:
-                num += (y1 - mx1) * dy
-                den += dy * dy
-            if pz < mn2:
-                num += (z1 - mn2) * dz
-                den += dz * dz
-            elif pz > mx2:
-                num += (z1 - mx2) * dz
-                den += dz * dz
-            if den > 0.0:
-                t_star = -num / den
-                if a <= t_star <= b:
-                    # f(t) is convex on [0, 1]; a stationary point is the global minimum.
-                    qx = x1 + t_star * dx
-                    qy = y1 + t_star * dy
-                    qz = z1 + t_star * dz
-                    ex = mn0 - qx if qx < mn0 else (qx - mx0 if qx > mx0 else 0.0)
-                    ey = mn1 - qy if qy < mn1 else (qy - mx1 if qy > mx1 else 0.0)
-                    ez = mn2 - qz if qz < mn2 else (qz - mx2 if qz > mx2 else 0.0)
-                    return ex * ex + ey * ey + ez * ez
-            qx = x1 + b * dx
-            qy = y1 + b * dy
-            qz = z1 + b * dz
-            ex = mn0 - qx if qx < mn0 else (qx - mx0 if qx > mx0 else 0.0)
-            ey = mn1 - qy if qy < mn1 else (qy - mx1 if qy > mx1 else 0.0)
-            ez = mn2 - qz if qz < mn2 else (qz - mx2 if qz > mx2 else 0.0)
-            d = ex * ex + ey * ey + ez * ez
-            if d < best:
-                best = d
-                if best == 0.0:
-                    return 0.0
-        return best
-
-    def get_type(self) -> str:
-        return "box"
-
-
-class Sphere(CollisionShape):
-    """Sphere collision shape."""
-
-    def __init__(self, center: np.ndarray, radius: float):
+        Walk along the segment x(t) = p1 + t*d. On each axis the overhang past the box is
+        piecewise linear in t: its formula changes only where x(t) crosses one of the box's
+        six face planes. Cut [0, 1] at those crossings. Inside each piece the squared distance
+        is an ordinary quadratic in t, so its minimum is the quadratic's stationary point,
+        clamped to the piece. The answer is the smallest of the per-piece minima.
         """
-        Initialize sphere.
+        lo = np.array([s.min_corner for s in shapes])[:, None, :]        # (S, 1, 3)
+        hi = np.array([s.max_corner for s in shapes])[:, None, :]
+        d = p2 - p1                                                      # (N, 3)
+        moving = d != 0.0                    # a coordinate that never changes crosses nothing
+        safe_d = np.where(moving, d, 1.0)
 
-        Args:
-            center: Center position (3,)
-            radius: Sphere radius
-        """
-        self.center = np.array(center, dtype=float)
-        self.radius = float(radius)
-        self._cx = float(self.center[0])
-        self._cy = float(self.center[1])
-        self._cz = float(self.center[2])
+        # 1. Cut points: where the segment crosses each face plane (clamped into [0, 1]).
+        crossings = np.where(moving, (lo - p1) / safe_d, 0.0), np.where(moving, (hi - p1) / safe_d, 0.0)
+        S, N = lo.shape[0], len(p1)
+        cuts = np.sort(np.concatenate(
+            [np.zeros((S, N, 1)), np.clip(np.concatenate(crossings, axis=-1), 0.0, 1.0),
+             np.ones((S, N, 1))], axis=-1))
+        a, b = cuts[..., :-1], cuts[..., 1:]                             # 7 pieces: (S, N, 7)
 
-    def check_point(self, point: np.ndarray) -> bool:
-        """Check if point is inside sphere."""
-        ex = float(point[0]) - self._cx
-        ey = float(point[1]) - self._cy
-        ez = float(point[2]) - self._cz
-        return ex * ex + ey * ey + ez * ez <= self.radius * self.radius
+        # 2. On each piece, which face (if any) is the point outside of, per axis?
+        #    Test at the middle of the piece; nan means "within the slab on this axis".
+        lo4, hi4 = lo[:, :, None, :], hi[:, :, None, :]
+        mid = p1[:, None, :] + ((a + b) / 2.0)[..., None] * d[:, None, :]    # (S, N, 7, 3)
+        face = np.where(mid < lo4, lo4, np.where(mid > hi4, hi4, np.nan))
+        outside = ~np.isnan(face)
 
-    def check_capsule(self, p1: np.ndarray, p2: np.ndarray, capsule_radius: float) -> bool:
-        """Check if a capsule intersects this sphere."""
-        return self._check_capsule_coords(
-            float(p1[0]), float(p1[1]), float(p1[2]),
-            float(p2[0]), float(p2[1]), float(p2[2]),
-            capsule_radius,
-        )
+        # 3. On the piece, squared distance = sum over outside axes of (p1 + t*d - face)^2.
+        #    Setting its derivative to 0: t* = -sum((p1 - face) * d) / sum(d * d).
+        offset = np.where(outside, p1[:, None, :] - face, 0.0)
+        slope = np.where(outside, d[:, None, :], 0.0)
+        num, den = -np.sum(offset * slope, axis=-1), np.sum(slope * slope, axis=-1)
+        t_star = np.where(den > 0.0, num / np.where(den > 0.0, den, 1.0), a)
+        t_star = np.clip(t_star, a, b)
 
-    def _check_capsule_coords(
-        self,
-        x1: float,
-        y1: float,
-        z1: float,
-        x2: float,
-        y2: float,
-        z2: float,
-        capsule_radius: float,
-    ) -> bool:
-        """Fast scalar capsule check against this sphere using unpacked float coordinates."""
-        dx = x2 - x1
-        dy = y2 - y1
-        dz = z2 - z1
-        seg_len_sq = dx * dx + dy * dy + dz * dz
-        if seg_len_sq <= 1e-20:
-            ex = x1 - self._cx
-            ey = y1 - self._cy
-            ez = z1 - self._cz
-        else:
-            t = ((self._cx - x1) * dx + (self._cy - y1) * dy + (self._cz - z1) * dz) / seg_len_sq
-            if t < 0.0:
-                t = 0.0
-            elif t > 1.0:
-                t = 1.0
-            ex = x1 + t * dx - self._cx
-            ey = y1 + t * dy - self._cy
-            ez = z1 + t * dz - self._cz
-        r_sum = self.radius + capsule_radius
-        return ex * ex + ey * ey + ez * ez <= r_sum * r_sum
-
-    def _closest_point_on_segment(self, p1: np.ndarray, p2: np.ndarray, point: np.ndarray) -> np.ndarray:
-        """Return the closest point on segment p1→p2 to the given point."""
-        seg = p2 - p1
-        seg_len_sq = float(np.dot(seg, seg))
-        if seg_len_sq < 1e-10:
-            return p1.copy()
-        t = float(np.dot(point - p1, seg)) / seg_len_sq
-        t = max(0.0, min(1.0, t))
-        return p1 + t * seg
-
-    def get_type(self) -> str:
-        return "sphere"
+        # 4. Distance at each piece's best point; keep the smallest.
+        points = p1[:, None, :] + t_star[..., None] * d[:, None, :]
+        overhang = np.maximum(np.maximum(lo4 - points, points - hi4), 0.0)
+        return np.min(np.linalg.norm(overhang, axis=-1), axis=-1)
 
 
 class Cylinder(CollisionShape):
-    """Cylinder collision shape (axis-aligned along Z)."""
+    """Solid cylinder with its axis along world Z.
+
+    Segment-to-cylinder distance has no neat closed form, so this shape just says how far a
+    point is and relies on the default search in CollisionShape.segment_distances.
+    """
 
     def __init__(self, center: np.ndarray, radius: float, height: float):
-        """
-        Initialize cylinder.
-
-        Args:
-            center: Center position (3,)
-            radius: Cylinder radius
-            height: Cylinder height (along Z axis)
-        """
         self.center = np.array(center, dtype=float)
         self.radius = float(radius)
         self.height = float(height)
         self.z_min = float(self.center[2] - self.height / 2.0)
         self.z_max = float(self.center[2] + self.height / 2.0)
-        self._cx = float(self.center[0])
-        self._cy = float(self.center[1])
 
-    def check_point(self, point: np.ndarray) -> bool:
-        """Check if point is inside cylinder."""
-        pz = float(point[2])
-        if not (self.z_min <= pz <= self.z_max):
-            return False
-        dx = float(point[0]) - self._cx
-        dy = float(point[1]) - self._cy
-        return dx * dx + dy * dy <= self.radius * self.radius
+    def bounds(self):
+        r = np.array([self.radius, self.radius, self.height / 2.0])
+        return self.center - r, self.center + r
 
-    def _segment_cylinder_distance_squared(self, p1: np.ndarray, p2: np.ndarray) -> float:
-        """Exact squared distance from line segment p1→p2 to this solid Z-aligned cylinder."""
-        return self._segment_cylinder_dist_sq_coords(
-            float(p1[0]), float(p1[1]), float(p1[2]),
-            float(p2[0]), float(p2[1]), float(p2[2]),
-        )
+    def distance_to_points(self, points: np.ndarray) -> np.ndarray:
+        # Outside the round wall (radially) and/or beyond a flat cap (vertically).
+        radial = np.linalg.norm(points[..., :2] - self.center[:2], axis=-1) - self.radius
+        vertical = np.maximum(self.z_min - points[..., 2], points[..., 2] - self.z_max)
+        return np.hypot(np.maximum(radial, 0.0), np.maximum(vertical, 0.0))
 
-    def _segment_cylinder_dist_sq_coords(
-        self,
-        px1: float,
-        py1: float,
-        z1: float,
-        px2: float,
-        py2: float,
-        z2: float,
-    ) -> float:
-        """Exact squared distance from segment (px1,py1,z1)→(px2,py2,z2) to this Z cylinder."""
-        x1 = px1 - self._cx
-        y1 = py1 - self._cy
-        dx = px2 - px1
-        dy = py2 - py1
-        dz = z2 - z1
-        R = self.radius
-        z_min = self.z_min
-        z_max = self.z_max
 
-        a_xy = dx * dx + dy * dy
-        b_xy = x1 * dx + y1 * dy
-        c_xy = x1 * x1 + y1 * y1
+# ---------------------------------------------------------------------------
+# Self-collision: capsule vs capsule
+# ---------------------------------------------------------------------------
 
-        # Quick check: segment overlap with [z_min, z_max] (zero Z error)
-        if dz == 0.0:
-            tz0, tz1 = (0.0, 1.0) if (z_min <= z1 <= z_max) else (1.0, 0.0)
-        else:
-            t_a = (z_min - z1) / dz
-            t_b = (z_max - z1) / dz
-            if t_a > t_b:
-                t_a, t_b = t_b, t_a
-            tz0 = 0.0 if t_a < 0.0 else t_a
-            tz1 = 1.0 if t_b > 1.0 else t_b
-        if tz0 <= tz1:
-            t_rad = 0.0 if a_xy == 0.0 else -b_xy / a_xy
-            if t_rad < tz0:
-                t_rad = tz0
-            elif t_rad > tz1:
-                t_rad = tz1
-            if c_xy + 2.0 * b_xy * t_rad + a_xy * t_rad * t_rad <= R * R:
-                return 0.0
 
-        # Degenerate vertical segment (a_xy == 0)
-        if a_xy == 0.0:
-            r = math.sqrt(c_xy)
-            dr = r - R if r > R else 0.0
-            z_lo = z1 if dz >= 0.0 else z1 + dz
-            z_hi = z1 + dz if dz >= 0.0 else z1
-            ez = z_min - z_hi if z_hi < z_min else (z_lo - z_max if z_lo > z_max else 0.0)
-            return dr * dr + ez * ez
+def segment_segment_distance(p1, q1, p2, q2) -> float:
+    """Closest distance between segment p1 -> q1 and segment p2 -> q2 (3D points).
 
-        # Degenerate horizontal segment (dz == 0)
-        if dz == 0.0:
-            t_rad = -b_xy / a_xy
-            if t_rad < 0.0:
-                t_rad = 0.0
-            elif t_rad > 1.0:
-                t_rad = 1.0
-            r_sq = c_xy + 2.0 * b_xy * t_rad + a_xy * t_rad * t_rad
-            r = math.sqrt(r_sq) if r_sq > 0.0 else 0.0
-            dr = r - R if r > R else 0.0
-            ez = z_min - z1 if z1 < z_min else (z1 - z_max if z1 > z_max else 0.0)
-            return dr * dr + ez * ez
+    Points on the segments are p1 + s*d1 and p2 + t*d2 with s, t in [0, 1]. The squared gap
+    is a quadratic in (s, t). Find the best s with t free, clamp it, take the best t for that
+    s, and if t falls off its segment, pin t to that end and re-solve s
+    (Ericson, "Real-Time Collision Detection", section 5.1.9).
 
-        def _dist_sq_at(t: float) -> float:
-            r_sq = c_xy + 2.0 * b_xy * t + a_xy * t * t
-            r = math.sqrt(r_sq) if r_sq > 0.0 else 0.0
-            dr = r - R if r > R else 0.0
-            z = z1 + t * dz
-            ez = z_min - z if z < z_min else (z - z_max if z > z_max else 0.0)
-            return dr * dr + ez * ez
+    Plain Python floats on purpose: self-collision only ever asks about a handful of pairs,
+    and for so few, Python arithmetic beats NumPy's per-call overhead (about 4x here).
+    """
+    p1, q1, p2, q2 = ([float(x) for x in v] for v in (p1, q1, p2, q2))
+    d1, d2, r = _sub(q1, p1), _sub(q2, p2), _sub(p1, p2)
+    a, e, b = _dot(d1, d1), _dot(d2, d2), _dot(d1, d2)
+    c, f = _dot(d1, r), _dot(d2, r)
+    tiny = 1e-12                                     # "zero length" / "parallel" threshold
 
-        # Breakpoints partition [0, 1] into smooth convex pieces
-        ts = [0.0, 1.0]
-        t_z0 = (z_min - z1) / dz
-        if 0.0 < t_z0 < 1.0:
-            ts.append(t_z0)
-        t_z1 = (z_max - z1) / dz
-        if 0.0 < t_z1 < 1.0:
-            ts.append(t_z1)
-        disc = b_xy * b_xy - a_xy * (c_xy - R * R)
-        if disc > 0.0:
-            sq = math.sqrt(disc)
-            tr1 = (-b_xy - sq) / a_xy
-            if 0.0 < tr1 < 1.0:
-                ts.append(tr1)
-            tr2 = (-b_xy + sq) / a_xy
-            if 0.0 < tr2 < 1.0:
-                ts.append(tr2)
-        ts.sort()
+    if a <= tiny and e <= tiny:                      # both are points
+        s = t = 0.0
+    elif a <= tiny:                                  # first is a point: project it
+        s, t = 0.0, _clamp01(f / e)
+    elif e <= tiny:                                  # second is a point: project it
+        s, t = _clamp01(-c / a), 0.0
+    else:
+        denom = a * e - b * b                        # 0 when the segments are parallel
+        s = _clamp01((b * f - c * e) / denom) if denom > tiny else 0.0
+        t = (b * s + f) / e
+        if t < 0.0:
+            t, s = 0.0, _clamp01(-c / a)
+        elif t > 1.0:
+            t, s = 1.0, _clamp01((b - c) / a)
 
-        best = _dist_sq_at(0.0)
-        for t in ts[1:]:
-            d = _dist_sq_at(t)
-            if d < best:
-                best = d
+    gap = [r[k] + s * d1[k] - t * d2[k] for k in range(3)]
+    return math.sqrt(_dot(gap, gap))
 
-        for i in range(len(ts) - 1):
-            a = ts[i]
-            b = ts[i + 1]
-            if b - a <= 1e-15:
-                continue
-            tm = 0.5 * (a + b)
-            if c_xy + 2.0 * b_xy * tm + a_xy * tm * tm <= R * R:
-                continue
-            zm = z1 + tm * dz
-            if z_min <= zm <= z_max:
-                t_star = -b_xy / a_xy
-                if a < t_star < b:
-                    d = _dist_sq_at(t_star)
-                    if d < best:
-                        best = d
-            else:
-                z_cap = z_min if zm < z_min else z_max
-                # Safeguarded Newton on convex f(t) = (r(t) - R)^2 + (z(t) - z_cap)^2
-                r_a = math.sqrt(max(1e-30, c_xy + 2.0 * b_xy * a + a_xy * a * a))
-                r_b = math.sqrt(max(1e-30, c_xy + 2.0 * b_xy * b + a_xy * b * b))
-                fa = 2.0 * ((r_a - R) * (a_xy * a + b_xy) / r_a + dz * (z1 + a * dz - z_cap))
-                fb = 2.0 * ((r_b - R) * (a_xy * b + b_xy) / r_b + dz * (z1 + b * dz - z_cap))
-                if fa <= 0.0 <= fb:
-                    lo, hi = a, b
-                    t = tm
-                    det = max(0.0, a_xy * c_xy - b_xy * b_xy)
-                    for _ in range(16):
-                        r = math.sqrt(max(1e-30, c_xy + 2.0 * b_xy * t + a_xy * t * t))
-                        g = 2.0 * ((r - R) * (a_xy * t + b_xy) / r + dz * (z1 + t * dz - z_cap))
-                        if abs(g) < 1e-13:
-                            break
-                        if g < 0.0:
-                            lo = t
-                        else:
-                            hi = t
-                        d2 = 2.0 * (dz * dz + a_xy - R * det / (r * r * r))
-                        t_new = t - g / d2 if d2 > 1e-15 else 0.5 * (lo + hi)
-                        if not (lo < t_new < hi):
-                            t_new = 0.5 * (lo + hi)
-                        if abs(t_new - t) < 1e-14:
-                            t = t_new
-                            break
-                        t = t_new
-                    d = _dist_sq_at(t)
-                    if d < best:
-                        best = d
-        return best
 
-    def check_capsule(self, p1: np.ndarray, p2: np.ndarray, capsule_radius: float) -> bool:
-        """Check if a capsule intersects this cylinder (axis-aligned along Z)."""
-        return self._check_capsule_coords(
-            float(p1[0]), float(p1[1]), float(p1[2]),
-            float(p2[0]), float(p2[1]), float(p2[2]),
-            capsule_radius,
-        )
+def _sub(u, v):
+    return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]
 
-    def _check_capsule_coords(
-        self,
-        x1: float,
-        y1: float,
-        z1: float,
-        x2: float,
-        y2: float,
-        z2: float,
-        capsule_radius: float,
-    ) -> bool:
-        """Fast scalar capsule check against this cylinder using unpacked float coordinates."""
-        combined_radius = self.radius + capsule_radius
-        if (z1 < self.z_min - capsule_radius and z2 < self.z_min - capsule_radius) or (
-            z1 > self.z_max + capsule_radius and z2 > self.z_max + capsule_radius
-        ):
-            return False
-        if (x1 < self._cx - combined_radius and x2 < self._cx - combined_radius) or (
-            x1 > self._cx + combined_radius and x2 > self._cx + combined_radius
-        ):
-            return False
-        if (y1 < self._cy - combined_radius and y2 < self._cy - combined_radius) or (
-            y1 > self._cy + combined_radius and y2 > self._cy + combined_radius
-        ):
-            return False
-        return (
-            self._segment_cylinder_dist_sq_coords(x1, y1, z1, x2, y2, z2)
-            <= capsule_radius * capsule_radius
-        )
 
-    def get_type(self) -> str:
-        return "cylinder"
+def _dot(u, v):
+    return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+
+
+def _clamp01(x):
+    return min(max(x, 0.0), 1.0)
+
+
+def self_collision_pairs(link_lengths: Sequence[float], radii: Sequence[float]) -> np.ndarray:
+    """Capsule index pairs (i, j) to check for self-collision.
+
+    Some pairs touch in every configuration, so checking them would make every configuration
+    "in collision". They form the "allowed collision matrix" and are skipped. Both rules are
+    geometric facts, not tuning:
+
+    - Neighbours (i, i+1) share a joint, so they always touch.
+    - Capsules i and i+2 hang off the two ends of link i+1. If that link is shorter than their
+      two radii added up, they overlap whatever the joints do (the UR5's short, fat wrist).
+
+    A test samples random configurations and checks these are exactly the pairs that always
+    touch. MoveIt's Setup Assistant builds the same kind of matrix by sampling.
+    """
+    n = len(radii)
+
+    def always_touch(i, j):
+        if j == i + 1:
+            return True
+        return j == i + 2 and link_lengths[i + 1] <= radii[i] + radii[j]
+
+    return np.array([(i, j) for i in range(n) for j in range(i + 1, n) if not always_touch(i, j)])
+
+
+# ---------------------------------------------------------------------------
+# Collision managers
+# ---------------------------------------------------------------------------
 
 
 class CollisionManager(ABC):
-    """
-    Abstract collision manager.
-
-    The robot model delegates collision queries here.
-    """
+    """Answers one question for the planner: is configuration q in collision?"""
 
     @abstractmethod
     def in_collision(self, q: np.ndarray) -> bool:
-        """
-        Check if a joint configuration is in collision.
-
-        Args:
-            q: Joint configuration, shape (dof,)
-
-        Returns:
-            True if in collision, False otherwise
-        """
-        pass
+        """True if configuration q (shape (dof,)) is in collision."""
 
 
 class NullCollisionManager(CollisionManager):
-    """
-    Collision-free world.
-
-    Useful for:
-    - Early planner development
-    - Algorithm validation
-    - Educational demos
-    """
+    """An empty world: nothing ever collides. Handy for planner experiments."""
 
     def in_collision(self, q: np.ndarray) -> bool:
-        """Check if a joint configuration is in collision."""
         return False
-
-
-class _ShapeList(list):
-    """List subclass that notifies its owning ShapeCollisionManager on mutation."""
-
-    def __init__(self, owner: "ShapeCollisionManager", items=()):
-        super().__init__(items)
-        self._owner = owner
-
-    def append(self, item):
-        super().append(item)
-        self._owner._cache_dirty = True
-
-    def extend(self, items):
-        super().extend(items)
-        self._owner._cache_dirty = True
-
-    def insert(self, index, item):
-        super().insert(index, item)
-        self._owner._cache_dirty = True
-
-    def pop(self, index=-1):
-        res = super().pop(index)
-        self._owner._cache_dirty = True
-        return res
-
-    def remove(self, item):
-        super().remove(item)
-        self._owner._cache_dirty = True
-
-    def clear(self):
-        super().clear()
-        self._owner._cache_dirty = True
-
-    def __setitem__(self, index, value):
-        super().__setitem__(index, value)
-        self._owner._cache_dirty = True
-
-    def __delitem__(self, index):
-        super().__delitem__(index)
-        self._owner._cache_dirty = True
-
-    def __iadd__(self, items):
-        res = super().__iadd__(items)
-        self._owner._cache_dirty = True
-        return res
 
 
 class ShapeCollisionManager(CollisionManager):
+    """Robot capsules vs. obstacle shapes, the floor, and each other.
+
+    Args:
+        robot_model: provides ``link_positions(q)`` -> (K+1, 3) points along the arm (each
+            consecutive pair is one capsule's axis) and ``link_radii`` -> (K,) radii.
+        shapes: obstacles. ``self.shapes`` is a plain list you may append to or replace.
+        self_collision: also check capsules that are not neighbours against each other.
+        floor_z: height of the floor, or None for no floor. The base and shoulder capsules
+            are never checked against it: joint 1 only spins them about the vertical axis, so
+            their height never changes; they sit on the table by design.
+        link_radii: override the robot's capsule radii.
+        log_size: how many recent collisions to remember (older ones drop off).
     """
-    Collision manager with geometric shapes.
 
-    Checks robot links against collision shapes using forward kinematics.
-    """
-
-    def __init__(self, robot_model: RobotModel, shapes: Optional[List[CollisionShape]] = None):
-        """
-        Initialize shape collision manager.
-
-        Args:
-            robot_model: Robot model with FK capability
-            shapes: List of collision shapes
-        """
+    def __init__(self, robot_model: RobotModel, shapes: Optional[List[CollisionShape]] = None,
+                 *, self_collision: bool = True, floor_z: Optional[float] = 0.0,
+                 link_radii: Optional[Sequence[float]] = None, log_size: int = 100):
         self.robot = robot_model
-        self._shapes = _ShapeList(self, shapes if shapes is not None else ())
-        self._cache_dirty = True
-        self._cached_entries = ()
-        self._scene_aabb = None
-        self.collision_log = []
-        # UR5 link capsule radii (meters) matching consecutive link_positions() points:
-        # base→shoulder, shoulder→upper_arm, upper_arm→upper_arm_end, upper_arm_end→forearm,
-        # forearm→wrist_1, wrist_1→wrist_2, wrist_2→wrist_3, wrist_3→EE
-        self._link_radii = [0.065, 0.060, 0.050, 0.045, 0.035, 0.040, 0.040, 0.035]
+        self.shapes = list(shapes) if shapes is not None else []
+        self.self_collision = self_collision
+        self.floor_z = floor_z
+        self._link_radii = None if link_radii is None else np.asarray(link_radii, dtype=float)
+        # Link lengths are fixed (rigid links), so measure them once, at any configuration.
+        home = np.asarray(robot_model.link_positions(np.zeros(robot_model.dof())), dtype=float)
+        lengths = np.linalg.norm(np.diff(home, axis=0), axis=1)
+        self._self_pairs = self_collision_pairs(lengths, self.link_radii)
+        self.collision_log = deque(maxlen=log_size)
 
     @property
-    def shapes(self) -> List[CollisionShape]:
-        """List of collision shapes in the scene."""
-        return self._shapes
-
-    @shapes.setter
-    def shapes(self, value: List[CollisionShape]):
-        self._shapes = _ShapeList(self, value if value is not None else ())
-        self._cache_dirty = True
-
-    def _rebuild_cache(self):
-        """Precompute per-shape fast dispatch entries and scene-wide AABB."""
-        entries = []
-        inf = float("inf")
-        mn0 = mn1 = mn2 = inf
-        mx0 = mx1 = mx2 = -inf
-        all_bounded = True
-
-        for shape in self._shapes:
-            cls = type(shape)
-            if cls is Box:
-                entries.append((shape, 0, shape._check_capsule_coords))
-                if shape._mn0 < mn0:
-                    mn0 = shape._mn0
-                if shape._mn1 < mn1:
-                    mn1 = shape._mn1
-                if shape._mn2 < mn2:
-                    mn2 = shape._mn2
-                if shape._mx0 > mx0:
-                    mx0 = shape._mx0
-                if shape._mx1 > mx1:
-                    mx1 = shape._mx1
-                if shape._mx2 > mx2:
-                    mx2 = shape._mx2
-            elif cls is Sphere:
-                entries.append((shape, 0, shape._check_capsule_coords))
-                r = shape.radius
-                if shape._cx - r < mn0:
-                    mn0 = shape._cx - r
-                if shape._cy - r < mn1:
-                    mn1 = shape._cy - r
-                if shape._cz - r < mn2:
-                    mn2 = shape._cz - r
-                if shape._cx + r > mx0:
-                    mx0 = shape._cx + r
-                if shape._cy + r > mx1:
-                    mx1 = shape._cy + r
-                if shape._cz + r > mx2:
-                    mx2 = shape._cz + r
-            elif cls is Cylinder:
-                entries.append((shape, 0, shape._check_capsule_coords))
-                r = shape.radius
-                if shape._cx - r < mn0:
-                    mn0 = shape._cx - r
-                if shape._cy - r < mn1:
-                    mn1 = shape._cy - r
-                if shape.z_min < mn2:
-                    mn2 = shape.z_min
-                if shape._cx + r > mx0:
-                    mx0 = shape._cx + r
-                if shape._cy + r > mx1:
-                    mx1 = shape._cy + r
-                if shape.z_max > mx2:
-                    mx2 = shape.z_max
-            elif hasattr(shape, "check_capsule"):
-                entries.append((shape, 1, shape.check_capsule))
-                all_bounded = False
-            else:
-                entries.append((shape, 2, shape.check_point))
-                all_bounded = False
-
-        self._cached_entries = tuple(entries)
-        self._scene_aabb = (mn0, mn1, mn2, mx0, mx1, mx2) if (all_bounded and entries) else None
-        self._cache_dirty = False
+    def link_radii(self) -> np.ndarray:
+        """Capsule radii: the override if given, else the robot's own (from its URDF)."""
+        if self._link_radii is not None:
+            return self._link_radii
+        return np.asarray(self.robot.link_radii, dtype=float)
 
     def add_shape(self, shape: CollisionShape):
-        """Add a collision shape to the scene."""
-        self._shapes.append(shape)
+        self.shapes.append(shape)
 
     def clear_shapes(self):
-        """Remove all collision shapes."""
-        self._shapes.clear()
+        self.shapes = []
         self.collision_log.clear()
 
     def in_collision(self, q: np.ndarray) -> bool:
-        """Check if a joint configuration is in collision using capsule-based link checking."""
-        if not self._shapes:
-            return False
-        if self._cache_dirty:
-            self._rebuild_cache()
-        try:
-            link_pos = self.robot.link_positions(q)
-            n_segs = min(len(link_pos) - 1, len(self._link_radii))
-            pts = (
-                link_pos.tolist()
-                if isinstance(link_pos, np.ndarray)
-                else [[float(v) for v in p] for p in link_pos]
-            )
-            radii = self._link_radii
-            entries = self._cached_entries
-            scene_aabb = self._scene_aabb
+        points = np.asarray(self.robot.link_positions(q), dtype=float)
+        p1, p2, radii = points[:-1], points[1:], self.link_radii   # capsule k: p1[k] -> p2[k]
 
-            for i in range(n_segs):
-                x1, y1, z1 = pts[i]
-                x2, y2, z2 = pts[i + 1]
-                radius = radii[i]
-                if scene_aabb is not None:
-                    s_mn0, s_mn1, s_mn2, s_mx0, s_mx1, s_mx2 = scene_aabb
-                    if (
-                        (x1 < s_mn0 - radius and x2 < s_mn0 - radius)
-                        or (x1 > s_mx0 + radius and x2 > s_mx0 + radius)
-                        or (y1 < s_mn1 - radius and y2 < s_mn1 - radius)
-                        or (y1 > s_mx1 + radius and y2 > s_mx1 + radius)
-                        or (z1 < s_mn2 - radius and z2 < s_mn2 - radius)
-                        or (z1 > s_mx2 + radius and z2 > s_mx2 + radius)
-                    ):
-                        continue
-                for shape, kind, fn in entries:
-                    if kind == 0:
-                        hit = fn(x1, y1, z1, x2, y2, z2, radius)
-                    elif kind == 1:
-                        hit = fn(link_pos[i], link_pos[i + 1], radius)
-                    else:
-                        hit = fn(link_pos[i]) or fn(link_pos[i + 1])
-                    if hit:
-                        p1_arr = np.array(pts[i], dtype=float)
-                        p2_arr = np.array(pts[i + 1], dtype=float)
-                        self.collision_log.append({
-                            'config': q.copy(),
-                            'segment': (p1_arr, p2_arr),
-                            'radius': radius,
-                            'shape_type': shape.get_type(),
-                        })
-                        return True
-        except Exception:
-            return True
+        # Every check below is two-phase, like real collision libraries (FCL, Bullet):
+        #   broadphase  - compare cheap axis-aligned bounding boxes, drop pairs that are far apart;
+        #   narrowphase - compute exact distances only for the pairs that survive.
+        # Most configurations a planner tries are nowhere near most obstacles, so the
+        # broadphase does nearly all the work.
+        cap_lo = np.minimum(p1, p2) - radii[:, None]               # (K, 3) capsule boxes
+        cap_hi = np.maximum(p1, p2) + radii[:, None]
+
+        # Floor: a capsule's lowest point is its lower endpoint minus its radius. Skip the
+        # base and shoulder capsules (0 and 1): their height is fixed, they sit on the table.
+        if self.floor_z is not None:
+            below = np.flatnonzero(cap_lo[2:, 2] < self.floor_z)
+            if below.size:
+                k = 2 + below[0]
+                return self._hit(q, p1[k], p2[k], radii[k], "floor")
+
+        # Obstacles. Broadphase: which shapes' boxes overlap any capsule's box?
+        if self.shapes:
+            bounds = np.array([shape.bounds() for shape in self.shapes])          # (S, 2, 3)
+            overlap = np.all((bounds[:, None, 0] <= cap_hi) & (cap_lo <= bounds[:, None, 1]),
+                             axis=-1)                                             # (S, K)
+            # Narrowphase: exact distances, one vectorized call per shape type.
+            by_type = {}
+            for shape, near in zip(self.shapes, overlap.any(axis=1)):
+                if near:
+                    by_type.setdefault(type(shape), []).append(shape)
+            for shape_type, group in by_type.items():
+                touching = shape_type.segment_distances(group, p1, p2, radii.max()) <= radii
+                if touching.any():
+                    s, k = np.argwhere(touching)[0]
+                    return self._hit(q, p1[k], p2[k], radii[k], group[s].get_type())
+
+        # Self: capsule pairs that are not neighbours. Same broadphase, then exact distance.
+        if self.self_collision:
+            i, j = self._self_pairs[:, 0], self._self_pairs[:, 1]
+            near = np.all((cap_lo[i] <= cap_hi[j]) & (cap_lo[j] <= cap_hi[i]), axis=1)
+            for a, b in zip(i[near], j[near]):
+                if segment_segment_distance(p1[a], p2[a], p1[b], p2[b]) <= radii[a] + radii[b]:
+                    return self._hit(q, p1[a], p2[a], radii[a], "self")
+
         return False
 
+    def _hit(self, q, a, b, radius, what: str) -> bool:
+        """Remember the collision (the log is bounded) and report it."""
+        self.collision_log.append({"config": np.array(q, dtype=float), "segment": (a, b),
+                                   "radius": float(radius), "shape_type": what})
+        return True
+
     def get_collision_log(self) -> List[dict]:
-        """Get log of all detected collisions. Each entry contains 'config', 'segment' (p1, p2),
-        'radius', and 'shape_type' keys."""
-        return self.collision_log.copy()
+        """Recent collisions, oldest first. Keys: config, segment, radius, shape_type."""
+        return list(self.collision_log)
 
     def clear_log(self):
-        """Clear the collision log."""
         self.collision_log.clear()

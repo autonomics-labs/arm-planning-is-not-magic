@@ -14,11 +14,6 @@ class CandidateSolver:
     def inverse_kinematics(self, pose):
         return self.solutions
 
-    def filter_joint_limits(self, solutions):
-        lo, hi = UR5RobotModel().joint_limits()
-        return [q for q in solutions if np.all(q >= lo) and np.all(q <= hi)]
-
-
 def candidate(first_joint):
     q = np.zeros(6)
     q[0] = first_joint
@@ -30,7 +25,7 @@ def solver_for(solutions):
 
 
 def test_ik_returns_none_when_all_candidates_violate_limits():
-    solver = solver_for([candidate(4.), candidate(-4.)])
+    solver = solver_for([candidate(8.), candidate(-8.)])
     assert solver.solve(np.eye(4)) is None
 
 
@@ -49,7 +44,7 @@ def test_ik_returns_none_without_checking_invalid_candidates(solutions):
 
 def test_ik_sorts_before_collision_checks_and_stops_at_first_clear_candidate():
     checked = []
-    solver = solver_for([candidate(1.5), candidate(.1), candidate(.3), candidate(4.)])
+    solver = solver_for([candidate(1.5), candidate(.1), candidate(.3), candidate(8.)])
 
     def in_collision(q):
         checked.append(q[0])
@@ -75,7 +70,21 @@ def test_ik_equal_distance_candidates_keep_input_order():
 
 def test_ik_filters_out_of_limits_before_checking_collisions():
     checked = []
-    solver = solver_for([candidate(4.), candidate(.5), candidate(-4.)])
+    solver = solver_for([candidate(8.), candidate(.5), candidate(-8.)])
     result = solver.solve(np.eye(4), collision_check=lambda q: checked.append(q[0]))
     np.testing.assert_array_equal(result, candidate(.5))
     assert checked == [.5]
+
+
+def test_default_ik_solver_reaches_the_real_urdf_target():
+    robot = UR5RobotModel()
+    target = robot.fk(np.array([.5, -.5, .3, -.7, .2, 0.]))
+    result = IKSolver(robot).solve(target)
+    assert result is not None
+    np.testing.assert_allclose(robot.fk(result), target, atol=1e-9, rtol=0)
+
+
+def test_default_ik_solver_returns_none_for_an_unreachable_pose():
+    target = np.eye(4)
+    target[:3, 3] = 10.
+    assert IKSolver(UR5RobotModel()).solve(target) is None

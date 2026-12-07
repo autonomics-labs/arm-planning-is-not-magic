@@ -31,16 +31,7 @@ COPY requirements.txt pyproject.toml ./
 
 # Install Python dependencies
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
-    if [ -f requirements.txt ]; then \
-        pip install --no-cache-dir -r requirements.txt; \
-    else \
-        pip install --no-cache-dir \
-            numpy \
-            toppra \
-            pybullet \
-            ruckig \
-            matplotlib; \
-    fi
+    pip install --no-cache-dir -r requirements.txt
 
 # Install OMPL Python bindings
 # Try to import from system package first, fallback to pip
@@ -50,8 +41,8 @@ RUN python3 -c "import ompl" 2>/dev/null || pip install --no-cache-dir ompl || e
 # pip test matrix in .github/workflows/ci.yml gets numpy 2.x. Both are supported (numpy>=1.20).
 RUN pip install --no-cache-dir "numpy<2"
 
-# Install visualization dependencies (Meshcat for demos 08-10, PyBullet for demos 06-07)
-RUN pip install --no-cache-dir meshcat yourdfpy pybullet
+# Install the Meshcat browser visualizer (demos 08-10)
+RUN pip install --no-cache-dir meshcat yourdfpy
 
 # Test tools, so CI can run pytest in the image without installing anything at runtime
 RUN pip install --no-cache-dir pytest pytest-timeout

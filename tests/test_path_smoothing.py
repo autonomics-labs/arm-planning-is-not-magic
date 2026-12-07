@@ -93,3 +93,31 @@ def test_spline_uses_arc_length_for_unevenly_spaced_collinear_points():
 def test_duplicate_spline_knots_do_not_produce_nans():
     path = np.array([[0.], [0.], [1.], [2.]])
     np.testing.assert_allclose(spline_smoothing(path, 5)[:, 0], np.linspace(0, 2, 5))
+
+
+def test_three_waypoint_path_gets_a_rounded_corner():
+    """A shortcut often leaves 3 waypoints; the curve must round that corner, not copy it."""
+    path = np.array([[0., 0.], [1., 0.], [1., 1.]])
+    result = smooth_path(path, lambda q: False, shortcut_iterations=0, spline_points=50)
+    np.testing.assert_array_equal(result[[0, -1]], path[[0, -1]])
+    # The polyline turns 90 degrees at once; the curve turns a little at each sample.
+    steps = np.diff(result, axis=0)
+    cos_turn = np.sum(steps[1:] * steps[:-1], axis=1) / (
+        np.linalg.norm(steps[1:], axis=1) * np.linalg.norm(steps[:-1], axis=1))
+    assert np.degrees(np.arccos(np.clip(cos_turn, -1, 1))).max() < 20
+
+
+def test_smoothing_falls_back_when_the_curve_leaves_joint_limits():
+    # The rounded curve bulges past x = 1, which is the joint's upper limit here.
+    path = np.array([[0., 0.], [1., 0.], [1., 1.]])
+    limits = (np.array([-1., -1.]), np.array([1., 1.]))
+    result = smooth_path(path, lambda q: False, shortcut_iterations=0, joint_limits=limits)
+    assert np.all(result >= limits[0]) and np.all(result <= limits[1])
+    assert np.any(np.all(result == path[1], axis=1)), "fallback keeps the original corner"
+
+
+def test_joint_limits_are_checked_without_a_collision_checker():
+    path = np.array([[0., 0.], [1., 0.], [1., 1.]])
+    limits = (np.array([-1., -1.]), np.array([1., 1.]))
+    result = smooth_path(path, joint_limits=limits)
+    assert np.all(result <= limits[1])
