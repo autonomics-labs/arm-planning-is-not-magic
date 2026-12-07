@@ -246,12 +246,15 @@ def test_in_collision_properties(q, obstacles, self_collision, floor_z, rng):
 def test_self_collision_pairs_are_symmetric(q):
     """Capsule i against j is the same question as j against i.
 
-    To 10 nm, not bit for bit: at poses like home, several capsule axes are parallel and the
-    closest-point solve is ill-conditioned there, so the two argument orders round differently.
+    Within segment_segment_distance's documented tolerance, not bit for bit: near poses like home
+    several capsule axes are within 1 urad of parallel, where any closest pair is as good as another
+    (error <= length * 1e-6), so the two argument orders can differ by that much. Randomized runs
+    found 16 nm at q = [0, 0, 1.2e-7, 1.2e-7, 0, 0], where the bound is 0.42 um.
     """
     p = ROBOT.link_positions(q).tolist()
     manager = ShapeCollisionManager(ROBOT, [], self_collision=True)
     for a, b in manager._self_pairs_list:
         forward = segment_segment_distance(p[a], p[a + 1], p[b], p[b + 1])
         backward = segment_segment_distance(p[b], p[b + 1], p[a], p[a + 1])
-        assert abs(forward - backward) <= 1e-8
+        longest = max(np.linalg.norm(np.subtract(p[a + 1], p[a])), np.linalg.norm(np.subtract(p[b + 1], p[b])))
+        assert abs(forward - backward) <= longest * 1e-6
