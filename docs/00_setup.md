@@ -107,9 +107,9 @@ in a fresh environment can pause for 20–30 s while Matplotlib builds its font 
 >
 > 1. **Run it three times** with `python demos/00_start_here.py --headless`. **Predict:** identical output each
 >    time? **You should see** the same raw path every run, because the planner is seeded with `seed=1`. Its
->    waypoint count is fixed per platform: 103 with OMPL 2.0.1 on macOS arm64, 61 in the Docker image (aarch64).
->    But the number of smoothed waypoints and the trajectory duration change from run to run
->    (8.2 s, 8.6 s and 11.4 s in our runs). Shortcutting picks random pairs of waypoints, and it is not seeded.
+>    waypoint count is fixed per platform: 229 with OMPL 2.0.1 on macOS arm64, 460 in the Docker image (aarch64).
+>    But the trajectory duration changes from run to run
+>    (6.4 s, 6.2 s and 6.3 s in our runs). Shortcutting picks random pairs of waypoints, and it is not seeded.
 >    Chapters 05 and 06 explain why randomness is a feature here.
 > 2. **Start inside an obstacle.** Change the first joint of `Q_START` from `0.0` to `0.5`, turning the base
 >    toward the slab. **Predict** what the planner does. **You should see** the demo stop at once with
