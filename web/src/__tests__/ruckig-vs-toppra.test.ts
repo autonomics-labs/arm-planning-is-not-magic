@@ -155,3 +155,43 @@ describe("<ruckig-vs-toppra> review fixes", () => {
       ["TOPP-RA, one curve", "TOPP-RA, stop at q_mid", "Ruckig"]);
   });
 });
+
+describe("keyboard, odd preset names and narrow screens (v1.4 bug hunt)", () => {
+  const step = (el: RuckigVsToppraElement, delta: number, times: number) => {
+    const slider = el.shadowRoot!.getElementById("j-slider") as HTMLInputElement;
+    const seen = new Set<number>();
+    for (let i = 0; i < times; i++) {   // what an arrow key does: the slider's own value, one 0.01 step at a time
+      slider.value = String(Math.round((Number(slider.value) + delta) * 100) / 100);
+      slider.dispatchEvent(new Event("input"));
+      seen.add(el.getState().jMax);
+    }
+    return [...seen];
+  };
+
+  it("arrow keys keep moving j_max where one step is smaller than the shown rounding (near 1 and 10-22)", () => {
+    expect(Math.max(...step(mount(), 0.01, 40))).toBeGreaterThanOrEqual(12);     // from 5: used to stop at 10
+    expect(Math.max(...step(mount('data-preset="chapter09-break-it-2"'), 0.01, 10))).toBeGreaterThan(1);  // from 1
+    expect(Math.min(...step(mount('data-preset="chapter09-break-it-1"'), -0.01, 300))).toBeLessThan(2);   // from 1000
+  });
+
+  it.each(["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf"])(
+    "a preset named %s falls back to chapter09 instead of breaking the readout", (name) => {
+      const st = mount(`data-preset="${name}"`).getState();
+      expect(st.jMax).toBe(5);
+      expect(Number.isFinite(st.ruckig)).toBe(true);
+      expect(st.command).toBe(mount('data-preset="chapter09"').getState().command);
+    });
+
+  it("its readout, which scrolls sideways on a narrow screen, can be reached and scrolled by keyboard", () => {
+    const readout = mount().shadowRoot!.getElementById("readout")!;
+    expect(readout.getAttribute("tabindex")).toBe("0");
+    expect(readout.getAttribute("role")).toBe("region");
+    expect(readout.getAttribute("aria-label")).toBeTruthy();
+  });
+});
+
+it("says its peaks are exact where the terminal estimates them (demo 09 prints Ruckig's 1.71 as 1.69)", () => {
+  const el = mount();
+  expect(el.getState().ruckigPeakAcc.toFixed(2)).toBe("1.71");
+  expect(el.shadowRoot!.getElementById("readout")!.textContent!.replace(/\s+/g, " ")).toContain("at its default j_max of 5, Ruckig's 1.71 rad/s² prints as 1.69");
+});

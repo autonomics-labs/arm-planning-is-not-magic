@@ -3,7 +3,7 @@ import {
 } from "../core/toppra";
 import { linePlot, LineSeries } from "./canvas-kit";
 import { Announcer, plotCardCss, themeColors, WIDGET_PALETTE } from "./page-theme";
-import { define, Widget } from "./widget";
+import { define, ownEntry, Widget } from "./widget";
 
 /**
  * <toppra-phase-plane> — chapter 08 widget: TOPP-RA, live.
@@ -109,7 +109,7 @@ export class ToppraPhasePlaneElement extends Widget {
   }
 
   private applyAttributes(): void {
-    const preset = PRESETS[this.getAttribute("data-preset") ?? "chapter08"] ?? PRESETS.chapter08;
+    const preset = ownEntry(PRESETS, this.getAttribute("data-preset") ?? "chapter08") ?? PRESETS.chapter08;
     const num = (name: string, fallback: number) => {
       const value = this.numAttr(name);
       return value !== null && value > 0 ? value : fallback;

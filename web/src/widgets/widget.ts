@@ -63,6 +63,14 @@ export abstract class Widget extends BaseElement {
   }
 }
 
+/**
+ * `table[key]` if the table itself has that key, else undefined: a preset name from an attribute, such as "toString"
+ * or "constructor", must not find a property every object inherits.
+ */
+export function ownEntry<T>(table: Record<string, T>, key: string | null | undefined): T | undefined {
+  return key != null && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined; // not hasOwn: Safari 15.0-15.3
+}
+
 /** `registerX()` for a widget: define `<tag>` once, and only where custom elements exist. */
 export function define(tag: string, element: CustomElementConstructor): () => void {
   return () => {

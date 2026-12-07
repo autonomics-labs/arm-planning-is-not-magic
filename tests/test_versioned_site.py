@@ -327,7 +327,7 @@ def test_the_axe_gate_flags_a_current_page_and_spares_a_frozen_one(tmp_path, mon
         pytest.skip(f"no headless Chromium: {error}")
     axe = [p for p in problems if ": axe empty-table-header:" in p]
     assert {p.split("/")[3] for p in axe} == {"dev"}, problems
-    assert len(axe) == 4                                            # dev's page, in all 4 views
+    assert len(axe) == len(smoke.AXE_VIEWS) == 5                    # dev's page, in all 5 views (320 px included)
 
 
 def test_every_release_gets_todays_repository_link_that_fetches_nothing(tmp_path):

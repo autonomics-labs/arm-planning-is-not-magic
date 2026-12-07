@@ -9,7 +9,7 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
     stylesheet) fails, e.g. a 404 for the widgets bundle or a figure;
   * a widget element on the page (<cspace-twin>, <planner-stepper>, <toppra-phase-plane>) is not
     upgraded, has no shadow root, or draws nothing (every canvas blank or zero-sized);
-  * axe-core finds any WCAG 2.0/2.1/2.2 A or AA (or best-practice) violation, on every page at 375 and 1280 px, in
+  * axe-core finds any WCAG 2.0/2.1/2.2 A or AA (or best-practice) violation, on every page at 320, 375 and 1280 px, in
     light and in dark: the whole site must be axe-clean. axe-core is pinned in web/package.json (npm --prefix web ci);
     widgets are scrolled into view first, so their shadow DOM is checked too. On a versioned site axe runs on dev/,
     the pages built from this tree: a release folder is built from its tag, which can't change, and every release from
@@ -39,7 +39,10 @@ REDIRECT = "<title>Redirecting</title>"   # tools/versioned_site.py's redirect s
 
 AXE = Path(__file__).resolve().parents[1] / "web" / "node_modules" / "axe-core" / "axe.min.js"
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
-AXE_VIEWS = [(375, "light", "default"), (375, "dark", "slate"), (1280, "light", "default"), (1280, "dark", "slate")]
+# 320 px is WCAG 1.4.10's reflow width (1280 px at 400 % zoom): a box that only scrolls sideways there must be
+# reachable by keyboard, which 375 px didn't show (chapter 09's timing table).
+AXE_VIEWS = [(320, "light", "default"), (375, "light", "default"), (375, "dark", "slate"), (1280, "light", "default"),
+             (1280, "dark", "slate")]
 # Runs inside the page: wake every widget (they load near the screen), then axe the whole document, shadow DOM included.
 RUN_AXE = """
 async ([tags, widgets]) => {
@@ -134,7 +137,8 @@ def frozen_versions(site_dir: Path) -> set:
 
 
 def axe_problems(browser, pages: list) -> list:
-    """axe-core on each page URL at 375 and 1280 px, in light and dark (the palette the site's toggle sets)."""
+    """axe-core on each page URL at 375 and 1280 px, in light and dark (the palette the site's toggle sets), and at
+    320 px (WCAG's reflow width) in light."""
     if not AXE.is_file():
         return [f"axe-core is missing ({AXE}): run `npm --prefix web ci`, or pass --no-axe for a quick local run"]
     source, problems = AXE.read_text(encoding="utf-8"), []

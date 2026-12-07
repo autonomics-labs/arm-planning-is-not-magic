@@ -22,7 +22,7 @@ import {
 } from "../core/planners";
 import { clearCanvas, cObstacleBitmap, disk, polyline, squareView } from "./canvas-kit";
 import { prefersReducedMotion, RANGE_TARGET_CSS, themeColors, WIDGET_PALETTE } from "./page-theme";
-import { define, Widget } from "./widget";
+import { define, ownEntry, Widget } from "./widget";
 
 // ---------------------------------------------------------------------------
 // Pure part: scenes, presets, and the recorded run (no DOM; unit-tested)
@@ -355,7 +355,7 @@ export class PlannerStepperElement extends Widget {
   }
 
   private applyAttributes(): void {
-    const preset = STEPPER_PRESETS[this.getAttribute("data-preset") ?? ""];
+    const preset = ownEntry(STEPPER_PRESETS, this.getAttribute("data-preset"));
     if (preset) {
       this.config = { ...preset };
       this.prompt = preset.prompt;
@@ -471,7 +471,7 @@ export class PlannerStepperElement extends Widget {
     this.els["reset-btn"].addEventListener("click", () => this.restart());
     this.root.querySelectorAll<HTMLButtonElement>("[data-preset-btn]").forEach((btn) =>
       btn.addEventListener("click", () => {
-        const preset = STEPPER_PRESETS[btn.dataset.presetBtn ?? ""];
+        const preset = ownEntry(STEPPER_PRESETS, btn.dataset.presetBtn);
         if (!preset) return;
         this.config = { ...preset };
         this.prompt = preset.prompt;

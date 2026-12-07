@@ -2,7 +2,7 @@ import fixture from "../../fixtures/ruckig_vs_toppra.json";
 import { ruckigWaypoints, RuckigTiming } from "../core/toppra";
 import { linePlot, LineSeries, strokePath } from "./canvas-kit";
 import { Announcer, plotCardCss, themeColors, WIDGET_PALETTE } from "./page-theme";
-import { define, Widget } from "./widget";
+import { define, ownEntry, Widget } from "./widget";
 
 /**
  * <ruckig-vs-toppra> — chapter 09 widget: demos/09_toppra_vs_ruckig.py, live.
@@ -85,7 +85,7 @@ export class RuckigVsToppraElement extends Widget {
   }
 
   protected refresh(): void {
-    const preset = PRESETS[this.getAttribute("data-preset") ?? "chapter09"] ?? PRESETS.chapter09;
+    const preset = ownEntry(PRESETS, this.getAttribute("data-preset") ?? "chapter09") ?? PRESETS.chapter09;
     const j = this.numAttr("data-j-max");
     this.jMax = j !== null && j > 0 ? shownJ(Math.min(10 ** LOG_MAX, Math.max(10 ** LOG_MIN, j))) : preset.jMax;
     this.update(false);
@@ -140,7 +140,7 @@ export class RuckigVsToppraElement extends Widget {
               aria-label="Ruckig's jerk limit, on a log scale" aria-describedby="j-value"></div>
           <div><button id="reset" type="button">Reset to demo 09 (j_max ${DEMO_J})</button></div>
         </div>
-        <div class="readout" id="readout"></div>
+        <div class="readout" id="readout" tabindex="0" role="region" aria-label="Timings and the terminal command"></div>
         <p class="sr" id="announce" role="status" aria-live="polite"></p>
         <div class="prompt"><b>Predict, then try:</b> Ruckig takes about twice as long here. How much of that is the jerk
           limit, and how much is the stop at q_mid? Then slide j_max to 1000: what is left?</div>
@@ -165,7 +165,9 @@ export class RuckigVsToppraElement extends Widget {
     this.ruckig = ruckigWaypoints(fixture.path, V, A, SIX(this.jMax));
     const st = this.getState();
     const jText = `${st.jMax < 10 ? st.jMax.toFixed(1) : st.jMax.toFixed(0)} rad/s³`;
-    this.slider.value = String(Math.log10(st.jMax));
+    // Only when the slider doesn't already stand for this j_max: an arrow key moves it by 0.01 in log10, less than
+    // the shown rounding near 1 and 10-22, and writing the rounded value back undid every such step.
+    if (shownJ(10 ** Number(this.slider.value)) !== st.jMax) this.slider.value = String(Math.log10(st.jMax));
     this.slider.setAttribute("aria-valuetext", jText);
     this.shown.textContent = jText;
     const s = (x: number) => `${x.toFixed(2)} s`;
@@ -178,7 +180,8 @@ export class RuckigVsToppraElement extends Widget {
       </table>
       Ruckig's extra ${s(st.ruckig - st.toppOneCurve)}: <b>${s(st.stopCost)}</b> for the stop at q_mid,
       <b>${s(Math.max(st.jerkCost, 0))}</b> for the jerk limit.
-      <br>Same run in the terminal: <code>${st.command}</code>`;
+      <br>Same run in the terminal: <code>${st.command}</code>. Its peaks are estimated from samples 5 ms apart, so they
+      can read about 1 % off these exact ones: at its default j_max of 5, Ruckig's 1.71 rad/s² prints as 1.69.`;
     if (announce) this.announcer.say(`Ruckig ${st.ruckig.toFixed(2)} seconds: ${st.stopCost.toFixed(2)} for the stop at q mid, ` +
       `${Math.max(st.jerkCost, 0).toFixed(2)} for the jerk limit`);
     this.requestFrame(() => this.draw());
