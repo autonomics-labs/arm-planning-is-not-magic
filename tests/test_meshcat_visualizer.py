@@ -1,4 +1,6 @@
 """Tests for MeshcatVisualizer helpers (no real meshcat server needed)."""
+from unittest.mock import MagicMock, patch
+
 import numpy as np
 import pytest
 
@@ -42,8 +44,6 @@ def test_cylinder_alignment_rotates_y_to_z():
     rotated = R @ y_axis
     assert np.allclose(rotated[:3], [0, 0, 1], atol=1e-10)
 
-
-from unittest.mock import MagicMock, patch
 
 
 @pytest.fixture
