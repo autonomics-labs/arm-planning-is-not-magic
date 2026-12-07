@@ -271,6 +271,8 @@ It is the solution.
 
 ## Run it
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb)
+
 Step through tree growth visually in [`notebooks/05_rrt_step_by_step.ipynb`](../notebooks/05_rrt_step_by_step.ipynb):
 
 ```bash
@@ -278,7 +280,6 @@ pip install -e ".[notebooks]"   # once: Jupyter and the notebook extras
 jupyter notebook notebooks/05_rrt_step_by_step.ipynb
 ```
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb)
 
 Then benchmark the readable NumPy algorithms (`planners/scratch.py`) side-by-side against OMPL C++ (`planners/ompl.py`), or overlay their 6-DOF paths in Meshcat:
 
@@ -294,10 +295,12 @@ scene, OMPL RRT\* found no path in 7 of 10 runs even with 10 s. Both demo 05 scr
 (`UR5OneTurn`): the same poses, a 32× smaller box, and RRT\* solves 10 of 10 within 1 s. Bidirectional RRT-Connect
 solves either box in well under 0.1 s. Demo 00, the Break it below and the exercises keep the URDF's full ±2π limits.
 
-On the [course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/05_sampling_based_planning/),
-the figure in section 9 is a live planner stepper: step RRT, RRT-Connect, RRT\* and PRM one event at a time, with the
-collision-check counter and RRT\* rewires visible. The widget below shows why edge checks need a fine resolution
-(Break it 2): drag the edge step and watch a coarse check pass straight through a thin obstacle.
+Two parts of this chapter are interactive on the
+[course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/05_sampling_based_planning/) (GitHub shows
+a still figure or a note instead). The figure in section 9 becomes a planner stepper: step RRT, RRT-Connect, RRT\*
+and PRM one event at a time, with the collision-check counter and RRT\* rewires visible. The widget below shows why
+edge checks need a fine resolution (Break it 2): drag the edge step and watch a coarse check pass straight through a
+thin obstacle.
 
 <edge-tunnel data-edge-step="0.5"><em>Interactive edge-check widget: open this chapter on the course website to use it.</em></edge-tunnel>
 

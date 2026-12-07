@@ -191,14 +191,6 @@ python -m exercises check 10      # control_torque(): PD + feedforward; delay_er
 python -m exercises challenge     # "fastest-trajectory": fast, but within the limits a controller depends on
 ```
 
-## Further reading
-
-- K. M. Lynch and F. C. Park, *Modern Robotics: Mechanics, Planning, and Control*, Cambridge University Press, 2017,
-  chapter 11 (feedback and feedforward control, computed torque).
-- B. Siciliano, L. Sciavicco, L. Villani and G. Oriolo, *Robotics: Modelling, Planning and Control*, Springer, 2009,
-  chapter 8 (motion control).
-- The ros2_controllers documentation for `joint_trajectory_controller` (how points are interpolated).
-
 ## Check your understanding
 
 Answer each question in your head first, then open it.
@@ -238,6 +230,14 @@ Answer each question in your head first, then open it.
 2. **Feedforward contribution.** Section 4 describes feedforward as using planned velocity/acceleration to reduce tracking error proactively. Write a one-paragraph explanation of why feedforward helps specifically at the start of a fast motion segment — where feedback (which reacts to error) is least helpful. What would you observe in the joint position error plot if feedforward were disabled on a trajectory with a high initial acceleration?
 
 3. **Sparse waypoints and interpolation artifacts.** (Check your estimate with `demos/10_tracking_controller.py --waypoint-dt 0.1`.) Section 5 lists "discrete waypoints too sparse" as a failure mode. Suppose a controller linearly interpolates between waypoints 100 ms apart, but the planned trajectory has a smooth curve that deviates significantly from linear over that interval. Estimate (geometrically) the maximum position error this introduces as a function of path curvature and waypoint spacing. What waypoint spacing would keep this error below 1 mm for a typical industrial arm move?
+
+## Further reading
+
+- K. M. Lynch and F. C. Park, *Modern Robotics: Mechanics, Planning, and Control*, Cambridge University Press, 2017,
+  chapter 11 (feedback and feedforward control, computed torque).
+- B. Siciliano, L. Sciavicco, L. Villani and G. Oriolo, *Robotics: Modelling, Planning and Control*, Springer, 2009,
+  chapter 8 (motion control).
+- The ros2_controllers documentation for `joint_trajectory_controller` (how points are interpolated).
 
 ---
 
