@@ -90,6 +90,11 @@ jobs:
       - name: Page-weight budget
         run: python tools/site_budget.py site --prefix dev/ --profiles mobile --check --json site-budget.json
 
+      # The release's downloads (#108), built here from dev so a change that breaks the PDF or the offline zip fails
+      # the PR, not the release. Post-Merge builds them again from the release commit and attaches them.
+      - name: Release downloads (course PDF, offline site zip)
+        run: python tools/release_assets.py site/dev --version dev --out build/release-assets
+
       # Browser badges use absolute /lite/lab/ links, including from /v1/ and /dev/: keep this at the site root.
       # This is one shared beta, not a separately pinned notebook app per docs version. Build it after the versioned
       # site (which replaces site/) and the docs checks, so it stays outside the docs' page-weight budget.
