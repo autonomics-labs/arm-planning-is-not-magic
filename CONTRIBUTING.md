@@ -2,17 +2,51 @@
 
 ## Setup
 
+Use **Python 3.10–3.13** and Git; see [chapter 00](docs/00_setup.md) for platform requirements.
+On macOS, the system `python3` may be 3.9: use an installed supported Python (3.12 below), and install
+Command Line Tools with `xcode-select --install` if needed for TOPP-RA's source build. On macOS and ARM Linux,
+pip currently builds TOPP-RA 0.6.3; it is covered by CI while newer compatible wheels are unavailable.
+
+Fork the repository on GitHub if you plan to submit a PR, and use your fork's URL in the clone command below.
+The upstream URL is sufficient for local checks. Replace `python3.12` with your supported interpreter if different.
+
 ```bash
-pip install -e ".[dev]"
+git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git
+cd arm-planning-is-not-magic
+git switch -c my-change
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
 pre-commit install
 ```
 
-`[dev]` installs the test tools, OMPL, Meshcat, the notebook tooling and the linters. CI runs the same
+`[dev]` installs the test tools, OMPL, Meshcat, the notebook tooling and the linters; the docs preview needs
+the separate `[site]` extra below. Activate `.venv` in each new terminal. The first pre-commit run downloads
+its own hook environments and may take longer than later runs. CI runs the same
 pre-commit hooks on every file, so a clean `pre-commit run --all-files` means lint will pass.
+
+For a good first issue, reply on the issue to claim it before starting and check the mentoring comment.
+If no mentor is named, ask the commenting maintainer who will review your first draft.
 
 By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Running Tests
+
+While working, run the tests named in the issue and the demo you changed. For example, for demo 00:
+
+```bash
+python -m pytest tests/test_demo_imports.py -q
+HEADLESS=1 MPLBACKEND=Agg python demos/00_start_here.py --headless
+pre-commit run --files demos/00_start_here.py docs/00_setup.md tests/test_demo_imports.py
+```
+
+To run one test, use `python -m pytest path/to/test_file.py::test_name -q`.
+For a new demo CLI flag, copy the subprocess pattern in
+`tests/test_demo_02_fk_jacobian.py::test_demo_02_headless_cli_runs_and_prints_singularity`;
+`tests/test_demo_imports.py` checks imports and structure, and does not run demo 00's CLI.
+The commands requesting new flags in an issue are acceptance checks for your implementation; they can fail
+before you make the change. List your exact test command and result in the PR's Testing section.
 
 Quick run (no OMPL required):
 
@@ -26,6 +60,31 @@ Full suite, including OMPL tests (`[dev]` already includes OMPL through `[all]`;
 pytest tests/
 ```
 
+## Preview the docs
+
+From the repository root, with the virtual environment active:
+
+```bash
+python -m pip install -e ".[site]"
+python tools/site_prep.py
+zensical serve
+```
+
+Open the local URL the server prints. In a second terminal, activate the same environment and re-run
+`python tools/site_prep.py` after editing `docs/`, `README.md`, `exercises/README.md` or notebooks.
+The server watches the generated `build/site-src/`, not those source files directly. Stop it with Ctrl+C.
+
+This preview shows static figures until the widgets are built. A prose-only change does not need Node.js.
+For live widgets, use a Node.js version allowed by `web/package.json`'s `engines` field and the build commands in
+[web/README.md](web/README.md), copy `web/dist/` into `docs/assets/widgets/` as the Pages workflow does, then re-run preparation.
+Before submitting a docs change, run the complete build:
+
+```bash
+python tools/site_prep.py && zensical build --strict && python tools/site_post.py site
+```
+
+Live preview omits the finishing step in `site_post.py`.
+
 ## Changelog and Releases
 
 Every pull request adds one bullet per change under `## [Unreleased]` in `CHANGELOG.md`.
@@ -33,14 +92,19 @@ Every pull request adds one bullet per change under `## [Unreleased]` in `CHANGE
 A release is part of a pull request too: CI never pushes to `master`.
 
 1. Tick exactly one box under **Release** in the PR description: `none`, `patch`, `minor` or `major`.
-2. For `patch`, `minor` or `major`, run this in your branch and commit the three changed files:
+   New backwards-compatible CLI flags, such as demo 00's seed/planner options, are `minor` when released on
+   their own. Use `none` when a maintainer is collecting changes for a later release: leave version files
+   unchanged and keep your changelog entry under `[Unreleased]`.
+2. For `patch`, `minor` or `major`, run this in your branch, review `git diff --name-only`, and commit all
+   release metadata and notebook install pins it changes:
 
    ```bash
    python .github/scripts/release.py bump minor   # or patch / major
    ```
 
    It sets the version in `pyproject.toml` and in `CITATION.cff` (with today's date as `date-released`), and moves
-   the `[Unreleased]` entries into a new `## [X.Y.Z] - date` section.
+   the `[Unreleased]` entries into a new `## [X.Y.Z] - date` section. It also updates every notebook's Colab
+   install line to the new tag; those notebook diffs are expected even when your change is only to a demo.
 3. The `release-check` job fails if the box, the version and the changelog section disagree, or if `CITATION.cff`
    cites a different version than `pyproject.toml`.
 4. After the merge, when CI passes on `master`, the Post-Merge workflow creates the tag `vX.Y.Z` and a GitHub Release
@@ -96,10 +160,8 @@ write must come from running the code: run it, then paste.
 5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the 00–10 path
    (chapter 11 and later, the capstone, appendices) goes in the `Optional` group and the README's "Optional" table, so
    the main path stays one sequence with one time estimate. Update the Previous/Next links
-   of the neighbouring chapters and the README course map. With `zensical serve`, re-run `python tools/site_prep.py`
-   after editing `docs/`, `README.md`, `exercises/README.md` or a notebook. The preview watches
-   `build/site-src/`, so leave the server running and run preparation in a second terminal.
-   Run the full strict build and `site_post.py` before submitting; live preview omits the HTML finishing step.
+   of the neighbouring chapters and the README course map. Follow [Preview the docs](#preview-the-docs) for the
+   initial preparation, live editing and complete build.
 6. **Check:** `python tools/site_prep.py && zensical build --strict && python tools/site_post.py site` (with the `site`
    extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with `--headless`, and `pre-commit run --files <files>`.
 

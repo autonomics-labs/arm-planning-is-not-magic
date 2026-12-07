@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Clarify contributor setup on macOS, focused demo tests, docs preview preparation, and the release metadata and notebook pins to commit.
 
 ## [1.3.1] - 2026-12-07
 
