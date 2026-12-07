@@ -4,12 +4,25 @@ This module provides utilities for working with poses, rotations, and
 transformations commonly used in robotics.
 """
 
+import warnings
 from typing import Callable, Optional, Union
 
 import numpy as np
 
 
+def _deprecated(name: str, instead: str) -> None:
+    """Warn that ``name`` goes away in 2.0.0 (deprecated in 1.1.0: nothing in the course uses it)."""
+    warnings.warn(f"{name} is deprecated and will be removed in 2.0.0; use {instead} instead.",
+                  DeprecationWarning, stacklevel=3)
+
+
 def quaternion_to_rotation_matrix(quat: np.ndarray) -> np.ndarray:
+    """Deprecated in 1.1.0: use ``scipy.spatial.transform.Rotation.from_quat(quat).as_matrix()``."""
+    _deprecated("quaternion_to_rotation_matrix", "scipy.spatial.transform.Rotation.from_quat(q).as_matrix()")
+    return _quaternion_to_rotation_matrix(quat)
+
+
+def _quaternion_to_rotation_matrix(quat: np.ndarray) -> np.ndarray:
     """
     Convert quaternion to 3x3 rotation matrix.
 
@@ -39,6 +52,12 @@ def quaternion_to_rotation_matrix(quat: np.ndarray) -> np.ndarray:
 
 
 def rotation_matrix_to_quaternion(R: np.ndarray) -> np.ndarray:
+    """Deprecated in 1.1.0: use ``scipy.spatial.transform.Rotation.from_matrix(R).as_quat()``."""
+    _deprecated("rotation_matrix_to_quaternion", "scipy.spatial.transform.Rotation.from_matrix(R).as_quat()")
+    return _rotation_matrix_to_quaternion(R)
+
+
+def _rotation_matrix_to_quaternion(R: np.ndarray) -> np.ndarray:
     """
     Convert 3x3 rotation matrix to quaternion.
 
@@ -79,6 +98,12 @@ def rotation_matrix_to_quaternion(R: np.ndarray) -> np.ndarray:
 
 
 def euler_to_rotation_matrix(roll: float, pitch: float, yaw: float) -> np.ndarray:
+    """Deprecated in 1.1.0: use ``scipy.spatial.transform.Rotation.from_euler("xyz", [roll, pitch, yaw]).as_matrix()``."""
+    _deprecated("euler_to_rotation_matrix", 'scipy.spatial.transform.Rotation.from_euler("xyz", rpy).as_matrix()')
+    return _euler_to_rotation_matrix(roll, pitch, yaw)
+
+
+def _euler_to_rotation_matrix(roll: float, pitch: float, yaw: float) -> np.ndarray:
     """
     Convert Euler angles (ZYX convention) to 3x3 rotation matrix.
 
@@ -113,9 +138,9 @@ def make_transform(
         position: [x, y, z] position
         rotation: Can be:
             - None: Identity rotation
-            - [x, y, z, w]: Quaternion (PyBullet convention)
-            - [roll, pitch, yaw]: Euler angles (radians)
             - 3x3 array: Rotation matrix
+            - [x, y, z, w]: Quaternion (PyBullet convention), deprecated in 1.1.0
+            - [roll, pitch, yaw]: Euler angles (radians), deprecated in 1.1.0
 
     Returns:
         4x4 transformation matrix
@@ -131,9 +156,11 @@ def make_transform(
     if rotation.shape == (3, 3):
         T[:3, :3] = rotation
     elif rotation.shape == (4,):
-        T[:3, :3] = quaternion_to_rotation_matrix(rotation)
+        _deprecated("make_transform(position, quaternion)", "a 3x3 rotation matrix")
+        T[:3, :3] = _quaternion_to_rotation_matrix(rotation)
     elif rotation.shape == (3,):
-        T[:3, :3] = euler_to_rotation_matrix(*rotation)
+        _deprecated("make_transform(position, [roll, pitch, yaw])", "a 3x3 rotation matrix")
+        T[:3, :3] = _euler_to_rotation_matrix(*rotation)
     else:
         raise ValueError(f"Invalid rotation shape: {rotation.shape}")
 
@@ -142,7 +169,7 @@ def make_transform(
 
 def transform_to_pose(T: np.ndarray) -> tuple:
     """
-    Extract position and quaternion from 4x4 transform.
+    Extract position and quaternion from 4x4 transform. Deprecated in 1.1.0.
 
     Args:
         T: 4x4 transformation matrix
@@ -150,8 +177,9 @@ def transform_to_pose(T: np.ndarray) -> tuple:
     Returns:
         (position, quaternion) where position is [x,y,z] and quaternion is [x,y,z,w]
     """
+    _deprecated("transform_to_pose", "T[:3, 3] and scipy's Rotation.from_matrix(T[:3, :3]).as_quat()")
     position = T[:3, 3].copy()
-    quaternion = rotation_matrix_to_quaternion(T[:3, :3])
+    quaternion = _rotation_matrix_to_quaternion(T[:3, :3])
     return position, quaternion
 
 
@@ -219,7 +247,8 @@ class IKSolver:
         collision_check: Optional[Callable[[np.ndarray], bool]] = None,
     ) -> Optional[np.ndarray]:
         """
-        Solve IK from position and optional rotation.
+        Solve IK from position and optional rotation. Deprecated in 1.1.0: build the 4x4 target
+        yourself (``make_transform(position, R)``) and call :meth:`solve`.
 
         Args:
             position: [x, y, z] target position
@@ -230,5 +259,8 @@ class IKSolver:
         Returns:
             Best joint configuration or None
         """
-        target_pose = make_transform(position, rotation)
+        _deprecated("IKSolver.solve_from_position", "IKSolver.solve(make_transform(position, R))")
+        with warnings.catch_warnings():     # warn once, not again for the rotation format
+            warnings.simplefilter("ignore", DeprecationWarning)
+            target_pose = make_transform(position, rotation)
         return self.solve(target_pose, reference_q, collision_check)

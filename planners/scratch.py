@@ -18,6 +18,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from core.robot_model import euclidean_distance
+
 EventCallback = Callable[[str, Dict[str, Any]], None]
 
 
@@ -25,7 +27,7 @@ def compute_path_length(path: Optional[List[np.ndarray]]) -> float:
     """Compute total Euclidean joint-space length of a waypoint path."""
     if path is None or len(path) < 2:
         return 0.0
-    return float(sum(np.linalg.norm(path[i + 1] - path[i]) for i in range(len(path) - 1)))
+    return float(sum(euclidean_distance(path[i + 1], path[i]) for i in range(len(path) - 1)))
 
 
 @dataclass
@@ -122,7 +124,7 @@ def _edge_free(
 
 
 def _space_extent(state_space) -> float:
-    return float(np.linalg.norm(state_space.upper - state_space.lower))
+    return euclidean_distance(state_space.upper, state_space.lower)
 
 
 def _default_step_size(state_space) -> float:
@@ -413,7 +415,7 @@ def _astar(nodes: List[np.ndarray], adj: Dict[int, Dict[int, float]], goal: np.n
     """Shortest node index path from 0 (start) to 1 (goal) in the PRM roadmap."""
     g_cost = {0: 0.0}
     came_from: Dict[int, int] = {}
-    heap: List[Tuple[float, int]] = [(float(np.linalg.norm(nodes[0] - goal)), 0)]
+    heap: List[Tuple[float, int]] = [(euclidean_distance(nodes[0], goal), 0)]
 
     while heap:
         _, cur = heapq.heappop(heap)
@@ -428,7 +430,7 @@ def _astar(nodes: List[np.ndarray], adj: Dict[int, Dict[int, float]], goal: np.n
             if cand < g_cost.get(nb, float("inf")):
                 g_cost[nb] = cand
                 came_from[nb] = cur
-                heapq.heappush(heap, (cand + float(np.linalg.norm(nodes[nb] - goal)), nb))
+                heapq.heappush(heap, (cand + euclidean_distance(nodes[nb], goal), nb))
     return None
 
 

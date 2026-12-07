@@ -61,3 +61,32 @@ def test_planner_paths_are_valid_and_reproducible(scene, q_start, q_goal, seed, 
     assert np.array_equal(smoothed[0], q_start) and np.array_equal(smoothed[-1], q_goal)
     assert np.all(smoothed >= lower) and np.all(smoothed <= upper)
     assert _edges_are_free(space, list(smoothed), EDGE_STEP)
+
+
+@settings(FAST, max_examples=25)
+@given(obstacles, configuration, configuration, st.integers(0, 2**31 - 1),
+       st.sampled_from(sorted(SCRATCH_PLANNERS)), st.integers(0, 2**31 - 1))
+def test_seeded_planners_ignore_global_state_and_keep_inputs(scene, q_start, q_goal, seed,
+                                                             algorithm, other_seed):
+    """A seeded run depends on its seed alone: NumPy's global generator can't change it, every
+    event it reports repeats exactly, and the start and goal arrays come back untouched."""
+    robot = Planar2LinkRobot(scene)
+    space = JointStateSpace(robot)
+    assume(space.is_valid(q_start) and space.is_valid(q_goal))
+    start, goal = q_start.copy(), q_goal.copy()
+
+    def plan(global_seed):
+        np.random.seed(global_seed)
+        events = []
+        path, stats = SCRATCH_PLANNERS[algorithm](
+            space, q_start, q_goal, seed=seed, max_iters=200, timeout=60.0, edge_step=EDGE_STEP,
+            on_event=lambda kind, data: events.append((kind, repr(data))))
+        return path, stats, events
+
+    (path, stats, events), (path2, stats2, events2) = plan(other_seed), plan(other_seed + 1)
+    assert events == events2
+    assert stats["collision_checks"] == stats2["collision_checks"] and stats["nodes"] == stats2["nodes"]
+    assert (path is None) == (path2 is None)
+    if path is not None:
+        assert all(np.array_equal(a, b) for a, b in zip(path, path2))
+    assert np.array_equal(q_start, start) and np.array_equal(q_goal, goal)

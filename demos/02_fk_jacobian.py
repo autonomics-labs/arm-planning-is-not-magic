@@ -48,11 +48,6 @@ def manipulability(jac: np.ndarray) -> float:
     return float(np.prod(singular_values))
 
 
-def wrist_singular_values(jac: np.ndarray) -> np.ndarray:
-    """Return singular values of the 3x3 wrist angular sub-Jacobian ``J[3:, 3:6]``."""
-    return np.linalg.svd(jac[3:, 3:6], compute_uv=False)
-
-
 def velocity_ellipse_points(
     sigma_major: float,
     sigma_minor: float,
@@ -85,7 +80,7 @@ def sweep_wrist_singularity(
                 "q5": float(q5),
                 "positions": kinematics.link_positions(q),
                 "jac": jac,
-                "w": float(np.prod(s_full)),
+                "w": manipulability(jac),
                 "sigma_min": float(s_full[-1]),
                 "wrist_sigmas": s_wrist,
                 "wrist_u": u_wrist,

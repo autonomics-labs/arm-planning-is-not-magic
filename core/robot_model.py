@@ -1,10 +1,23 @@
 """The small robot interface used by planners, and its URDF-backed UR5 model."""
 
+import math
 from typing import Protocol
 
 import numpy as np
 
 from core.kinematics.urdf_kinematics import URDFKinematics
+
+
+def euclidean_distance(q1, q2) -> float:
+    """Euclidean distance between two joint vectors, bit-for-bit the same on every machine.
+
+    Plain Python floats on purpose. For a 1-D array, np.linalg.norm calls BLAS, which fuses
+    the multiply-add on some CPUs (OpenBLAS on linux/arm64): the result moves by an ulp, and
+    seeded planner runs then take different branches per platform. Here each square and each
+    sum is rounded on its own, as in the browser port (web/src/core/planners.ts).
+    """
+    d = (np.asarray(q1, dtype=float) - np.asarray(q2, dtype=float)).tolist()
+    return math.sqrt(sum(x * x for x in d))
 
 
 class RobotModel(Protocol):
@@ -62,4 +75,4 @@ class UR5RobotModel:
 
     def distance(self, q1: np.ndarray, q2: np.ndarray) -> float:
         """Euclidean joint distance; limits define a bounded, unwrapped space."""
-        return float(np.linalg.norm(np.asarray(q1)-np.asarray(q2)))
+        return euclidean_distance(q1, q2)
