@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [0.6.1] - 2026-12-07
+
+- Repair and re-execute all four notebooks with saved plot outputs, correct link-based C-obstacles and waypoint-preserving Ruckig exercises, add Colab setup and notebook execution CI, and cover geometry/rendering regressions (#37).
+- Correct OPW/UR5 accuracy claims in doc 02 and notebook 02 with measured position errors and independent FK validation; keep the IK solver replacement pending (#33, documentation only).
+
+
 ## [0.6.0] - 2026-12-07
 
 - Consolidate all real OMPL planners into `planners/ompl.py` (`PLANNERS`, `OMPLPlanner`, `benchmark`, `compute_path_length`) with `ompl.util.RNG.setSeed` support and drop the fake `BiTRRT`/`EST` classes (#35)
