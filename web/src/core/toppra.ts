@@ -212,3 +212,28 @@ export function trapezoidDuration(distance: number, vMax: number, aMax: number):
   const ramps = (vMax * vMax) / aMax;
   return distance <= ramps ? 2 * Math.sqrt(distance / aMax) : (2 * vMax) / aMax + (distance - ramps) / vMax;
 }
+
+/**
+ * Chapter 07 section 5's "just scale the speed": the rest-to-rest cubic timing s = 3τ² − 2τ³ (τ = t/T) along a path,
+ * stretched to the shortest T at which every joint keeps |q̇| <= vMax and |q̈| <= aMax. Same grid as the Python
+ * fixture (tools/export_fixtures.py: uniform_scaling_duration).
+ */
+export function uniformScalingDuration(path: GeometricPath, vMax: number[], aMax: number[], samples = 4001): number {
+  let worst = 0;
+  for (let i = 0; i < samples; i++) {
+    const tau = i / (samples - 1);
+    const p = path.sample(3 * tau * tau - 2 * tau * tau * tau);
+    const sd = 6 * tau - 6 * tau * tau, sdd = 6 - 12 * tau;
+    for (let j = 0; j < path.dof; j++) {
+      worst = Math.max(worst, Math.abs(p.dq[j] * sd) / vMax[j],
+        Math.sqrt(Math.abs(p.ddq[j] * sd * sd + p.dq[j] * sdd) / aMax[j]));
+    }
+  }
+  return worst;
+}
+
+/** Progress s along the path at time t under that cubic timing of duration T. */
+export function cubicProgress(t: number, T: number): number {
+  const tau = Math.min(Math.max(t / T, 0), 1);
+  return 3 * tau * tau - 2 * tau * tau * tau;
+}

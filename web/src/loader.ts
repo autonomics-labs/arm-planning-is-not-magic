@@ -19,6 +19,7 @@ const WIDGETS: Record<string, () => Promise<void>> = {
   "ur5-viewer": async () => (await import("./widgets/ur5-viewer")).registerUr5Viewer(),
   "jacobian-ellipse": async () => (await import("./widgets/jacobian-ellipse")).registerJacobianEllipse(),
   "tracking-controller": async () => (await import("./widgets/tracking-controller")).registerTrackingController(),
+  "trajectory-scrubber": async () => (await import("./widgets/trajectory-scrubber")).registerTrajectoryScrubber(),
 };
 
 /**

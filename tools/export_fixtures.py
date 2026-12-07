@@ -1235,6 +1235,60 @@ def build_tracking_controller_fixture() -> Dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# <trajectory-scrubber>: demos/07_plan_and_time.py's timing, on toppra.json's 2-link arc (chapter 07)
+# ---------------------------------------------------------------------------
+
+SCRUBBER_WAYPOINTS = (10, 20, 80)
+SCRUBBER_DT = 0.02  # s between stored samples: fine enough to show every stop of the 80-waypoint staircase
+
+
+def uniform_scaling_duration(v_max: float, a_max: float, samples: int = 4001) -> float:
+    """Chapter 07 section 5's "just scale the speed": a rest-to-rest cubic timing s = 3 tau^2 - 2 tau^3 (tau = t/T)
+    along the arc, stretched to the shortest T at which every joint keeps |qd| <= v_max and |qdd| <= a_max.
+    web/src/widgets/trajectory-scrubber.ts computes the same, on the same grid."""
+    tau = np.linspace(0.0, 1.0, samples)
+    s = 3 * tau**2 - 2 * tau**3
+    sd, sdd = 6 * tau - 6 * tau**2, 6 - 12 * tau                    # ds/dtau, d2s/dtau2 (for T = 1)
+    dq = np.column_stack([np.full_like(s, TOPP_A0), TOPP_A1 * np.pi * np.cos(np.pi * s)])
+    ddq = np.column_stack([np.zeros_like(s), -TOPP_A1 * np.pi**2 * np.sin(np.pi * s)])
+    qd, qdd = dq * sd[:, None], ddq * (sd**2)[:, None] + dq * sdd[:, None]
+    return float(max(np.abs(qd).max() / v_max, np.sqrt(np.abs(qdd).max() / a_max)))
+
+
+def build_trajectory_scrubber_fixture() -> Dict[str, Any]:
+    """The same arc, timed three ways, for chapter 07's widget: one curve and a stop at every waypoint by the
+    ToppraTimeParameterizer that demos/07_plan_and_time.py uses (its default limits; ``--mode``), and uniform speed
+    scaling. Each timing is stored as the path parameter s = q1 / A0 sampled every SCRUBBER_DT seconds (q1 is linear
+    in s, so the spline through the waypoints keeps it exact); the widget draws q(s) from the arc's formula."""
+    from parameterization.toppra_parameterization import ToppraTimeParameterizer
+
+    v_max, a_max = 1.0, 2.0                                            # demos/07_plan_and_time.py's defaults
+
+    def timed(n: int, mode: str) -> Dict[str, Any]:
+        s = np.linspace(0.0, 1.0, n)
+        path = np.column_stack([TOPP_A0 * s, TOPP_A1 * np.sin(np.pi * s)])
+        t, q = ToppraTimeParameterizer(np.full(2, v_max), np.full(2, a_max), n_samples=2000, mode=mode).compute(path)
+        grid = np.arange(0.0, t[-1], SCRUBBER_DT)
+        return {"duration": round(float(t[-1]), 4),
+                "s": [round(float(v), 3) for v in np.append(np.interp(grid, t, q[:, 0] / TOPP_A0), 1.0)]}
+
+    one = {n: timed(n, "smooth") for n in SCRUBBER_WAYPOINTS}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "source": "ToppraTimeParameterizer as demos/07_plan_and_time.py uses it (v_max 1 rad/s, a_max 2 rad/s^2)",
+        "path": {"formula": "q(s) = [1.2*s, 0.6*sin(pi*s)], s in [0, 1]", "a0": TOPP_A0, "a1": TOPP_A1},
+        "v_max": v_max,
+        "a_max": a_max,
+        "dt": SCRUBBER_DT,
+        "waypoints": list(SCRUBBER_WAYPOINTS),
+        # One curve hardly depends on the waypoint count (the claim the widget makes): one series, every duration.
+        "one_curve": {"durations": {str(n): one[n]["duration"] for n in SCRUBBER_WAYPOINTS}, "s": one[20]["s"]},
+        "stop_at_waypoints": {str(n): timed(n, "stop_at_waypoints") for n in SCRUBBER_WAYPOINTS},
+        "uniform": {"duration": round(uniform_scaling_duration(v_max, a_max), 4)},
+    }
+
+
 FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("prng.json", build_prng_fixture),
     ("kinematics_2link.json", build_kinematics_2link_fixture),
@@ -1246,6 +1300,7 @@ FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("smoothing.json", build_smoothing_fixture),
     ("jacobian_2link.json", build_jacobian_2link_fixture),
     ("tracking_controller.json", build_tracking_controller_fixture),
+    ("trajectory_scrubber.json", build_trajectory_scrubber_fixture),
 ]
 
 

@@ -199,10 +199,17 @@ export interface LinePlotOptions {
   font?: string;
 }
 
+/** Where a plot put its data: draw markers or a cursor on top with the same mapping. */
+export interface PlotFrame {
+  ctx: CanvasRenderingContext2D;
+  X(x: number): number;
+  Y(y: number): number;
+}
+
 /** Minimal 2D line plot with horizontal grid lines, tick labels, optional corner axis labels and clipped series. */
-export function linePlot(canvas: HTMLCanvasElement, opts: LinePlotOptions): void {
+export function linePlot(canvas: HTMLCanvasElement, opts: LinePlotOptions): PlotFrame | null {
   const g = hiDpi2d(canvas, opts.defaultHeight ?? 190, opts.defaultWidth ?? 300);
-  if (!g) return;
+  if (!g) return null;
   const { ctx, w, h } = g;
   const { xRange, yRange, pad = { l: 34, r: 8, t: 6, b: 22 } } = opts;
   const X = (x: number) => pad.l + ((x - xRange[0]) / (xRange[1] - xRange[0])) * (w - pad.l - pad.r);
@@ -263,4 +270,5 @@ export function linePlot(canvas: HTMLCanvasElement, opts: LinePlotOptions): void
     ctx.stroke();
   }
   ctx.restore();
+  return { ctx, X, Y };
 }

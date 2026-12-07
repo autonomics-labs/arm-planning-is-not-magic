@@ -110,6 +110,8 @@ The entire problem now becomes:
 ![Left: joint angles of the base, shoulder and elbow plotted against the path parameter s from 0 to 1, with no time axis at all. Right: the base joint plotted against time for two timings of that same path, a fast one finishing in 2.81 s and a conservative one in 4.62 s.](figures/07_path_vs_trajectory.png)
 *What to notice: the left plot is the whole path, and it never says when. The right plot shows two timings of that one path: the fast one allows 2.5 rad/s and 3 rad/s², the conservative one 1 rad/s and 1.2 rad/s². The curves differ only in how fast s advances.*
 
+<trajectory-scrubber data-waypoints="20" data-timing="one"><em>Interactive widget: on the course website, scrub one path through time under three timings, and change how many waypoints describe it.</em></trajectory-scrubber>
+
 ---
 
 ## 5. Why “Just Scale the Speed” Is Wrong

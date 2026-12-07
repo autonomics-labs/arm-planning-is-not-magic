@@ -60,8 +60,8 @@ async ([tags, widgets]) => {
 
 # Every widget is checked wherever it appears; --expect-widgets also requires the #45 MVP set on some page.
 WIDGETS = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "edge-tunnel", "path-smoothing", "ur5-viewer",
-           "jacobian-ellipse", "tracking-controller"]
-REQUIRED = ["cspace-twin", "planner-stepper", "toppra-phase-plane"]
+           "jacobian-ellipse", "tracking-controller", "trajectory-scrubber"]
+REQUIRED = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "trajectory-scrubber"]
 
 # Runs inside the page: is the widget upgraded, and does at least one of its canvases have ink on it?
 CHECK_WIDGET = """

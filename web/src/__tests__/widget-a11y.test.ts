@@ -157,7 +157,7 @@ describe("<path-smoothing> keyboard", () => {
 });
 
 describe("widget lifecycle", () => {
-  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "jacobian-ellipse", "tracking-controller"])("%s: removing it cancels its pending frame", (tag) => {
+  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "jacobian-ellipse", "tracking-controller", "trajectory-scrubber"])("%s: removing it cancels its pending frame", (tag) => {
     const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
     document.body.innerHTML = `<${tag}></${tag}>`; // connecting schedules the first draw
     document.body.innerHTML = "";
@@ -222,7 +222,7 @@ describe("tapToEdit (touch screens)", () => {
 describe("target size (#93)", () => {
   // Every widget with a slider includes the shared rule, so no slider falls back to the browser's 16 px track.
   // (tools/site_smoke.py measures the real sliders in Chromium too.)
-  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "planner-stepper", "toppra-phase-plane", "jacobian-ellipse", "tracking-controller"])(
+  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "planner-stepper", "toppra-phase-plane", "jacobian-ellipse", "tracking-controller", "trajectory-scrubber"])(
     "%s: every slider is at least 24 px tall",
     async (tag) => {
       const { RANGE_TARGET_CSS } = await import("../widgets/page-theme");
