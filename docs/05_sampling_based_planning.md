@@ -3,8 +3,6 @@
 > Building the forbidden region of a 6-joint arm explicitly is hopeless.
 > Sampling-based planners never build it: they only ask a collision checker yes-or-no questions. That is why **they dominate robotics**.
 
-This document explains *why* classical planning fails in high-dimensional configuration spaces and how algorithms like **RRT**, **RRT-Connect**, **RRT\***, and **PRM** exploit randomness to make planning feasible.
-
 ## At a glance
 
 - You will explain why uniform joint grids fail exponentially in 6-DOF C-space ($N^d$) and what probabilistic completeness guarantees instead.
@@ -249,47 +247,14 @@ dynamics model, but they are beyond this course.
 
 ## 11. Why Planners Don’t Care About Time
 
-Sampling-based planners operate in:
-
-$$
-\mathcal{C}
-$$
-
-Not configuration-time space (C-space plus a time axis, $\mathbb{R}$):
-
-$$
-\mathcal{C} \times \mathbb{R}
-$$
-
-They ignore:
-
-* Velocity
-* Acceleration
-* Torque
-
-This is by design.
-
-> Time comes *after* geometry.
+A planner returns a piecewise-linear path in $\mathcal{C}$, not in configuration-time space
+(C-space plus a time axis, $\mathcal{C} \times \mathbb{R}$): it ignores velocity, acceleration and torque by design.
+[Chapter 06](06_path_smoothing.md) shortens and smooths that path, and [chapter 07](07_path_vs_trajectory.md) adds
+time once the geometry is fixed.
 
 ---
 
-## 12. Path Quality and Post-Processing
-
-Planner output:
-
-* A **piecewise-linear path** in joint space
-
-Typical post-processing:
-
-* Shortcutting
-* Spline fitting
-* Waypoint reduction
-
-Still no timing yet.
-
----
-
-## 13. Takeaway
+## 12. Takeaway
 
 > Sampling-based planners trade certainty for scalability.
 
@@ -304,20 +269,9 @@ It is the solution.
 
 ---
 
-## 14. What Comes Next
-
-We now have:
-
-* A collision-free **path**, but a jagged one: a random walk with detours
-
-Before adding time, we clean it up. Then comes the bigger missing piece: robots do not execute paths, they
-execute **time-parameterized trajectories**.
-
-> First: how do we make a raw path short and smooth without hitting anything?
-
----
-
 ## Run it
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb)
 
 Step through tree growth visually in [`notebooks/05_rrt_step_by_step.ipynb`](../notebooks/05_rrt_step_by_step.ipynb):
 
@@ -326,7 +280,6 @@ pip install -e ".[notebooks]"   # once: Jupyter and the notebook extras
 jupyter notebook notebooks/05_rrt_step_by_step.ipynb
 ```
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb)
 
 Then benchmark the readable NumPy algorithms (`planners/scratch.py`) side-by-side against OMPL C++ (`planners/ompl.py`), or overlay their 6-DOF paths in Meshcat:
 
@@ -342,17 +295,19 @@ scene, OMPL RRT\* found no path in 7 of 10 runs even with 10 s. Both demo 05 scr
 (`UR5OneTurn`): the same poses, a 32× smaller box, and RRT\* solves 10 of 10 within 1 s. Bidirectional RRT-Connect
 solves either box in well under 0.1 s. Demo 00, the Break it below and the exercises keep the URDF's full ±2π limits.
 
-On the [course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/05_sampling_based_planning/),
-the figure in section 9 is a live planner stepper: step RRT, RRT-Connect, RRT\* and PRM one event at a time, with the
-collision-check counter and RRT\* rewires visible. The widget below shows why edge checks need a fine resolution
-(Break it 2): drag the edge step and watch a coarse check pass straight through a thin obstacle.
+Two parts of this chapter are interactive on the
+[course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/05_sampling_based_planning/) (GitHub shows
+a still figure or a note instead). The figure in section 9 becomes a planner stepper: step RRT, RRT-Connect, RRT\*
+and PRM one event at a time, with the collision-check counter and RRT\* rewires visible. The widget below shows why
+edge checks need a fine resolution (Break it 2): drag the edge step and watch a coarse check pass straight through a
+thin obstacle.
 
 <edge-tunnel data-edge-step="0.5"><em>Interactive edge-check widget: open this chapter on the course website to use it.</em></edge-tunnel>
 
 > [!TIP]
 > **Break it.** Change ONE planner knob at a time on a UR5 with a `6 cm` slab `Box([0.24, 0.22, 0.4], [0.4, 0.06, 0.3])` blocking the straight path between `q0 = [0, -pi/2, pi/2, -pi/2, -pi/2, 0]` and `q1 = [pi/2, -pi/2, pi/2, -pi/2, -pi/2, 0]`.
 >
-> 1. **Change:** Set `goal_bias=1.0` instead of `0.1` in `planners.scratch.rrt(..., max_iters=500, seed=1)`. **Predict:** What happens when every single sample aims straight at `q_goal`? **Then run:**
+> 1. **Change:** Set `goal_bias=1.0` instead of the snippet's `0.1` (`rrt`'s default is `0.2`) in `planners.scratch.rrt(..., max_iters=500, seed=1)`. **Predict:** What happens when every single sample aims straight at `q_goal`? **Then run:**
 >    ```bash
 >    python -c '
 >    import numpy as np

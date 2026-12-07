@@ -33,8 +33,8 @@ smoothing, time parameterization, and finally the controller that executes it) o
 with six joints (six degrees of freedom, "6-DOF"). Every chapter has a short explainer with real figures, a notebook or demo you can run, a
 "Break it" experiment where you change one thing and predict what happens, and exercises that check themselves.
 
-**Who it's for:** you've used (or want to use) MoveIt and OMPL (the Open Motion Planning Library, the planners inside
-MoveIt) and want to know *what they actually do*.
+**Who it's for:** you've used (or want to use) MoveIt and OMPL (the Open Motion Planning Library, MoveIt's default
+planners) and want to know *what they actually do*.
 You need Python 3.10–3.13 and comfort with NumPy and vectors. No ROS, no robot, no GPU.
 **It is not** a MoveIt replacement, a ROS tutorial, or a production planner.
 
@@ -51,14 +51,7 @@ python demos/00_start_here.py
 Open the `==> Open in browser: http://127.0.0.1:…/static/` link the demo prints. You'll watch the arm plan
 and execute a 90° move around three obstacles.
 
-<details>
-<summary><b>Windows, Docker, or other install options</b></summary>
-
-OMPL publishes no Windows wheels, and its macOS wheels need macOS 15 or newer. On Windows, use
-[WSL2](https://learn.microsoft.com/windows/wsl/install) (Ubuntu) and follow the Linux steps. On older macOS, or
-anywhere without a wheel, use the Docker image (`cd docker && make build && make up && make shell`).
-[docs/00_setup.md](docs/00_setup.md) explains every install extra and the Docker workflow.
-</details>
+On Windows (WSL2), macOS older than 15, or with Docker, follow [docs/00_setup.md](docs/00_setup.md).
 
 ## What you'll see
 
@@ -151,7 +144,7 @@ needs time parameterization at all is what this repo teaches.
 - [ ] Why planning happens in **configuration space**, and why a round obstacle turns into a strange shape there (ch. 01)
 - [ ] How **forward kinematics** turns joint angles into a pose (homogeneous transforms, the URDF chain), and what the **Jacobian** and **singularities** are (ch. 02)
 - [ ] Why **inverse kinematics** gives you *goals*, not *paths*, and why one pose has up to eight arm shapes (ch. 03)
-- [ ] How **collision checking** works (capsules against boxes, spheres, cylinders, the floor and the arm itself) and why it dominates planning time (ch. 04)
+- [ ] How **collision checking** works (capsules against boxes, spheres, cylinders, the floor and the arm itself) and why it is usually the largest cost (ch. 04)
 - [ ] How **RRT, RRT-Connect, RRT\* and PRM** explore space, built from scratch in NumPy and compared with OMPL (ch. 05)
 - [ ] Why raw planner paths are jagged, and how **shortcutting and collision-checked curves** fix them (ch. 06)
 - [ ] The difference between a **path** and a **trajectory**, and how **TOPP-RA** and **Ruckig** add time (ch. 07–09)
@@ -175,24 +168,25 @@ Everything before the trajectory lives in **configuration space** (chapter 01): 
 
 Read the chapters in order. Files that belong to a chapter start with its number: `docs/NN_*.md`, and where the
 chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 7½ hours. Times
-include running the notebook or demo.
+include running the notebook or demo. Click a chapter to read it. **Run** is the notebook (the badge opens it in Colab),
+**See it** the demos, and **Write** the function you implement in `exercises/chNN_*.py`.
 
-| # | Chapter | Time | Read | Run | See it |
+| # | Chapter | Time | Run | See it | Write |
 |---|---|---|---|---|---|
-| 00 | Setup | ~10 min | [00_setup](docs/00_setup.md) |  | [00_start_here](demos/00_start_here.py) |
-| 01 | Configuration space | ~40 min | [01_configuration_space](docs/01_configuration_space.md) | [01_configuration_space.ipynb](notebooks/01_configuration_space.ipynb) |  |
-| 02 | Forward kinematics & the Jacobian | ~45 min | [02_forward_kinematics](docs/02_forward_kinematics.md) | [02_forward_kinematics.ipynb](notebooks/02_forward_kinematics.ipynb) | [02_fk_jacobian](demos/02_fk_jacobian.py) |
-| 03 | IK is not planning | ~35 min | [03_ik_vs_planning](docs/03_ik_vs_planning.md) | [03_ik_solutions.ipynb](notebooks/03_ik_solutions.ipynb) | [03_ik_goal_meshcat](demos/03_ik_goal_meshcat.py) |
-| 04 | Collision checking | ~30 min | [04_collision_checking](docs/04_collision_checking.md) | [04_collision_checking.ipynb](notebooks/04_collision_checking.ipynb) | [04_collision_checking](demos/04_collision_checking.py) |
-| 05 | Sampling-based planning | ~45 min | [05_sampling_based_planning](docs/05_sampling_based_planning.md) | [05_rrt_step_by_step.ipynb](notebooks/05_rrt_step_by_step.ipynb) | [05_compare_planners](demos/05_compare_planners.py), [05_planners_meshcat](demos/05_planners_meshcat.py) |
-| 06 | Path smoothing | ~35 min | [06_path_smoothing](docs/06_path_smoothing.md) | [06_path_smoothing.ipynb](notebooks/06_path_smoothing.ipynb) | [00_start_here](demos/00_start_here.py) |
-| 07 | Path vs trajectory | ~35 min | [07_path_vs_trajectory](docs/07_path_vs_trajectory.md) | [07_path_vs_trajectory.ipynb](notebooks/07_path_vs_trajectory.ipynb) | [07_plan_and_time](demos/07_plan_and_time.py), [07_trajectory_plots](demos/07_trajectory_plots.py) |
-| 08 | TOPP-RA | ~50 min | [08_toppra](docs/08_toppra.md) | [08_timing_comparison.ipynb](notebooks/08_timing_comparison.ipynb) |  |
-| 09 | Ruckig vs TOPP-RA | ~35 min | [09_ruckig_vs_toppra](docs/09_ruckig_vs_toppra.md) | [09_ruckig_vs_toppra.ipynb](notebooks/09_ruckig_vs_toppra.ipynb) | [09_toppra_vs_ruckig](demos/09_toppra_vs_ruckig.py) |
-| 10 | Controllers & execution | ~25 min | [10_controllers_and_execution](docs/10_controllers_and_execution.md) | [10_controllers_and_execution.ipynb](notebooks/10_controllers_and_execution.ipynb) | [10_tracking_controller](demos/10_tracking_controller.py) |
-| A1 | Appendix: Ceres & trajectory optimization | ~25 min | [A1_ceres_and_trajectory_optimization](docs/A1_ceres_and_trajectory_optimization.md) | | |
-| A2 | Appendix: Seidel & linear programming | ~20 min | [A2_seidel_and_linear_programming](docs/A2_seidel_and_linear_programming.md) | | |
-| A3 | Appendix: nearest neighbours | ~25 min | [A3_nearest_neighbours](docs/A3_nearest_neighbours.md) | | |
+| 00 | [Setup](docs/00_setup.md) | ~10 min | | [00_start_here](demos/00_start_here.py) | |
+| 01 | [Configuration space](docs/01_configuration_space.md) | ~40 min | [notebook](notebooks/01_configuration_space.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) | | [`arm_hits_circle`](exercises/ch01_configuration_space.py) |
+| 02 | [Forward kinematics & the Jacobian](docs/02_forward_kinematics.md) | ~45 min | [notebook](notebooks/02_forward_kinematics.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/02_forward_kinematics.ipynb) | [02_fk_jacobian](demos/02_fk_jacobian.py) | [`geometric_jacobian`](exercises/ch02_forward_kinematics.py) |
+| 03 | [IK is not planning](docs/03_ik_vs_planning.md) | ~35 min | [notebook](notebooks/03_ik_solutions.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb) | [03_ik_goal_meshcat](demos/03_ik_goal_meshcat.py) | [`select_ik_solution`](exercises/ch03_ik_vs_planning.py) |
+| 04 | [Collision checking](docs/04_collision_checking.md) | ~25 min | [notebook](notebooks/04_collision_checking.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/04_collision_checking.ipynb) | [04_collision_checking](demos/04_collision_checking.py) | [`capsule_sphere_clearance`](exercises/ch04_collision_checking.py) |
+| 05 | [Sampling-based planning](docs/05_sampling_based_planning.md) | ~45 min | [notebook](notebooks/05_rrt_step_by_step.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb) | [05_compare_planners](demos/05_compare_planners.py), [05_planners_meshcat](demos/05_planners_meshcat.py) | [`nearest`](exercises/ch05_sampling_based_planning.py), [`steer`](exercises/ch05_sampling_based_planning.py) |
+| 06 | [Path smoothing](docs/06_path_smoothing.md) | ~35 min | [notebook](notebooks/06_path_smoothing.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb) | [00_start_here](demos/00_start_here.py) | [`shortcut`](exercises/ch06_path_smoothing.py) |
+| 07 | [Path vs trajectory](docs/07_path_vs_trajectory.md) | ~35 min | [notebook](notebooks/07_path_vs_trajectory.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb) | [07_plan_and_time](demos/07_plan_and_time.py), [07_trajectory_plots](demos/07_trajectory_plots.py) | [`rest_to_rest_duration`](exercises/ch07_path_vs_trajectory.py) |
+| 08 | [TOPP-RA](docs/08_toppra.md) | ~50 min | [notebook](notebooks/08_timing_comparison.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb) | | [`slowest_speed_on_circle`](exercises/ch08_toppra.py) |
+| 09 | [Ruckig vs TOPP-RA](docs/09_ruckig_vs_toppra.md) | ~35 min | [notebook](notebooks/09_ruckig_vs_toppra.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/09_ruckig_vs_toppra.ipynb) | [09_toppra_vs_ruckig](demos/09_toppra_vs_ruckig.py) | [`jerk_limited_ramp_time`](exercises/ch09_ruckig_vs_toppra.py) |
+| 10 | [Controllers & execution](docs/10_controllers_and_execution.md) | ~25 min | [notebook](notebooks/10_controllers_and_execution.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) | [10_tracking_controller](demos/10_tracking_controller.py) | [`control_torque`](exercises/ch10_controllers_and_execution.py), [`delay_error`](exercises/ch10_controllers_and_execution.py) |
+| A1 | [Appendix: Ceres & trajectory optimization](docs/A1_ceres_and_trajectory_optimization.md) | ~25 min | | | |
+| A2 | [Appendix: Seidel & linear programming](docs/A2_seidel_and_linear_programming.md) | ~20 min | | | |
+| A3 | [Appendix: nearest neighbours](docs/A3_nearest_neighbours.md) | ~25 min | | | |
 
 Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sentence and links the chapter that teaches it.
 
@@ -205,63 +199,19 @@ Teaching a class? The [teaching guide](docs/teaching_guide.md) has 4- and 10-wee
 
 ## Demos
 
-All demos run from the repo root after `pip install -e ".[all]"`, and each is numbered after its chapter. Demos
-`00`, `03` and the `05` Meshcat one open a 3D view in your browser; the others print or plot.
-
-| Demo | What you'll see |
-|---|---|
-| [**00_start_here**](demos/00_start_here.py) | **Start here.** The arm swings 90° around three obstacles: plan, smooth, time, play back |
-| [02_fk_jacobian](demos/02_fk_jacobian.py) | The wrist turns through a singularity: watch the manipulability index and the velocity ellipse collapse at `q5 = 0` |
-| [03_ik_goal_meshcat](demos/03_ik_goal_meshcat.py) | Browser 3D, one Enter key-press per step: an IK goal, a plan around two obstacles, playback with an end-effector trail |
-| [04_collision_checking](demos/04_collision_checking.py) | Boxes, spheres and cylinders placed near the path, plus a log of every collision the planner hit |
-| [05_compare_planners](demos/05_compare_planners.py) | Planners benchmarked over repeated seeded runs, with median and spread (`--runs`, `--parameterizer ruckig`) |
-| [05_planners_meshcat](demos/05_planners_meshcat.py) | Several planners' paths overlaid in one scene (`--planners`, `--execute` to animate) |
-| [07_plan_and_time](demos/07_plan_and_time.py) | The whole pipeline in one short script: plan, time-parameterize, print the result |
-| [07_trajectory_plots](demos/07_trajectory_plots.py) | Matplotlib tour: joint profiles, 3D end-effector path, phase portraits, stick-figure arm |
-| [09_toppra_vs_ruckig](demos/09_toppra_vs_ruckig.py) | Position, velocity, acceleration and jerk plots, TOPP-RA versus Ruckig |
-| [10_tracking_controller](demos/10_tracking_controller.py) | A 1 kHz joint controller tracking the plan: turn off feedforward, drop waypoints or add latency (`--no-feedforward`, `--waypoint-dt`, `--latency`) |
+The **See it** column above lists them. Run them from the repo root after `pip install -e ".[all]"`; add `--help`
+for a demo's flags, or `--headless` for no windows. Demos `00`, `03` and `05_planners_meshcat` open a 3D view in your
+browser; the others print or plot.
 
 ## Notebooks
 
-Click a badge to run a notebook in Google Colab, or run them locally:
-
-```bash
-pip install -e ".[notebooks]"
-jupyter notebook notebooks/       # or run them all headless: python -m pytest --nbmake notebooks/
-```
-
-| Notebook | What you do | |
-|---|---|---|
-| [01_configuration_space](notebooks/01_configuration_space.ipynb) | Sweep a 2-link arm's C-space and watch a round obstacle become a curved forbidden region | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) |
-| [02_forward_kinematics](notebooks/02_forward_kinematics.ipynb) | Chain the UR5's URDF transforms by hand, then find where the Jacobian loses rank (singularities) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/02_forward_kinematics.ipynb) |
-| [03_ik_solutions](notebooks/03_ik_solutions.ipynb) | Ask IK for one pose, get several arm shapes back, and check how close each really gets | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb) |
-| [04_collision_checking](notebooks/04_collision_checking.ipynb) | Build the UR5's capsule model, test it against boxes, spheres, the floor and itself, and see why exact distances beat sampling | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/04_collision_checking.ipynb) |
-| [05_rrt_step_by_step](notebooks/05_rrt_step_by_step.ipynb) | Build RRT from scratch and watch the tree grow under different seeds | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb) |
-| [06_path_smoothing](notebooks/06_path_smoothing.ipynb) | Shortcut a jagged RRT path, fit a curve, and watch the collision-checked fallback kick in | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb) |
-| [07_path_vs_trajectory](notebooks/07_path_vs_trajectory.ipynb) | Time the same geometry three ways and see where waypoints, speed and curvature really matter | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb) |
-| [08_timing_comparison](notebooks/08_timing_comparison.ipynb) | Time the same path with TOPP-RA and Ruckig and compare the profiles | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb) |
-| [09_ruckig_vs_toppra](notebooks/09_ruckig_vs_toppra.ipynb) | Compare jerk-limited Ruckig with time-optimal TOPP-RA on one path, profile by profile | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/09_ruckig_vs_toppra.ipynb) |
-| [10_controllers_and_execution](notebooks/10_controllers_and_execution.ipynb) | Track a planned trajectory with a simulated controller and break it with latency and sparse waypoints | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) |
+Click a badge in the course map to run a notebook in Colab. To run them locally: `pip install -e ".[notebooks]"`,
+then `jupyter notebook notebooks/`.
 
 ## Exercises and challenges
 
-Chapters 01 to 10 each come with a small file in [`exercises/`](exercises) where you write one real piece of a planner
-(a link-collision test, the Jacobian, an IK branch filter, `nearest` and `steer` for RRT, a shortcut pass, a rest-to-rest
-timing, and more). Checks give instant, friendly feedback:
-
-```bash
-python -m exercises check 05     # one chapter
-python -m exercises check all    # everything
-```
-
-Then try to beat the repo's own reference entries in three challenges: **fewest collision checks**, **shortest path**
-around demo 00's obstacles, and **fastest trajectory** within the limits:
-
-```bash
-python -m exercises challenge
-```
-
-See [exercises/README.md](exercises/README.md) for the rules.
+Check the function from the **Write** column with `python -m exercises check NN`, then try to beat par in three
+challenges with `python -m exercises challenge`. The rules are in [exercises/README.md](exercises/README.md).
 
 ## Where things live
 
@@ -269,7 +219,7 @@ See [exercises/README.md](exercises/README.md) for the rules.
 |---|---|
 | [`docs/`](docs) | The explainers (the course text). Start here. |
 | [`notebooks/`](notebooks) | Hands-on, plot-heavy companions to chapters 01 to 10 |
-| [`demos/`](demos) | Runnable end-to-end scripts (see the table above) |
+| [`demos/`](demos) | Runnable end-to-end scripts (see the [course map](#course-map)) |
 | [`exercises/`](exercises) | Auto-checked exercises and challenges; reference solutions in `exercises/solutions/` |
 | [`core/`](core) | Robot model and kinematics, C-space, collision checking, path smoothing |
 | [`planners/`](planners) | From-scratch NumPy planners (RRT, RRT-Connect, RRT\*, PRM) and a table-driven OMPL wrapper |
@@ -278,19 +228,11 @@ See [exercises/README.md](exercises/README.md) for the rules.
 | [`robots/ur5/`](robots/ur5) | The UR5 URDF everything is modelled on |
 | [`tests/`](tests) | pytest suite (OMPL-dependent tests are marked `ompl`) |
 
-## Run the tests
-
-```bash
-pip install -e ".[all,test]"
-pytest tests/                  # everything
-pytest tests/ -m "not ompl"    # skip the tests that need OMPL
-```
-
 ## Contributing
 
 Found a confusing explanation, a wrong claim, or a bug? Please [open an issue](https://github.com/autonomics-labs/arm-planning-is-not-magic/issues/new/choose).
-Teaching fixes are as welcome as code. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, style, and how to add a
-planner, a collision shape or a chapter. Look for [`good first issue`](https://github.com/autonomics-labs/arm-planning-is-not-magic/labels/good%20first%20issue).
+Teaching fixes are as welcome as code. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, running the tests, style,
+and how to add a planner, a collision shape or a chapter. Look for [`good first issue`](https://github.com/autonomics-labs/arm-planning-is-not-magic/labels/good%20first%20issue).
 Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Further reading
@@ -300,6 +242,7 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 - L. E. Kavraki et al., [Probabilistic roadmaps for path planning in high-dimensional configuration spaces](https://doi.org/10.1109/70.508439), 1996 (PRM)
 - J. J. Kuffner & S. M. LaValle, [RRT-Connect: an efficient approach to single-query path planning](https://doi.org/10.1109/ROBOT.2000.844730), 2000
 - S. Karaman & E. Frazzoli, [Sampling-based algorithms for optimal motion planning](https://arxiv.org/abs/1105.1186), 2011 (RRT\*)
+- K. P. Hawkins, [Analytic inverse kinematics for the Universal Robots UR-5/UR-10 arms](https://hdl.handle.net/1853/50782), 2013 (the UR IK in chapter 03)
 - H. Pham & Q.-C. Pham, [A new approach to time-optimal path parameterization based on reachability analysis](https://arxiv.org/abs/1707.07239), 2018 (TOPP-RA)
 - L. Berscheid & T. Kröger, [Jerk-limited real-time trajectory generation with arbitrary target states](https://arxiv.org/abs/2105.04830), 2021 (Ruckig)
 - Libraries used here: [OMPL](https://ompl.kavrakilab.org/), [toppra](https://github.com/hungpham2511/toppra), [Ruckig](https://github.com/pantor/ruckig), [Meshcat](https://github.com/meshcat-dev/meshcat-python). The production stack this demystifies: [MoveIt](https://moveit.ai/)

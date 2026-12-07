@@ -232,7 +232,11 @@ def build_prng_fixture() -> Dict[str, Any]:
     }
 
 
-def _cspace_scenes() -> Dict[str, Dict[str, Any]]:
+def cspace_scenes() -> Dict[str, Dict[str, Any]]:
+    """The 2-link arm's disk scenes: obstacles, start and goal, by name.
+
+    One source for the chapter 01/05 widgets (fixtures), tools/make_figures.py and the tests.
+    """
     return {
         "single_disk": {
             "obstacles": [{"cx": 1.2, "cy": 0.5, "radius": 0.3}],
@@ -256,6 +260,9 @@ def _cspace_scenes() -> Dict[str, Dict[str, Any]]:
             "q_goal": [1.0, -0.6],
         },
     }
+
+
+_cspace_scenes = cspace_scenes  # old private name (tools/make_figures.py imported it)
 
 
 def build_kinematics_2link_fixture() -> Dict[str, Any]:
@@ -283,7 +290,7 @@ def build_kinematics_2link_fixture() -> Dict[str, Any]:
     grid_size = 41
     thetas = np.linspace(-math.pi, math.pi, grid_size).tolist()
     cspace_grids = []
-    for name, spec in _cspace_scenes().items():
+    for name, spec in cspace_scenes().items():
         robot = Planar2LinkRobot(spec["obstacles"], l1=l1, l2=l2)
         link_grid: List[List[bool]] = []
         tip_grid: List[List[bool]] = []
@@ -534,7 +541,7 @@ def compute_path_length_safe(path: Optional[List[np.ndarray]]) -> Optional[float
 
 def build_planners_2link_fixture() -> Dict[str, Any]:
     """Golden seeded planner traces on the 2-link C-space using ``Mulberry32``."""
-    all_scenes = _cspace_scenes()
+    all_scenes = cspace_scenes()
     scenes = {k: all_scenes[k] for k in ("single_disk", "narrow_passage")}
 
     trace_specs = [
@@ -996,7 +1003,7 @@ def _run_smoothing_case(
 
 def build_smoothing_fixture() -> Dict[str, Any]:
     """Golden shortcut + B-spline + fallback cases from ``core.path_smoothing`` (widget 4)."""
-    all_scenes = _cspace_scenes()
+    all_scenes = cspace_scenes()
     scenes = {
         "ch06_two_disks": {
             "obstacles": [

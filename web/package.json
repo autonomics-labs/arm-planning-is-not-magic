@@ -16,10 +16,13 @@
     "jsdom": "^26.1.0",
     "typescript": "^5.8.2",
     "vite": "^6.2.2",
-    "vitest": "^3.0.9"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "three": "^0.187.0",
     "urdf-loader": "^0.13.1"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

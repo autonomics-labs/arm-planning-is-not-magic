@@ -7,6 +7,7 @@ import {
   GridHelper,
   Group,
   HemisphereLight,
+  Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -44,7 +45,6 @@ export interface Ur5Scene {
   dispose(): void;
 }
 
-const UR_GREY = new MeshStandardMaterial({ color: 0xc9ced3, metalness: 0.1, roughness: 0.6 });
 const ghostMaterial = (color: string) =>
   new MeshStandardMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false });
 
@@ -64,12 +64,15 @@ function primitives(material: MeshStandardMaterial): URDFRobot {
  * fetched once per page, and every arm on it (solid or ghost) shares the one geometry.
  */
 const geometries = new Map<string, Promise<BufferGeometry>>();
+/** The cached STL geometries: shared by every viewer on the page, so a scene's dispose() leaves them alone. */
+const sharedGeometries = new WeakSet<BufferGeometry>();
 function loadGeometry(url: string): Promise<BufferGeometry> {
   let geometry = geometries.get(url);
   if (!geometry) {
     geometry = fetchStl(url).then((bytes) => {
       const g = new STLLoader().parse(bytes);
       g.computeVertexNormals(); // UR's STLs store all-zero normals, which would light the arm solid black
+      sharedGeometries.add(g);
       return g;
     });
     geometry.catch(() => geometries.delete(url)); // let the next viewer try again
@@ -247,7 +250,10 @@ export function createUr5Scene(canvas: HTMLCanvasElement, target: Pose | null, b
   observer.observe(canvas);
 
   // On failure an arm keeps its primitives: same kinematics, plainer shapes.
-  for (const { robot, material } of [{ robot: arm, material: UR_GREY }, ...ghosts]) {
+  // Materials belong to this scene, never to the module: three.js attaches a per-renderer listener to each
+  // material it draws, so a material shared across scenes would keep every disposed renderer alive.
+  const grey = new MeshStandardMaterial({ color: 0xc9ced3, metalness: 0.1, roughness: 0.6 });
+  for (const { robot, material } of [{ robot: arm, material: grey }, ...ghosts]) {
     dressInMeshes(robot, material).then(render, () => {});
   }
 
@@ -266,7 +272,15 @@ export function createUr5Scene(canvas: HTMLCanvasElement, target: Pose | null, b
       cancelAnimationFrame(frame);
       observer.disconnect();
       controls.dispose();
+      // Free this scene's GPU objects: every material, and every geometry except the page-wide STL cache.
+      scene.traverse((o) => {
+        const drawn = o as Object3D & { geometry?: BufferGeometry; material?: Material | Material[] };
+        if (drawn.geometry && !sharedGeometries.has(drawn.geometry)) drawn.geometry.dispose();
+        if (drawn.material) [drawn.material].flat().forEach((m) => m.dispose());
+      });
+      grey.dispose(); // not in `world` until the meshes arrive
       renderer.dispose();
+      renderer.forceContextLoss(); // release the WebGL context now, not when the browser hits its cap
     },
   };
 }

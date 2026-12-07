@@ -7,8 +7,9 @@ The docs are written to read well on GitHub, so the site adapts them, not the ot
 2. Relative links are re-pointed. A link to a file that is part of the site becomes a site link
    (`../notebooks/08_x.ipynb` -> the rendered notebook page). Any other repo file (`../core/...`,
    `../demos/...`) becomes a link to that file on GitHub, so strict builds catch real typos.
-3. GitHub-only Markdown is translated: `> [!TIP]` alerts become Material admonitions, and
-   `<details>` blocks get `markdown="1"` so the Markdown inside them renders.
+3. GitHub-only Markdown is translated: `> [!TIP]` alerts become Material admonitions,
+   `<details>` blocks get `markdown="1"` so the Markdown inside them renders, and lists written the GitHub way
+   (2-space nesting, or no blank line before the list) are re-indented the way Python-Markdown needs.
 
 Used by mkdocs.yml (`hooks: [tools/mkdocs_hooks.py]`).
 """
@@ -16,6 +17,7 @@ Used by mkdocs.yml (`hooks: [tools/mkdocs_hooks.py]`).
 import json
 import posixpath
 import re
+import struct
 from pathlib import Path
 
 from mkdocs.exceptions import PluginError
@@ -30,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXTRA_PAGES = {"README.md": "index.md", "exercises/README.md": "exercises.md"}
 NOTEBOOK_DIR = "notebooks"
 
-_LINK = re.compile(r"(\]\(|\b(?:href|src)=\")([^)\"\s]+)")
+_LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
 _ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
 _ADMONITION = {"NOTE": "note", "TIP": "tip", "IMPORTANT": "info", "WARNING": "warning", "CAUTION": "danger"}
 
@@ -38,17 +40,10 @@ _ADMONITION = {"NOTE": "note", "TIP": "tip", "IMPORTANT": "info", "WARNING": "wa
 WIDGETS = "assets/widgets/widgets.js"
 
 # Every file the site loads from another server, pinned to one exact version, with the Subresource Integrity hash
-# of those bytes (checked against the npm tarball). If the CDN ever served something else, the browser would refuse
-# to run it. Changing a version in mkdocs.yml means updating its hash here: the build fails until you do.
+# of those bytes: if the server ever sent something else, the browser would refuse to run it. Empty today (KaTeX is
+# vendored under docs/assets/katex/); the build fails if mkdocs.yml gains a third-party file without a hash here.
 #   curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A
-THIRD_PARTY = {
-    "https://unpkg.com/katex@0.16.47/dist/katex.min.js":
-        "sha384-CwjPRVHTvLiMBFjEoij+QZViMV5rhTOIp7CJzl24JEqpRDA1sJFHVXXLURktbYYp",
-    "https://unpkg.com/katex@0.16.47/dist/contrib/auto-render.min.js":
-        "sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz",
-    "https://unpkg.com/katex@0.16.47/dist/katex.min.css":
-        "sha384-nH0MfJ44wi1dd7w6jinlyBgljjS8EJAh2JBoRad8a3VDw2K69vfaaqm4WnR+gXtA",
-}
+THIRD_PARTY: dict = {}
 _THIRD_PARTY_TAG = re.compile(r'<(?:script|link)\b[^>]*\b(?:src|href)="(https?://[^"]+)"')
 
 
@@ -151,6 +146,79 @@ def _alerts_to_admonitions(markdown: str) -> str:
     return "\n".join(out)
 
 
+_LIST_ITEM = re.compile(r"^( *)(?:[-*+]|\d+[.)]) +\S")
+
+
+def _normalize_lists(markdown: str) -> str:
+    """GitHub accepts lists that Python-Markdown misreads, so the site would show them as run-on paragraphs:
+    a list right after a paragraph line (no blank line), and nested items indented by 2 spaces (Python-Markdown
+    wants 4). Fix both, site-side only. Code fences and quotes ("> ...", turned into admonitions later) are
+    left alone, and a list that already nests by 4 is not touched."""
+    lines = markdown.split("\n")
+    out, block, in_fence = [], [], False
+
+    def flush():
+        # One top-level list (its items, nested items, continuation lines and code fences) is complete.
+        # If it nests by 2 spaces anywhere, double the indent of every item and text line (2 -> 4, 4 -> 8).
+        # A code fence inside an item needs at least 4 spaces: shift it, and everything inside it by the same
+        # amount, so the code's own indentation is kept.
+        two = any((m := _LIST_ITEM.match(line)) and len(m.group(1)) % 4 == 2 for line in block)
+        shift = None  # inside a fence: how far its lines move
+        for line in block:
+            body = line.lstrip()
+            indent = len(line) - len(body)
+            if body.startswith(("```", "~~~")):
+                if shift is None:  # opening fence
+                    target = indent * 2 if two else indent
+                    target = max(target, 4) if 0 < target < 4 else target
+                    shift = target - indent
+                    out.append(" " * target + body)
+                else:  # closing fence
+                    out.append(" " * (indent + shift) + body)
+                    shift = None
+            elif shift is not None:
+                out.append(" " * (indent + shift) + body if body else line)
+            elif body:
+                out.append(" " * (indent * 2 if two else indent) + body)
+            else:
+                out.append(line)
+        block.clear()
+
+    in_math = False
+    for line in lines:
+        stripped = line.lstrip()
+        is_fence = stripped.startswith(("```", "~~~"))
+        if is_fence and not in_fence and block and not line.startswith(" ") and not block[-1].strip():
+            flush()  # a top-level fence after a blank line is not part of the list above it
+        if is_fence:
+            in_fence = not in_fence
+        if line.count("$$") % 2 and not in_fence:
+            in_math = not in_math  # $$ ... $$ display math: a "- x" line in it is not a list
+            (block if block else out).append(line)
+            continue
+        if in_fence or is_fence or in_math:
+            (block if block else out).append(line)
+            continue
+        item = _LIST_ITEM.match(line)
+        if item and not item.group(1) and not block and re.match(r"\d+[.)]", line) and not re.match(r"1[.)]", line) \
+                and out and out[-1].strip():
+            item = None  # like GitHub: only an ordered list that starts at 1 can interrupt a paragraph
+        if block:
+            ends = line.strip() and not line.startswith(" ") and not item and (block[-1] or "").strip() == ""
+            if not ends:
+                block.append(line)
+                continue
+            flush()
+        if item and not item.group(1):
+            if out and out[-1].strip() and not out[-1].lstrip().startswith((">", "|", "<", "#")):
+                out.append("")  # a list needs a blank line before it
+            block.append(line)
+            continue
+        out.append(line)
+    flush()
+    return "\n".join(out)
+
+
 def _page_relative_url(files, page):
     """Final URL of a site file, relative to the rendered page (for raw HTML)."""
     def as_url(site_path):
@@ -164,6 +232,7 @@ def on_page_markdown(markdown, page, config, files):
     markdown = _rewrite(markdown, page_src,
                         as_url=lambda site_path: posixpath.relpath(site_path, posixpath.dirname(page_src) or "."),
                         as_html_url=_page_relative_url(files, page))
+    markdown = _normalize_lists(markdown)
     markdown = _alerts_to_admonitions(markdown)
     return re.sub(r"<details>", '<details markdown="1">', markdown)
 
@@ -204,10 +273,38 @@ def _lazy_images(html):
     return html[: first.end()] + _IMG.sub('<img loading="lazy"', html[first.end():])
 
 
+_GIF_PICTURE = re.compile(r'(?:<a href="[^"]*">)?<picture>.*?<img[^>]*\bsrc="([^"]+)\.gif"[^>]*>.*?</picture>(?:</a>)?',
+                          re.DOTALL)
+_ATTRIBUTE = re.compile(r'\b(alt|width)="([^"]*)"')
+
+
+def _gifs_to_videos(html, page, config):
+    """On the site, an animated GIF with a same-name .mp4 beside it plays as that video (the README keeps the GIF
+    for GitHub). The hero: 760 kB of GIF becomes a 118 kB MP4 behind a small poster that paints at once, with a
+    fixed size so nothing below it moves. hero.js plays it unless the reader asked for less motion.
+        ffmpeg -i docs/assets/hero.gif -vf "pad=800:534:0:0:white" -movflags +faststart -pix_fmt yuv420p \\
+               -c:v libx264 -crf 23 -preset veryslow -an docs/assets/hero.mp4
+    """
+    def video(match):
+        stem = match.group(1)
+        files = Path(config["docs_dir"]) / posixpath.normpath(posixpath.join(page.url, stem))
+        if not files.with_suffix(".mp4").exists():
+            return match.group(0)
+        gif_width, gif_height = struct.unpack("<HH", files.with_suffix(".gif").read_bytes()[6:10])
+        attrs = dict(_ATTRIBUTE.findall(re.search(r"<img[^>]*>", match.group(0)).group(0)))
+        width = int(attrs.get("width", gif_width))
+        poster = re.search(r'srcset="([^"]+)"', match.group(0))
+        return (f'<video class="gif-video" muted loop playsinline preload="none" width="{width}" '
+                f'height="{round(width * gif_height / gif_width)}" aria-label="{attrs.get("alt", "")}"'
+                + (f' poster="{poster.group(1)}"' if poster else "")
+                + f'><source src="{stem}.mp4" type="video/mp4"></video>')
+    return _GIF_PICTURE.sub(video, html)
+
+
 def on_page_content(html, page, config, files):
-    """Make images lazy on every page. Notebooks are already HTML when they reach us: fix their links and plot alt
-    texts here too."""
-    html = _lazy_images(html)
+    """Make images lazy on every page, and GIFs with an MP4 twin into videos. Notebooks are already HTML when they
+    reach us: fix their links and plot alt texts here too."""
+    html = _gifs_to_videos(_lazy_images(html), page, config)
     if not page.file.src_uri.endswith(".ipynb"):
         return html
 

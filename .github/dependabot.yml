@@ -24,6 +24,15 @@ updates:
       python:
         patterns: ["*"]
 
+  # Pinned CI tools (.github/requirements.txt: pre-commit, build, twine).
+  - package-ecosystem: pip
+    directory: /.github
+    schedule:
+      interval: weekly
+    groups:
+      ci-tools:
+        patterns: ["*"]
+
   # The docs-site widgets (web/): three + urdf-loader ship to readers; vite/vitest/typescript are build and test only.
   - package-ecosystem: npm
     directory: /web

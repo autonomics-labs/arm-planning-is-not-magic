@@ -1,8 +1,13 @@
 /**
  * Discrete vs continuous-reference edge collision checking along a straight C-space segment.
  *
- * Powers the Chapter 04/05 `<edge-tunnel>` widget and mirrors `JointStateSpace.discretize()`
- * plus midpoint-first bisection in `planners/scratch.py`.
+ * Powers the Chapter 04/05 `<edge-tunnel>` widget. The samples are `JointStateSpace.discretize()`'s, and the
+ * bisection order is `_bisect_indices` from `planners/scratch.py`. One difference in what gets counted: the widget
+ * checks the edge on its own, start sample included, while the planners' `_edge_free` skips the start (it is the
+ * tree node the edge grows from, already known to be free). So for an edge whose start is free (any edge a planner
+ * grows) the widget's bisection "checks to verdict" is one more than `_edge_free`'s `collision_checks`. (A blocked
+ * start stops the widget after 1 check; the planners never meet that case. They have no sequential mode either.)
+ * The golden fixture (`tools/export_fixtures.py`, `_edge_visit_order`) counts the same way as this file.
  */
 
 import { Planar2LinkArm, Vec2 } from "./planar2link";
@@ -56,7 +61,7 @@ export function discretizeEdge(qStart: Vec2, qGoal: Vec2, edgeStep: number): { q
   return out;
 }
 
-/** Return sample indices ordered either sequentially (0..N-1) or endpoints-then-bisection. */
+/** Sample indices in visit order: sequential (0..N-1), or both endpoints and then midpoint-first bisection. */
 export function edgeCheckIndices(length: number, order: EdgeCheckOrder): number[] {
   if (length <= 0) return [];
   if (order === "sequential") {

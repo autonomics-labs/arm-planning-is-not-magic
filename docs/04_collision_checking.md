@@ -3,8 +3,6 @@
 > Planning is easy.
 > **Collision checking is the hard part.**
 
-This document explains what collision checking *actually* is, why it is usually the largest cost of planning, and how real systems (MoveIt, OMPL, and this repo's capsule checker) reason about collisions in configuration space.
-
 ## At a glance
 
 - You will explain why collision checking runs in configuration space and is usually the largest single cost of planning.
@@ -45,30 +43,9 @@ $$
 
 ## 2. Collision Checking Happens in C-Space (Always)
 
-Recall from the previous document:
-
-* A **single point** in C-space represents the *entire robot*
-* Obstacles carve out **regions** in C-space
-
-So collision checking answers:
-
-> “Does this point in C-space lie inside a forbidden region?”
-
-### Visual intuition
-
-```
-Workspace:                        C-space:
-
-   y ↑                             θ2 ↑
-      |                                |
-      |   ◯ obstacle                   |   ███████
-      |                                | ████  ███
-      |                                | ████  ███
-      |                                |   ███████
-      |________→ x                    |________→ θ1
-```
-
-A simple obstacle becomes a complex shape in joint space.
+One point in C-space is the whole robot, and every obstacle carves out a forbidden region there, usually a strange
+shape ([chapter 01](01_configuration_space.md) shows how). So collision checking answers one question: *does this
+point lie inside a forbidden region?*
 
 ---
 
@@ -88,8 +65,8 @@ Typical breakdown:
 | Component              | Time Spent   |
 | ---------------------- | ------------ |
 | Sampling               | small        |
-| Nearest neighbor       | moderate     |
-| **Collision checking** | **dominant** |
+| Nearest neighbor       | moderate (usually; see [A3](A3_nearest_neighbours.md) for big trees) |
+| **Collision checking** | **dominant** (usually) |
 
 > Fast collision checking matters more than clever planning logic.
 
@@ -315,16 +292,8 @@ planners need nothing more than the yes-or-no collision checker, and try to ask 
 
 ## 10. What Collision Checking Does *Not* Do
 
-Collision checking does **not**:
-
-* Enforce smoothness
-* Enforce velocity limits
-* Enforce acceleration limits
-* Decide timing
-
-It only answers:
-
-> “Is this configuration or motion allowed geometrically?”
+It only answers whether a configuration or motion is allowed geometrically. Smoothness
+([chapter 06](06_path_smoothing.md)), speed limits and timing ([chapter 07](07_path_vs_trajectory.md)) are not its job.
 
 ---
 
@@ -337,19 +306,6 @@ If collision checking is slow or wrong:
 
 * Planning fails
 * Or worse — looks correct but isn’t
-
----
-
-## 12. What Comes Next
-
-Now that we know:
-
-* What space we plan in
-* How we mark forbidden regions
-
-The next question is inevitable:
-
-> How do we move through this space efficiently?
 
 ---
 
@@ -465,27 +421,21 @@ from its axis segment to the shape's surface drops to the capsule radius, long b
 
 ## Exercises
 
-1. **Break it: shrink the capsules.** Build `ShapeCollisionManager(robot, shapes, link_radii=np.zeros(8))`, so the
-   arm is just its center lines. Run `demos/04_collision_checking.py` with that change, or plan around a sphere.
-   Where does the planned arm now visibly pass through obstacles, and why can a planner "succeed" with a
-   wrong robot model? What would you add to the radii to stay safe despite small modelling errors?
-
-2. **Add a shape the minimal way.** Subclass `CollisionShape` and implement only `distance_to_points` for a
+1. **Add a shape the minimal way.** Subclass `CollisionShape` and implement only `distance_to_points` for a
    vertical **capsule obstacle** (a pole with rounded ends). Hint: it is the distance to its axis segment,
    minus its radius. Write a test that puts the pole against the *middle* of the upper arm (far from both of
    the link's end points) and checks that `in_collision` catches it. Then add `bounds()` and measure how much
    faster `in_collision` gets for configurations far from the pole.
 
-3. **Why raise instead of saying "collision"?** `in_collision` lets errors (a bug in a shape, bad input)
+2. **Why raise instead of saying "collision"?** `in_collision` lets errors (a bug in a shape, bad input)
    propagate. An older version caught every exception and returned `True` ("assume collision, to be safe").
    Give a scenario where that hides a bug: the planner silently fails, or treats a typo as a wall. Give one
    where crashing mid-execution would be worse. Where in a real robot stack should the "fail safe" decision
    live?
 
-4. **Resolution and false negatives.** The edge validity check interpolates between `q1` and `q2` at a fixed
-   step size. Construct a test case (two configs and an obstacle) where a step size of `0.1` rad misses a
-   collision that a step size of `0.01` rad catches. What is the maximum obstacle "width" (in C-space radians)
-   that can be missed at a given step size, and how does this relate to the robot's link geometry in workspace?
+3. **Margins on the radii.** Break it 1 shows a zero radius letting a thin obstacle through. Real links also differ
+   a little from their model (calibration, cables, a gripper). What would you add to `link_radii` to stay safe despite
+   small modelling errors, and what does a bigger margin cost the planner in a narrow passage?
 
 ---
 

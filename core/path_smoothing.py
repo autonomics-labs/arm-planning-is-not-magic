@@ -14,6 +14,8 @@ from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 
+from core.robot_model import euclidean_distance
+
 
 def shortcut_smoothing(
     path: List[np.ndarray],
@@ -67,7 +69,7 @@ def _is_path_clear(
     """Check endpoints, then the same uniform grid in midpoint-first order."""
     _validate_step_size(step_size)
     delta = q2 - q1
-    dist = np.linalg.norm(delta)
+    dist = euclidean_distance(q1, q2)
     if collision_check(q1):
         return False
     if dist == 0:

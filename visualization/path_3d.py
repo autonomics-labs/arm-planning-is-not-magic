@@ -10,11 +10,17 @@ Cartesian space better. These visualizations bridge the gap by showing
 what the robot's tool tip actually does in the real world.
 """
 
+import warnings
 from typing import Callable, List, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
+
+
+def _deprecated(name: str, instead: str) -> None:
+    warnings.warn(f"visualization.path_3d.{name} is deprecated and will be removed in 2.0.0: {instead}.",
+                  DeprecationWarning, stacklevel=3)
 
 
 def extract_ee_positions(
@@ -273,6 +279,7 @@ def plot_multi_planner_3d(
     Returns:
         matplotlib Figure
     """
+    _deprecated('plot_multi_planner_3d', 'plot extract_ee_positions(path, fk) per planner on one Axes3D, or one plot_ee_path_3d figure each')
     colors = [
         '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728',
         '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
@@ -351,6 +358,7 @@ def plot_multi_planner_grid(
     Returns:
         matplotlib Figure
     """
+    _deprecated('plot_multi_planner_grid', 'one plot_ee_path_3d figure per planner, or extract_ee_positions + matplotlib subplots')
     n = len(planner_results)
     if n == 0:
         raise ValueError("No planner results provided")
@@ -441,6 +449,7 @@ def plot_ee_components_over_time(
     Returns:
         matplotlib Figure
     """
+    _deprecated('plot_ee_components_over_time', 'use plot_ee_components (same arguments)')
     ee_positions = extract_ee_positions(trajectory, fk_func)
 
     fig, axes = plt.subplots(3, 1, figsize=figsize, sharex=True)

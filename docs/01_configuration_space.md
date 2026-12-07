@@ -2,8 +2,6 @@
 
 > If you don’t understand configuration space, motion planning will always feel like magic.
 
-This document explains **configuration space (C-space)** from first principles and shows why *general collision-free arm planning happens there*, not in Cartesian space.
-
 ## At a glance
 
 - **Explain** why one point in C-space describes the *whole* arm, and why planners search there instead of in x, y, z.
@@ -15,13 +13,11 @@ This document explains **configuration space (C-space)** from first principles a
 
 ## 1. What Is Configuration Space?
 
-A robot’s **configuration** is the *minimum set of variables* needed to completely describe its pose.
-
-For a robot arm, those variables are its **joint values**.
+A robot’s **configuration** says where every point of the robot is; for an arm, the **joint values** are enough.
 
 ### Example: 2-DOF Planar Arm
 
-"DOF" means *degrees of freedom*: how many independent numbers it takes to pose the robot. For an arm, that is its number of joints.
+"DOF" means *degrees of freedom*: how many independent numbers it takes to pose the robot. For an arm that is a single chain of one-axis joints, like this one or the UR5, that is its number of joints.
 
 $$
 q = [\theta_1, \theta_2]
@@ -75,7 +71,11 @@ $$
 
 Where:
 * $\mathcal{C}$ = configuration space
-* $\mathcal{W}$ = workspace (task space)
+* $\mathcal{W}$ = task space: the tool's position (and, for a full 6-DOF arm, its orientation)
+
+("Workspace" means different things in different books. This course uses it for the room the robot moves in;
+Lynch & Park, §2.7, use it for the set of tool poses the arm can reach, and "task space" for the space a task is
+written in.)
 
 For a planar 2-DOF arm:
 
@@ -87,10 +87,10 @@ $$
 y = l_1\sin\theta_1 + l_2\sin(\theta_1 + \theta_2)
 $$
 
-Important consequences:
+Important consequence:
 
-* FK is **many‑to‑one**
-* C‑space is usually **higher dimensional** than workspace
+* FK is **many‑to‑one**: several configurations can put the tool in the same place (two for this arm, up to eight
+  for the UR5)
 
 ---
 
@@ -130,9 +130,9 @@ This is why:
 
 Even a simple circular obstacle can carve out complex forbidden regions.
 
-<cspace-twin data-preset="chapter01"><img src="figures/01_cspace_2link_twin.png" alt="Left: a 2-link arm and two round obstacles in the workspace, with a free pose in blue and a colliding pose in red. Right: the same scene in C-space, where the obstacles become two tall curved bands plus a corner patch, and each arm pose is a single point."></cspace-twin>
+<cspace-twin data-preset="chapter01"><img src="figures/01_cspace_2link_twin.png" alt="Left: a 2-link arm and two round obstacles in the workspace, with a free pose in blue and a colliding pose in red. Right: the same scene in C-space, where the obstacles become two tall curved bands (the small corner patch is the right-hand band wrapping round from θ1 = +π to −π), the two bands split the free space into two separate pieces, and each arm pose is a single point."></cspace-twin>
 
-*What to notice:* the red pose collides because its **forearm** (the second link) passes through the right-hand disk, while its hand is outside it.
+*What to notice:* the red pose (on the website, press **Test hit** to jump to it) collides because its **forearm** (the second link) passes through the right-hand disk, while its hand is outside it.
 In C-space that pose is one red cross inside a curved region, so the planner only has to ask "is this point inside?".
 The tall vertical bands are the poses where the *first* link hits a disk, whatever the elbow does.
 
@@ -194,16 +194,8 @@ This is why **sampling‑based planners** exist.
 
 ## 9. What Configuration Space Is *Not*
 
-C‑space does **not**:
-
-* Encode time
-* Encode velocity
-* Encode acceleration
-* Encode smoothness
-
-Those come **later**.
-
-> C‑space only answers: *Which configurations are allowed?*
+C‑space only answers *which configurations are allowed*. It has no time axis, so velocity, acceleration and
+smoothness come later, in chapters [06](06_path_smoothing.md) and [07](07_path_vs_trajectory.md).
 
 ---
 
@@ -228,20 +220,14 @@ If you understand this mapping, MoveIt stops being mysterious.
 
 Once that clicks, everything else becomes engineering.
 
+**Further reading:**
+
+- S. M. LaValle, [*Planning Algorithms*](http://lavalle.pl/planning/), ch. 4, "The Configuration Space" (free online)
+- K. M. Lynch & F. C. Park, [*Modern Robotics*](https://hades.mech.northwestern.edu/index.php/Modern_Robotics), ch. 2,
+  "Configuration Space" (free book and videos)
+- [Configuration Space - Tufts University](https://www.cs.tufts.edu/comp/150IR/hw/cspace.html) (course notes)
+
 ---
-
-## 12. What Comes Next
-
-Now that we understand C‑space, the next questions are natural:
-
-1. How exactly do joint angles become a pose, and how fast does the hand move when a joint turns? (Forward kinematics and the Jacobian)
-2. How do we *invert* FK? (Inverse Kinematics)
-3. How do we mark forbidden regions? (Collision checking)
-4. How do we move through free space? (Path planning)
-
-Read more here:
-
-[Configuration Space - Tufts University](https://www.cs.tufts.edu/comp/150IR/hw/cspace.html)
 
 ## Run it
 
@@ -261,14 +247,14 @@ jupyter notebook notebooks/01_configuration_space.ipynb
 >
 > 1. **Check only the hand.** The notebook already counts both: the tip-only test finds **43** forbidden
 >    configurations out of 2,500, the either-link test finds **144**. **Predict** what a planner using the
->    tip-only test would do near the disk. **You should see** that about two thirds of the real collisions are
+>    tip-only test would do near the disk. **You should see** that 101 of the 144 real collisions (70 %) are
 >    invisible to it: those are arms whose elbow or forearm passes through the disk while the hand stays outside.
 > 2. **Move the obstacle onto the base:** `obstacle_center = np.array([0.0, 0.0])`. **Predict** how much of
 >    C-space is left. **You should see** all **2,500 of 2,500** configurations forbidden: the first link always
 >    starts inside the disk, so a "small" obstacle leaves the planner nowhere to go.
 > 3. **Double the radius:** `obstacle_radius = 0.6`. **Predict:** twice as many forbidden configurations?
->    **You should see** **514**, about 3.6 times more, because the disk's area grows 4× and C-obstacles do not
->    scale like the shapes that make them.
+>    **You should see** **514**, about 3.6 times more. It is not 2× (the radius) or 4× (the area): the
+>    C-obstacle grows by however many link poses newly touch the disk.
 
 ## Check yourself
 
@@ -317,7 +303,7 @@ Answer each question in your head first, then open it.
 
 2. **Sampling bias.** In `core/state_space.py`, clamp `lower[0]` to `max(lower[0], 0)` inside `sample_uniform()`, so the base joint is only ever *sampled* at positive angles. Use demo 05's scene (a 10 cm sphere at `(0.25, 0.25, 0.5)`) and start `q_start = np.array([0, -np.pi/2, np.pi/2, -np.pi/2, -np.pi/2, 0])`, and plan to the left-side goal `q_goal = np.array([-1.5, -1.57, 1.57, -1.57, -1.57, 0.0])` with `ScratchPlanner` (`'RRT'`, `'RRT*'`, `'RRT-Connect'`, `'PRM'`; `timeout=3.0`, seeds 0–9), before and after the edit. (Notice OMPL samples internally in C++, whereas `planners/scratch.py` calls `JointStateSpace.sample_uniform()` on every iteration.) **Predict** first. You should find they all still succeed: the straight move is free, and every planner can aim at the goal itself (goal bias, a goal tree, or a roadmap node). Now add a 12 cm sphere on that straight move, at the tool position halfway along it (`Sphere(robot.fk((q_start + q_goal) / 2)[:3, 3], 0.12)`), and repeat. Which planners fail now, which still succeed, and why? (Hint: which ones need *random* samples on the left to find a way around?)
 
-3. **C-obs is not a simple shape.** If a solid sphere sits at the center of the UR5's workspace, describe (or sketch) what the forbidden region looks like in C-space for joint 1 and joint 2. Is it a circle? Is it a convex region? Why does a simple Cartesian obstacle become a complex shape in joint space? (Hint: think about which `(θ₁, θ₂)` pairs cause a link to pass through the sphere.)
+3. **C-obs is not a simple shape.** If a solid sphere sits 0.5 m in front of the UR5 at shoulder height, describe (or sketch) what the forbidden region looks like in C-space for joint 1 and joint 2. Is it a circle? Is it a convex region? Why does a simple Cartesian obstacle become a complex shape in joint space? (Hint: think about which `(θ₁, θ₂)` pairs cause a link to pass through the sphere.)
 
 4. **Dimensionality sanity check.** The table in section 8 shows that a 6-DOF arm with N=100 discretization per joint yields 10¹² states. Estimate how much memory (in GB) it would take to store a single bit per state. Compare that to storing a 1000-node RRT tree. What does this tell you about why grid-based planners are infeasible for robot arms?
 

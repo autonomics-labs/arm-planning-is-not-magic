@@ -143,3 +143,64 @@ def test_check_lets_dependabot_prs_through():
     head_pyproject = PYPROJECT.replace('name = "x"', 'name = "x"\ndependencies = ["numpy>=2.3"]')
     assert release.check(DEPENDABOT_BODY, PYPROJECT, head_pyproject, CHANGELOG) == []
     assert release.check(None, PYPROJECT, head_pyproject, CHANGELOG) == []
+
+
+# --- CITATION.cff stays in step with pyproject.toml ----------------------------
+
+CITATION = (
+    'cff-version: 1.2.0\ntitle: "X"\nauthors:\n  - given-names: A\n    family-names: B\n'
+    'version: "0.6.2"\ndate-released: "2026-12-07"\nkeywords:\n  - robotics\n'
+)
+
+
+def test_read_citation_accepts_quoted_and_bare_values():
+    assert release.read_citation(CITATION) == ("0.6.2", "2026-12-07")
+    assert release.read_citation("version: 0.4.0\ndate-released: 2026-01-02\n") == ("0.4.0", "2026-01-02")
+    assert release.read_citation("title: no version here\n") == (None, None)
+
+
+def test_set_citation_changes_only_version_and_date():
+    out = release.set_citation(CITATION, "0.7.0", "2026-12-08")
+    assert release.read_citation(out) == ("0.7.0", "2026-12-08")
+    assert out.replace('"0.7.0"', '"0.6.2"').replace('"2026-12-08"', '"2026-12-07"') == CITATION
+
+
+def test_set_citation_refuses_a_file_without_the_fields():
+    with pytest.raises(ValueError, match="version"):
+        release.set_citation("title: X\n", "0.7.0", "2026-12-08")
+
+
+def test_check_passes_when_the_citation_matches_the_bump():
+    head_pyproject, head_changelog = _bumped("0.7.0")
+    head_citation = release.set_citation(CITATION, "0.7.0", "2026-12-08")
+    assert release.check(_check(TEMPLATE, "minor"), PYPROJECT, head_pyproject, head_changelog, head_citation) == []
+
+
+@pytest.mark.parametrize("body_label, head_version, cited", [
+    ("minor", "0.7.0", "0.6.2"),   # bumped pyproject.toml by hand and forgot CITATION.cff
+    (None, "0.6.2", "0.4.0"),      # no release at all, but the citation has drifted (what happened up to 1.0.0)
+])
+def test_check_reports_a_citation_that_disagrees(body_label, head_version, cited):
+    body = _check(TEMPLATE, body_label) if body_label else TEMPLATE
+    head_pyproject, head_changelog = _bumped(head_version) if body_label else (PYPROJECT, CHANGELOG)
+    head_citation = release.set_citation(CITATION, cited, "2026-12-07")
+    problems = release.check(body, PYPROJECT, head_pyproject, head_changelog, head_citation)
+    assert any("CITATION.cff" in p and cited in p for p in problems), problems
+
+
+def test_the_repository_cites_its_own_version():
+    """The real files: GitHub's "Cite this repository" must show the version pyproject.toml releases."""
+    version = release.read_version((ROOT / "pyproject.toml").read_text())
+    assert release.read_citation((ROOT / "CITATION.cff").read_text())[0] == version
+
+
+def test_bump_updates_all_three_files(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(PYPROJECT)
+    (tmp_path / "CHANGELOG.md").write_text(CHANGELOG)
+    (tmp_path / "CITATION.cff").write_text(CITATION)
+    monkeypatch.chdir(tmp_path)
+    assert release.main(["release.py", "bump", "minor"]) == 0
+    assert release.read_version((tmp_path / "pyproject.toml").read_text()) == "0.7.0"
+    assert release.changelog_section((tmp_path / "CHANGELOG.md").read_text(), "0.7.0") == "- Fix A (#1)\n- Add B (#2)"
+    version, date = release.read_citation((tmp_path / "CITATION.cff").read_text())
+    assert version == "0.7.0" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)

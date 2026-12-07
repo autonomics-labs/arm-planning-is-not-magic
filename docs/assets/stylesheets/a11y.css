@@ -32,3 +32,75 @@
 
 /* Mobile (360 px): wide display math scrolls inside its own box instead of widening the page. */
 .md-typeset .katex-display { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+
+/* ---- Layout fixes from the site visual QA (.agent-coord/site-visual-qa.md) ---- */
+
+/* M9 / M12: chapter figures and notebook plots open full size (figure-zoom.js). */
+.md-typeset img[data-zoom] { cursor: zoom-in; }
+.md-typeset img[data-zoom]:focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: 2px; }
+dialog.figure-zoom {
+  width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
+  margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, 0.95);
+}
+dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
+.figure-zoom__scroll { width: 100%; height: 100%; overflow: auto; display: flex; }
+.figure-zoom__scroll img { margin: auto; max-width: none; background: #fff; }   /* phones: natural size, pan around */
+@media (min-width: 60em) { .figure-zoom__scroll img { max-width: 96vw; max-height: 96vh; } }  /* desktop: fit */
+.figure-zoom__close {
+  position: fixed; top: 0.5rem; right: 0.5rem; z-index: 1;
+  min-width: 2.75rem; min-height: 2.75rem; border-radius: 50%; border: 0;
+  background: rgba(255, 255, 255, 0.92); color: #000; font-size: 1.2rem; cursor: pointer;
+}
+.figure-zoom__close:focus-visible { outline: 3px solid var(--md-accent-fg-color); outline-offset: 2px; }
+
+/* M10: notebook printouts keep their columns (no mid-word wrapping); wide ones scroll sideways. */
+.md-typeset .jupyter-wrapper .jp-OutputArea-output pre {
+  white-space: pre !important; word-break: normal; overflow-wrap: normal; overflow-x: auto;   /* beats mkdocs-jupyter's pre-wrap */
+}
+
+/* M4 / M14 / L15: show that a wide table, equation or code block scrolls sideways. Shadows appear on the side
+   that has more content (the "scroll shadow" pattern: the cover gradients scroll with the content). */
+.md-typeset__scrollwrap,
+.md-typeset .katex-display {
+  background:
+    linear-gradient(to right, var(--md-default-bg-color) 30%, transparent) left center / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--md-default-bg-color) 30%, transparent) right center / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.22), transparent) left center / 0.8rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.22), transparent) right center / 0.8rem 100% no-repeat scroll;
+}
+[data-md-color-scheme="slate"] .md-typeset__scrollwrap,
+[data-md-color-scheme="slate"] .md-typeset .katex-display {
+  background:
+    linear-gradient(to right, var(--md-default-bg-color) 30%, transparent) left center / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--md-default-bg-color) 30%, transparent) right center / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(255, 255, 255, 0.25), transparent) left center / 0.8rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(255, 255, 255, 0.25), transparent) right center / 0.8rem 100% no-repeat scroll;
+}
+/* Material gives plain tables an opaque background, which would paint over the shadows. */
+.md-typeset__scrollwrap table:not([class]) { background-color: transparent; }
+/* Code blocks have their own background, so they get an always-visible thin scrollbar instead. */
+.md-typeset pre > code, .md-typeset .highlight-ipynb pre {
+  scrollbar-width: thin; scrollbar-color: var(--md-default-fg-color--lighter) transparent;
+}
+
+/* L1: one-line display equations no longer sit 100+ px apart. */
+.md-typeset .katex-display { margin: 0.5em 0; }
+.md-typeset div.arithmatex { margin: 0.6em 0; }
+
+/* M18: on a phone the glossary's 3 columns stack (term, then definition, then chapter), instead of a ~130 px
+   definition column that runs to 17 screens. */
+@media (max-width: 37.5em) {
+  .md-content__inner:has(> h1#glossary) table,
+  .md-content__inner:has(> h1#glossary) tbody,
+  .md-content__inner:has(> h1#glossary) tr,
+  .md-content__inner:has(> h1#glossary) td { display: block; width: auto; }
+  .md-content__inner:has(> h1#glossary) thead { display: none; }
+  .md-content__inner:has(> h1#glossary) tr { padding: 0.6em 0; border-bottom: 1px solid var(--md-default-fg-color--lightest); }
+  .md-content__inner:has(> h1#glossary) td { padding: 0.1em 0 !important; border: 0 !important; }
+  .md-content__inner:has(> h1#glossary) td:first-child { font-size: 1.05em; }
+  .md-content__inner:has(> h1#glossary) td:last-child { font-size: 0.9em; }
+}
+
+/* L14: white figure cards glare less on the dark page. */
+[data-md-color-scheme="slate"] .md-typeset img[src*="figures/"],
+[data-md-color-scheme="slate"] .md-typeset .jp-RenderedImage img { filter: brightness(0.9); }

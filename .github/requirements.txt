@@ -1,0 +1,5 @@
+# Tools the CI workflows install outside the project's own extras, pinned so a release of one of them can't
+# change a run without a PR. Dependabot (pip, directory /.github) proposes the upgrades.
+pre-commit==4.7.0
+build==1.6.1
+twine==7.0.0

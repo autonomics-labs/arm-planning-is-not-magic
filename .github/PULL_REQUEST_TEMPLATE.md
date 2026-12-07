@@ -6,7 +6,7 @@
 
 <!-- Choose ONE. For a version bump, also run this in your branch and commit the result:
        python .github/scripts/release.py bump <patch|minor|major>
-     It sets the version in pyproject.toml and moves the [Unreleased] entries of CHANGELOG.md
+     It sets the version in pyproject.toml and CITATION.cff, and moves the [Unreleased] entries of CHANGELOG.md
      into a new version section. The `release-check` CI job verifies that this box matches those files.
      After merge, CI tags that version and publishes a GitHub Release; it never pushes to master. -->
 - [ ] `none` — no release yet (changelog entries stay under [Unreleased])

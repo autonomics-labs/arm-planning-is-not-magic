@@ -20,7 +20,9 @@ import {
   PlannerStats,
   PlanResult,
 } from "../core/planners";
-import { followPageScheme, prefersReducedMotion } from "./page-theme";
+import { clearCanvas, cObstacleBitmap, disk, polyline, squareView } from "./canvas-kit";
+import { prefersReducedMotion, themeColors, WIDGET_PALETTE } from "./page-theme";
+import { define, Widget } from "./widget";
 
 // ---------------------------------------------------------------------------
 // Pure part: scenes, presets, and the recorded run (no DOM; unit-tested)
@@ -260,78 +262,56 @@ export function liveNodeCount(run: StepperRun, tree: TreeState): number {
 // ---------------------------------------------------------------------------
 
 const STYLES = `
+  ${WIDGET_PALETTE}
   :host {
-    display: block;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: var(--ps-fg, #1e293b);
-    --ps-bg: #ffffff;
-    --ps-surface: #f8fafc;
-    --ps-border: #cbd5e1;
-    --ps-muted: #475569;
-    --ps-obstacle: rgba(213, 94, 0, 0.30);
+    --w-cobs: rgba(213, 94, 0, 0.30);
     --ps-start-tree: #0072b2;
     --ps-goal-tree: #e69f00;
-    --ps-rewire-new: #009e73;
-    --ps-rewire-old: #d55e00;
     --ps-path: #000000;
-    --ps-accent: #0072b2;
-    margin: 1.25rem 0;
   }
-  :host([data-dark]) { /* set by followPageScheme(): works in every browser, unlike host-context */
-    --ps-fg: #e2e8f0;
-    --ps-bg: #1e2129;
-    --ps-surface: #262a35;
-    --ps-border: #3f4756;
-    --ps-muted: #94a3b8;
-    --ps-obstacle: rgba(251, 146, 60, 0.32);
+  :host([data-dark]) {
+    --w-cobs: rgba(251, 146, 60, 0.32);
     --ps-start-tree: #38bdf8;
     --ps-goal-tree: #fbbf24;
-    --ps-rewire-new: #34d399;
-    --ps-rewire-old: #fb923c;
     --ps-path: #ffffff;
-    --ps-accent: #38bdf8;
   }
-  .card { background: var(--ps-bg); border: 1px solid var(--ps-border); border-radius: 10px;
+  .card { background: var(--w-bg); border: 1px solid var(--w-border); border-radius: 10px;
           padding: 14px 16px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }
   .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
             gap: 8px; margin-bottom: 10px; }
   .title { font-weight: 700; font-size: 0.98rem; }
   .layout { display: grid; grid-template-columns: minmax(260px, 1.15fr) minmax(220px, 1fr); gap: 14px; }
   @media (max-width: 640px) { .layout { grid-template-columns: 1fr; } }
-  canvas { width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 6px; background: var(--ps-surface);
-           border: 1px solid var(--ps-border); }
+  canvas { width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 6px; background: var(--w-surface);
+           border: 1px solid var(--w-border); }
   .side { display: flex; flex-direction: column; gap: 10px; font-size: 0.82rem; }
   label.row { display: flex; flex-direction: column; gap: 3px; }
   .row-top { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
   select, input[type="number"] { font: inherit; padding: 4px 6px; border-radius: 6px;
-           border: 1px solid var(--ps-border); background: var(--ps-surface); color: var(--ps-fg); }
-  input[type="range"] { width: 100%; accent-color: var(--ps-accent); cursor: pointer; }
+           border: 1px solid var(--w-border); background: var(--w-surface); color: var(--w-fg); }
+  input[type="range"] { width: 100%; accent-color: var(--w-accent); cursor: pointer; }
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
   button { font: inherit; font-size: 0.8rem; font-weight: 600; padding: 6px 10px; border-radius: 6px;
-           border: 1px solid var(--ps-border); background: var(--ps-surface); color: var(--ps-fg); cursor: pointer; }
-  button:hover { border-color: var(--ps-accent); }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ps-accent); outline-offset: 2px; }
+           border: 1px solid var(--w-border); background: var(--w-surface); color: var(--w-fg); cursor: pointer; }
+  button:hover { border-color: var(--w-accent); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; }
   .counters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .counter { background: var(--ps-surface); border: 1px solid var(--ps-border); border-radius: 6px; padding: 6px 8px; }
-  .counter .label { color: var(--ps-muted); font-size: 0.72rem; }
+  .counter { background: var(--w-surface); border: 1px solid var(--w-border); border-radius: 6px; padding: 6px 8px; }
+  .counter .label { color: var(--w-muted); font-size: 0.72rem; }
   .counter .value { font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ps-muted); font-size: 0.74rem; margin-top: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--w-muted); font-size: 0.74rem; margin-top: 6px; }
   .swatch { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
   .breakit { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.82rem; }
-  .prompt { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--ps-accent); background: var(--ps-surface);
+  .prompt { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--w-accent); background: var(--w-surface);
             border-radius: 0 6px 6px 0; font-size: 0.82rem; line-height: 1.45; }
-  .outcome { margin-top: 6px; font-size: 0.82rem; color: var(--ps-muted); min-height: 1.2em; }
+  .outcome { margin-top: 6px; font-size: 0.82rem; color: var(--w-muted); min-height: 1.2em; }
 `;
-
-const BaseElement: typeof HTMLElement =
-  typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as typeof HTMLElement);
 
 const PLANNER_ATTR_NAMES = new Set<string>(PLANNER_NAMES);
 
-export class PlannerStepperElement extends BaseElement {
+export class PlannerStepperElement extends Widget {
   static observedAttributes = ["data-preset", "data-planner", "data-scene", "data-seed", "data-step", "data-goal-bias"];
 
-  private root: ShadowRoot;
   private config: StepperConfig = { ...STEPPER_PRESETS.chapter05 };
   private prompt = STEPPER_PRESETS.chapter05.prompt;
   private run: StepperRun | null = null;
@@ -347,28 +327,20 @@ export class PlannerStepperElement extends BaseElement {
 
   constructor() {
     super();
-    this.root = this.attachShadow({ mode: "open" });
     this.buildDom();
   }
 
-  private stopFollowingScheme: (() => void) | null = null;
-
-  connectedCallback(): void {
+  protected refresh(): void {
     this.applyAttributes();
     this.restart();
-    this.stopFollowingScheme = followPageScheme(this, () => this.render()); // canvas colours come from CSS
   }
 
-  disconnectedCallback(): void {
+  protected themeChanged(): void {
+    this.render(); // canvas colours come from CSS
+  }
+
+  protected stop(): void {
     this.stopPlaying();
-    this.stopFollowingScheme?.();
-    this.stopFollowingScheme = null;
-  }
-
-  attributeChangedCallback(): void {
-    if (!this.isConnected) return;
-    this.applyAttributes();
-    this.restart();
   }
 
   /** Current run and position, for tests and debugging. */
@@ -392,8 +364,8 @@ export class PlannerStepperElement extends BaseElement {
     const sceneAttr = this.getAttribute("data-scene");
     if (sceneAttr && sceneAttr in STEPPER_SCENES) this.config.scene = sceneAttr as SceneName;
     const num = (name: string, lo: number, hi: number): number | null => {
-      const v = Number(this.getAttribute(name));
-      return this.hasAttribute(name) && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null;
+      const v = this.numAttr(name);
+      return v === null ? null : Math.min(hi, Math.max(lo, v));
     };
     this.config.seed = Math.round(num("data-seed", 1, 99999) ?? this.config.seed);
     this.config.stepSize = num("data-step", 0.1, 3.0) ?? this.config.stepSize;
@@ -424,7 +396,7 @@ export class PlannerStepperElement extends BaseElement {
             <div class="legend">
               <span><span class="swatch" style="background: var(--ps-start-tree)"></span>start tree</span>
               <span><span class="swatch" style="background: var(--ps-goal-tree)"></span>goal tree</span>
-              <span><span class="swatch" style="background: var(--ps-rewire-new)"></span>RRT* rewire (new parent)</span>
+              <span><span class="swatch" style="background: var(--w-ok)"></span>RRT* rewire (new parent)</span>
               <span><span class="swatch" style="background: var(--ps-path); height: 4px"></span>path</span>
             </div>
           </div>
@@ -619,59 +591,39 @@ export class PlannerStepperElement extends BaseElement {
     const canvas = this.els.canvas as HTMLCanvasElement;
     const ctx = canvas.getContext?.("2d");
     if (!ctx) return; // jsdom without canvas
-    const css = getComputedStyle(this);
-    const color = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    const c = themeColors(this);
     const W = canvas.width;
-    const toPx = (q: Vec2): [number, number] => [
-      ((q[0] + Math.PI) / (2 * Math.PI)) * W,
-      W - ((q[1] + Math.PI) / (2 * Math.PI)) * W,
-    ];
+    const view = squareView(canvas, Math.PI);
     const line = (a: Vec2, b: Vec2, stroke: string, width: number, dash: number[] = []) => {
-      const [x1, y1] = toPx(a);
-      const [x2, y2] = toPx(b);
       ctx.strokeStyle = stroke;
       ctx.lineWidth = width;
       ctx.setLineDash(dash);
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
+      polyline(ctx, [view.toPx(...a), view.toPx(...b)]);
       ctx.setLineDash([]);
     };
-    const dot = (q: Vec2, r: number, fill: string, stroke?: string) => {
-      const [x, y] = toPx(q);
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, 2 * Math.PI);
-      ctx.fillStyle = fill;
-      ctx.fill();
-      if (stroke) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-    };
+    const dot = (q: Vec2, r: number, fill: string, stroke?: string) => disk(ctx, ...view.toPx(...q), r, fill, stroke);
 
-    ctx.clearRect(0, 0, W, W);
-    ctx.drawImage(this.obstacleBitmap(color("--ps-obstacle", "rgba(213,94,0,0.3)")), 0, 0, W, W);
+    clearCanvas(ctx);
+    ctx.drawImage(this.obstacleBitmap(c.cobs), 0, 0, W, W);
 
-    const startColor = color("--ps-start-tree", "#0072b2");
-    const goalColor = color("--ps-goal-tree", "#e69f00");
+    const startColor = c.css("--ps-start-tree");
+    const goalColor = c.css("--ps-goal-tree");
     for (const edge of tree.edges.values()) line(edge.from, edge.to, edge.tree === "goal" ? goalColor : startColor, 1.4);
     for (const q of tree.roadmapNodes) dot(q, 2.6, startColor);
-    for (const c of tree.connects) line(c.from, c.to, color("--ps-rewire-new", "#009e73"), 2.2);
+    for (const cn of tree.connects) line(cn.from, cn.to, c.ok, 2.2);
 
     // Rewires from the last few events stay highlighted: the edge that was dropped and the new one.
     for (const rw of tree.rewires.filter((r) => this.shown - r.at <= 12)) {
-      line(rw.oldParent, rw.child, color("--ps-rewire-old", "#d55e00"), 1.6, [4, 3]);
-      line(rw.newParent, rw.child, color("--ps-rewire-new", "#009e73"), 3);
+      line(rw.oldParent, rw.child, c.hit, 1.6, [4, 3]);
+      line(rw.newParent, rw.child, c.ok, 3);
     }
-    if (path) for (let i = 0; i + 1 < path.length; i++) line(path[i], path[i + 1], color("--ps-path", "#000"), 3.5);
-    if (tree.lastSample && !path) dot(tree.lastSample, 4.5, "transparent", color("--ps-fg", "#1e293b"));
+    if (path) for (let i = 0; i + 1 < path.length; i++) line(path[i], path[i + 1], c.css("--ps-path"), 3.5);
+    if (tree.lastSample && !path) dot(tree.lastSample, 4.5, "transparent", c.fg);
 
     const scene = STEPPER_SCENES[this.config.scene];
     dot(scene.qStart, 7, "#009e73", "#ffffff");
     dot(scene.qGoal, 7, "#f0e442", "#000000");
-    ctx.fillStyle = color("--ps-muted", "#475569");
+    ctx.fillStyle = c.muted;
     ctx.font = "12px system-ui, sans-serif";
     ctx.fillText("θ₁ →", W - 34, W - 6);
     ctx.fillText("↑ θ₂", 4, 14);
@@ -687,27 +639,10 @@ export class PlannerStepperElement extends BaseElement {
       grid = new Planar2LinkArm(1.0, 0.8, STEPPER_SCENES[this.config.scene].obstacles).cspaceGrid(200);
       this.gridCache.set(this.config.scene, grid);
     }
-    const n = grid.n;
-    const bitmap = document.createElement("canvas");
-    bitmap.width = n;
-    bitmap.height = n;
-    const bctx = bitmap.getContext("2d");
-    if (bctx) {
-      bctx.fillStyle = fill;
-      for (let row = 0; row < n; row++) {
-        for (let col = 0; col < n; col++) {
-          // row = theta2 (bottom to top on screen), col = theta1.
-          if (grid.occupied[row * n + col]) bctx.fillRect(col, n - 1 - row, 1, 1);
-        }
-      }
-    }
+    const bitmap = cObstacleBitmap(grid, fill);
     this.bitmapCache.set(id, bitmap);
     return bitmap;
   }
 }
 
-export function registerPlannerStepper(): void {
-  if (typeof customElements !== "undefined" && !customElements.get("planner-stepper")) {
-    customElements.define("planner-stepper", PlannerStepperElement);
-  }
-}
+export const registerPlannerStepper = define("planner-stepper", PlannerStepperElement);

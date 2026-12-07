@@ -9,8 +9,8 @@ do), k-d trees, and GNAT (what OMPL uses).
 
 ## At a glance
 
-- **Measure** where a from-scratch RRT spends its time, and watch nearest-neighbour search grow from a fifth of it
-  to three quarters as the tree grows.
+- **Measure** where a from-scratch RRT spends its time, and watch nearest-neighbour search grow from under a third
+  of it to more than four fifths as the tree grows.
 - **Compare** brute force, a k-d tree and GNAT, and predict which one wins for a given dimension and tree size.
 - **Explain** why a k-d tree built once is not enough for a tree that grows by one node per iteration.
 - **Time:** ~15 min reading + ~10 min experiment. **Prerequisites:** [05 Sampling-based planning](05_sampling_based_planning.md).
@@ -191,13 +191,13 @@ for iterations in [1_000, 5_000, 20_000]:
 
 ```text
 n=    100  Tree.nearest       13 us   same math on a ready array       4 us   k-d tree       6 us
-n=  1,000  Tree.nearest      144 us   same math on a ready array      17 us   k-d tree       7 us
-n= 10,000  Tree.nearest     2103 us   same math on a ready array     362 us   k-d tree      48 us
-n=100,000  Tree.nearest    19377 us   same math on a ready array    2038 us   k-d tree      14 us
-one collision check: 91 us
-RRT,  1,000 iterations:   0.68 s, nearest()  16 % of it, 2,453 collision checks, path found: False
-RRT,  5,000 iterations:   3.05 s, nearest()  51 % of it, 10,537 collision checks, path found: False
-RRT, 20,000 iterations:  24.03 s, nearest()  75 % of it, 37,614 collision checks, path found: False
+n=  1,000  Tree.nearest      133 us   same math on a ready array      17 us   k-d tree       7 us
+n= 10,000  Tree.nearest      975 us   same math on a ready array     131 us   k-d tree       8 us
+n=100,000  Tree.nearest    10770 us   same math on a ready array    1341 us   k-d tree       9 us
+one collision check: 29 us
+RRT,  1,000 iterations:   0.13 s, nearest()  29 % of it, 2,453 collision checks, path found: False
+RRT,  5,000 iterations:   1.13 s, nearest()  62 % of it, 10,537 collision checks, path found: False
+RRT, 20,000 iterations:  10.55 s, nearest()  83 % of it, 37,614 collision checks, path found: False
 ```
 
 Timings move by 2× or more from run to run (other programs share your CPU), so read the trends, not the digits. The
@@ -205,34 +205,35 @@ collision-check counts are seeded and come out exactly the same every time. What
 
 * **Brute force grows linearly:** 100× more nodes, about 100× slower per query. From about 1,000 nodes, one
   `Tree.nearest` call costs more than a collision check.
-* **The list-to-array copy is most of it:** the same arithmetic on an array that already exists is about 6–10×
+* **The list-to-array copy is most of it:** the same arithmetic on an array that already exists is about 7–8×
   faster. Brute force does not have to be this slow.
-* **The k-d tree barely notices n:** it stays in the tens of microseconds from 100 nodes to 100,000, so at
-  100,000 nodes it is more than 1,000× faster than `Tree.nearest`.
-* **In the real RRT** the share of time in `nearest()` climbs from about a fifth (1,000 iterations) to half
-  (5,000) to three quarters (20,000), while each iteration's collision work stays about the same.
+* **The k-d tree barely notices n:** it stays around 10 µs from 100 nodes to 100,000, so at 100,000 nodes it is
+  roughly 1,000× faster than `Tree.nearest`.
+* **In the real RRT** the share of time in `nearest()` climbs from under a third (1,000 iterations) to about three
+  fifths (5,000) to more than four fifths (20,000), while each iteration's collision work stays about the same.
 
 > [!TIP]
 > **Break it.** Change ONE of the three settings at the top of `try_nearest.py`, predict, then run.
 >
 > 1. **Change:** `DIM = 30`. **Predict:** does the k-d tree keep its lead in 30 dimensions? **You should see**
->    it lose it: around 300 µs at 10,000 nodes and about 16,000 µs at 100,000, now *slower* than the
->    ready-array brute force (about 6,800 µs). With 2^30 possible boxes and only 100,000 points, almost every box
+>    it lose it: around 200 µs at 10,000 nodes and about 6,500 µs at 100,000, now *slower* than the
+>    ready-array brute force (about 3,000 µs). With 2^30 possible boxes and only 100,000 points, almost every box
 >    is worth visiting.
 > 2. **Change:** `REBUILD_KDTREE = True`, the cost a static k-d tree pays in a planner that adds a node every
->    iteration. **Predict:** still faster than brute force? **You should see** about 3,500 µs at 10,000 nodes and
->    59,000 µs at 100,000: almost three times slower than even `Tree.nearest`. Building costs n log n; brute force is
+>    iteration. **Predict:** still faster than brute force? **You should see** about 2,000 µs at 10,000 nodes and
+>    26,000 µs at 100,000: slower than even `Tree.nearest` (about 1.5–3× here, depending on the machine). Building costs n log n; brute force is
 >    only n. This is why OMPL's structure accepts nodes one at a time.
 > 3. **Change:** `STEP_SIZE = None` (the scratch planner's default step, much longer than 0.3 rad here).
 >    **Predict:** is nearest-neighbour search still the bottleneck? **You should see** the RRT reach the goal
 >    after **1,777 iterations** (8,058 collision checks) with `nearest()` at only about 5–12 % of the time.
+>    (The 5,000- and 20,000-iteration lines are identical: the planner stops as soon as it has a path.)
 >    Long steps cross free space fast, so the tree never gets big, and collision checking (more checks per
 >    longer edge) is the cost again. Nearest-neighbour search only dominates hard problems that need big trees.
 
 ## Check yourself
 
 There is no auto-checked exercise for the appendices. Before each "Break it" variant, write down which column
-you expect to win, then compare with the output. Then try Exercise 1 below; it has a built-in check.
+you expect to win, then compare with the output. Then try Exercise 1 below: it says how to check your own answer (the same path and counts as before).
 
 ## Check your understanding
 

@@ -22,8 +22,9 @@ exercises in your own course; please keep the attribution (see [How to cite](#ho
     No ROS, no robot hardware and no C++ are needed.
 
 - **Self-study time:** about 6.5 hours for chapters 00–10 (the sum of each chapter's "At a glance"), plus about
-  1 hour of optional appendices. In a class, plan on two to three times that once exercises, challenges and
-  discussion are included.
+  1 hour of optional appendices. Chapters 04, 06, 07 and 10 also have notebooks that their "At a glance" times leave
+  out: add about 15–20 minutes for each. In a class, plan on two to three times the total once exercises, challenges
+  and discussion are included.
 - **Everything is checkable:**
     - every chapter from 01 to 10 has an auto-checked exercise (`python -m exercises check NN`);
     - three scored challenges compare a student's entry to the repo's reference ("par");
@@ -31,41 +32,29 @@ exercises in your own course; please keep the attribution (see [How to cite](#ho
 
 ## The course map
 
-Times are the chapters' own "At a glance" estimates for one student working alone.
+The chapters, their times, notebooks and demos are listed once, in the
+[course map in the README](../README.md#course-map). Each chapter's "At a glance" splits its time into reading and
+hands-on work. The exercises are listed in [`exercises/README.md`](../exercises/README.md), and the
+[glossary](glossary.md) defines the core terms and acronyms (DOF, URDF, DH, OPW, AABB, …).
 
-| Ch | Topic | Reading | Hands-on | Notebook | Demo | Exercise (`python -m exercises check NN`) |
-|---|---|---|---|---|---|---|
-| 00 | [Setup](00_setup.md) | 10 min | — | — | `00_start_here.py` | — |
-| 01 | [Configuration space](01_configuration_space.md) | 20 min | 20 min | 01 | — (notebook) | `arm_hits_circle` |
-| 02 | [Forward kinematics](02_forward_kinematics.md) | 25 min | 20 min | 02 | `02_fk_jacobian.py` | `geometric_jacobian` |
-| 03 | [IK is not planning](03_ik_vs_planning.md) | 20 min | 15 min | 03 | `03_ik_goal_meshcat.py` | `select_ik_solution` |
-| 04 | [Collision checking](04_collision_checking.md) | 25 min | (notebook) | 04 | `04_collision_checking.py` | `capsule_sphere_clearance` |
-| 05 | [Sampling-based planning](05_sampling_based_planning.md) | 25 min | 20 min | 05 | `05_compare_planners.py`, `05_planners_meshcat.py` | `nearest`, `steer` |
-| 06 | [Path smoothing](06_path_smoothing.md) | 20 min | 15 min | 06 | `07_plan_and_time.py --shortcut-iterations` | `shortcut` |
-| 07 | [Path vs trajectory](07_path_vs_trajectory.md) | 20 min | 15 min | 07 | `07_plan_and_time.py`, `07_trajectory_plots.py` | `rest_to_rest_duration` |
-| 08 | [TOPP-RA](08_toppra.md) | 30 min | 20 min | 08 | `09_toppra_vs_ruckig.py` | `slowest_speed_on_circle` |
-| 09 | [Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) | 20 min | 15 min | 09 | `09_toppra_vs_ruckig.py` | `jerk_limited_ramp_time` |
-| 10 | [Controllers and execution](10_controllers_and_execution.md) | 15 min | 10 min | 10 | `10_tracking_controller.py` | `control_torque`, `delay_error` |
-| A1 | [Ceres and trajectory optimization](A1_ceres_and_trajectory_optimization.md) | 15 min | 10 min | — | (in the chapter) | — |
-| A2 | [Seidel and linear programming](A2_seidel_and_linear_programming.md) | 10 min | 10 min | — | (in the chapter) | — |
-| A3 | [Nearest neighbours](A3_nearest_neighbours.md) | 15 min | 10 min | — | (in the chapter) | — |
+**Challenges** (`python -m exercises challenge`, rules summarised in [`exercises/README.md`](../exercises/README.md), full rules in [`exercises/challenges.py`](../exercises/challenges.py)) need
+earlier chapters first:
 
-- **Notebooks:** they live in [`notebooks/`](../notebooks) and each has an "Open in Colab" badge.
-- **Demos:** they live in [`demos/`](../demos). Every demo accepts `--headless` (print only) except where noted in its chapter.
-- **Exercises:** they live in [`exercises/`](../exercises/README.md).
-- **Glossary:** the [glossary](glossary.md) defines every acronym the chapters use (DOF, URDF, DH, OPW, AABB, …).
+- `fewest-checks` (fewest collision checks): after chapter 05;
+- `shortest-path` (shortest joint-space path): after chapters 05–06;
+- `fastest-trajectory` (shortest duration within the limits): after chapters 07–08.
 
-**Challenges** (`python -m exercises challenge`, rules in [`exercises/challenges.py`](../exercises/challenges.py)):
+**Ready-made class material:**
 
-| Challenge | Score (lower wins) | Unlocks after |
-|---|---|---|
-| `fewest-checks` | collision checks used to plan around demo 00's three obstacles | chapter 05 |
-| `shortest-path` | joint-space length of that path | chapters 05–06 |
-| `fastest-trajectory` | duration of a fixed 12-waypoint path, within the velocity and acceleration limits | chapters 07–08 |
-
-The planning entries are checked strictly: every edge a student returns is re-verified every 0.02 rad, so a path
-that clips an obstacle is disqualified. A trajectory that breaks the limits or strays more than 0.01 rad from the
-path is disqualified too.
+- **Interactive widgets** on the docs site, good for a projector or a lab warm-up:
+    - a C-space twin of a 2-link arm (chapter 01);
+    - the UR5 in 3D with its IK branches (02, 03);
+    - edge checking that tunnels through a thin wall (04, 05);
+    - an RRT / RRT-Connect / PRM stepper (05);
+    - path smoothing with its collision fallback (06);
+    - a live TOPP-RA phase plane (08).
+- **Quiz questions:** chapters 01–10 and A3 end with 3–6 "Check your understanding" questions with hidden answers,
+  aimed at the usual misconceptions. Use them as warm-up or clicker questions.
 
 ---
 
@@ -76,7 +65,7 @@ For an intensive unit inside a larger robotics course: about 3 hours of class pl
 | Week | Read | Run in class | Homework (auto-checked) | Challenge |
 |---|---|---|---|---|
 | 1. Spaces and kinematics | 00, 01, 02, 03 | Lab setup (below); notebooks 01–02; demo 03 | Exercises 01, 02, 03 | — |
-| 2. Collision and planning | 04, 05 (A3 optional) | Notebooks 04–05; demo 05; the "Break it" boxes in 04 and 05 | Exercises 04, 05 | Open `fewest-checks` and `shortest-path` |
+| 2. Collision and planning | 04, 05 (A3 optional) | Notebooks 04–05; `05_compare_planners.py`; the "Break it" boxes in 04 and 05 | Exercises 04, 05 | Open `fewest-checks` and `shortest-path` |
 | 3. From path to trajectory | 06, 07, 08, 09 | Demo 07 (`--mode`, `--shortcut-iterations`); notebooks 08–09 | Exercises 06, 07, 08, 09 | Open `fastest-trajectory`; planning challenges due |
 | 4. Execution, wrap-up | 10 (A1, A2 optional) | Demo 10 with `--no-feedforward`, `--waypoint-dt`, `--latency` | Exercise 10; final project or quiz | Timing challenge due |
 
@@ -97,7 +86,7 @@ and the "Break it" box, and start the exercise.
 | 2 | 02 Forward kinematics | Notebook 02; demo 02; Jacobian and singularities | Exercise 01 |
 | 3 | 03 IK is not planning | Notebook 03; demo 03 (Meshcat) | Exercise 02 |
 | 4 | 04 Collision checking | Notebook 04; demo 04; edge resolution and tunnelling | Exercise 03 |
-| 5 | 05 Sampling-based planning (A3 as reading) | Notebook 05; demo 05; seeds, step size, goal bias | Exercise 04 |
+| 5 | 05 Sampling-based planning (A3 as reading) | Notebook 05; `05_compare_planners.py`; seeds, step size, goal bias | Exercise 04 |
 | 6 | 06 Path smoothing | Notebook 06; demo 07 with `--shortcut-iterations 0` vs default | Exercise 05; open the planning challenges |
 | 7 | 07 Path vs trajectory | Notebook 07; demo 07 `--mode stop_at_waypoints` vs smooth | Exercise 06 |
 | 8 | 08 TOPP-RA (A2 as reading) | Notebook 08; the `GRID_STEP` "Break it" | Exercise 07; planning challenges due; open `fastest-trajectory` |
@@ -161,6 +150,9 @@ Suggested bands:
 Ask for a short write-up of *what* they changed and *why it helps*. A class leaderboard (same machine, same
 commit) works well for motivation.
 
+Scoring runs the students' own code, so score submissions in a throwaway container (`make test`-style, see Lab
+setup) or a separate account, not on your own login.
+
 ### 4. Final project (~35 %), pick one
 
 - **Contribute to the course.** Solve one of the open
@@ -188,27 +180,24 @@ Pick one route per lab and test it on a lab machine before week 1.
 | **Docker** | Windows without WSL2, locked-down lab images | `cd docker && docker compose build && docker compose up -d && docker compose exec arm-planning bash` |
 | **Colab** | No install at all, Chromebooks, a first session | the "Open in Colab" badge on each notebook |
 
-**pip (full steps in [chapter 00](00_setup.md)):**
-
-```bash
-git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git
-cd arm-planning-is-not-magic
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[all,notebooks]"
-```
-
-- `.[all]` installs OMPL (from a prebuilt wheel, nothing compiles), Meshcat and pytest. `.[notebooks]` adds
-  Jupyter.
-- On **Windows**, use WSL2 with Ubuntu and follow the Linux steps, or use Docker. OMPL has no native Windows
-  wheels.
-- **Python 3.14** is not supported yet, because OMPL has no wheels for it.
+**pip:** follow [chapter 00](00_setup.md). It covers the Python versions, the install extras and Windows (WSL2 or
+Docker). For a lab, install with `.[all,notebooks]` so Jupyter is there too.
 
 **Docker:** see [`docker/README.md`](../docker/README.md). The [Makefile](../docker/Makefile) wraps it as `make build`,
-`make up`, `make shell`.
+`make up`, `make shell`; `make demo` and `make test` run in a throwaway container, so `make up` isn't needed. To see
+Meshcat from Docker, start the container (`make up`, then `make shell`) and run a demo there. The viewer listens on
+port 7000 inside the container, which docker-compose maps to **7001** on the host: open
+http://localhost:7001/static/, not the URL the demo prints (that one is the container's).
 
 **Colab:** each notebook's first cell installs the package from GitHub when it detects Colab (about a minute).
 The notebooks run fully there. The Meshcat demos (00, 03, 05_planners_meshcat) open a browser 3D viewer and are
-meant for a local install; their `--headless` mode prints results without it.
+meant for a local install; their `--headless` mode prints results without it. The badges open the `master` branch,
+so open one notebook in Colab yourself before the first class.
+
+**Remote machines and JupyterHub:** the Meshcat viewer is a web page served by the machine that runs the demo. On a
+remote lab server, forward the port in the printed URL (7000 unless it's taken), e.g.
+`ssh -L 7000:localhost:7000 user@host`, and open that URL. On JupyterHub,
+use `--headless`, the notebooks, or the docs-site widgets instead.
 
 **The docs site** (https://autonomics-labs.github.io/arm-planning-is-not-magic/) renders every chapter and notebook,
 and embeds interactive widgets in several chapters, with no install. It makes a good projector companion in lectures.
@@ -270,18 +259,7 @@ These come from a walkthrough of the course by a new learner on a fresh machine,
 ## How to cite
 
 The repository includes a [`CITATION.cff`](../CITATION.cff) file, so GitHub shows a **"Cite this repository"** button
-in the sidebar that produces APA and BibTeX. Please cite the release you used:
-
-```bibtex
-@software{khan_arm_planning_is_not_magic,
-  author  = {Khan, Shahwaz},
-  title   = {Arm Planning Is Not Magic},
-  url     = {https://github.com/autonomics-labs/arm-planning-is-not-magic},
-  version = {<the release tag you used, e.g. v1.0.0>},
-  year    = {2026},
-  license = {MIT}
-}
-```
+in the sidebar that produces APA and BibTeX. Please cite the release you used.
 
 On slides or handouts adapted from the course, a line such as *"Adapted from Arm Planning Is Not Magic (S. Khan,
 MIT License), github.com/autonomics-labs/arm-planning-is-not-magic"* is enough.

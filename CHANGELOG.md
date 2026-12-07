@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [1.1.0] - 2026-12-07
+
+Each idea now lives in one place across the docs, widgets and tools, the site loads faster with nothing from third parties, and the remaining fact-check findings are fixed. No library API is removed: names this release retires keep working with a `DeprecationWarning` and go in 2.0.0.
+
+- Deprecated (removed in 2.0.0, each warning names the replacement): the package-level re-exports `from core import X` and `from visualization import X` (import from the module instead); three unused `visualization.path_3d` plot helpers; `MeshcatVisualizer.get_end_effector_pose`, `visualize_trajectory_path` and `add_text`; the `core.pose_utils` quaternion/Euler helpers, `transform_to_pose` and `IKSolver.solve_from_position` (use SciPy's `Rotation` or `make_transform` with a 3x3 matrix) (#75)
+- Docs site: system fonts and KaTeX served from the site, so no third-party script or font loads; the home animation is a video; no layout shift (home page 1694 to 483 kB). Task-list checkboxes, a scroll cue on wide tables and equations, tap-to-zoom figures and notebook plots, numbered notebook titles, and GitHub-style lists rendered correctly
+- Widgets: one shared stylesheet, canvas kit and base class replace copies in five widgets; on touch screens a plot scrolls the page until tapped; the TOPP-RA widget's "can still stop" curve is visible and its sliders sit under the plot on phones; the 3D UR5 viewer no longer builds a second WebGL scene when moved and releases its WebGL context when removed
+- One idea, one place: repeated "What comes next" sections, intros, takeaways and "planning ignores time" passages cut to a sentence and a link; one chapter list in the README; setup checks in chapter 00; the teaching guide points to the course map, setup and challenge rules instead of repeating them, and gains a ready-made class material section
+- Notebook 08 now walks through TOPP-RA on the phase plane: the maximum velocity curve, the backward and forward passes, and why the grid step matters
+- Fact-check fixes in the README, chapters 00 to 02 and 06 to 09, and notebooks 01 to 10, with every number re-run; chapter 04 gains a safety-margin exercise
+- Fixed: seeded from-scratch planners and path smoothing give the same results on linux/arm64 and amd64 (joint distances no longer go through BLAS)
+- `RuckigTimeParameterizer`: the per-segment Ruckig work is one documented helper; behaviour unchanged
+- Tests: property tests for timing invariants (time scaling, monotonicity in the limits, on-path samples) and seeded-planner independence from global state; regression tests for the 3D viewer's cleanup
+- Packaging: SPDX license metadata (MIT AND BSD-3-Clause, both license files in the wheel); CITATION.cff now follows the package version (it said 0.4.0 until now), kept in step by `release.py bump`
+- CI and tooling: a weekly run against fresh dependency releases, CI tools pinned and kept current by Dependabot, checkouts without stored credentials; a pre-commit hook re-encodes the images you commit losslessly; vitest 5 for the widget tests; one static server for the site tools; Docker's unused scripts removed
+
+
 ## [1.0.0] - 2026-12-07
 
 The first release we consider complete and correct enough to teach from: every chapter 01–10 has a notebook, an auto-checked exercise and a demo, every chapter was fact-checked against the code and the literature, and the course is also a website with interactive widgets. Nothing in this release breaks an import or command that worked in 0.9.

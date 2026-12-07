@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77"]  # PEP 639 license metadata (license + license-files)
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "arm-planning-is-not-magic"
-version = "1.0.0"
+version = "1.1.0"
 description = "A from-first-principles walkthrough of robot arm motion planning"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT AND BSD-3-Clause"  # the code is MIT; the bundled UR5 meshes are BSD-3-Clause
+license-files = ["LICENSE", "robots/ur5/meshes/LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.20.0",
@@ -42,12 +43,12 @@ test = [
     "pytest-cov",
     "hypothesis>=6.100",  # tests/test_properties_*.py
     "yourdfpy>=0.0.53",   # an independent URDF reader that cross-checks ours (test_urdf_geometry, test_ur5_meshes)
+    "pyoxipng==9.1.1",    # tools/optimize_images.py, tested by tests/test_optimize_images.py
 ]
 dev = [
     "arm-planning-is-not-magic[test,all,notebooks]",
     "pre-commit",
     "ruff==0.17.6",  # keep in sync with .pre-commit-config.yaml
-    "mypy>=1.0",
     "jupyter",
 ]
 
@@ -73,11 +74,6 @@ target-version = "py310"
 select = ["E", "F", "W", "I"]
 ignore = ["E501"]
 
-[tool.mypy]
-python_version = "3.10"
-ignore_missing_imports = true
-warn_return_any = false
-
 [tool.coverage.run]
 source = ["core", "planners", "parameterization", "visualization"]
 
@@ -88,3 +84,5 @@ markers = [
     "slow: tests that take more than 1 second",
 ]
 timeout = 30
+# pycollada (via trimesh, in tests/test_ur5_meshes.py) still sets ndarray.shape, deprecated in NumPy 2.5
+filterwarnings = ["ignore:Setting the shape on a NumPy array:DeprecationWarning:collada"]

@@ -2,8 +2,6 @@
 
 > If sampling-based planners decide *where* to go, LP solvers decide *how fast you are allowed to go*.
 
-This document explains **Seidel’s LP solver**, why it appears inside motion planners, and how linear programming quietly underpins time-parameterization and feasibility checks in robotics.
-
 ## At a glance
 
 - **Explain** why TOPP-RA's speed limits turn into about three tiny two-variable linear programs per gridpoint (well over a thousand for one path).
@@ -80,6 +78,9 @@ Why it matters:
 * Backward pass: two LPs per gridpoint, the highest and lowest controllable $\dot s^2$
 * Forward pass: one LP per gridpoint, the largest allowed $\ddot s$
 * Seidel solves each one exactly (Pham & Pham 2018)
+* Seidel is not a planner: it never decides where the arm goes, only how fast it may move along a given path.
+* Together, the two passes turn those exact answers into a time-optimal timing that respects the limits at every
+  gridpoint
 
 ### Elsewhere
 
@@ -103,34 +104,6 @@ LP solvers are chosen when:
 * Each problem is tiny, so a specialized exact solver beats a general-purpose one
 
 ---
-
-## 6. Mental Model
-
-Think of LP solvers as:
-
-> *Traffic cops* that limit how fast you can move along a road.
-
-They don’t plan the road.
-They just enforce rules.
-
----
-
-## 7. Takeaway
-
-* Seidel is not a planner
-* It solves each tiny LP exactly, and fast
-* TOPP-RA's backward and forward passes turn thousands of those exact answers into a time-optimal timing that
-  respects the limits at every gridpoint
-
-This is why you see it buried deep in trajectory timing code.
-
----
-
-## 8. What Comes Next
-
-One appendix is left: [A3 Nearest Neighbours](A3_nearest_neighbours.md), the other hidden cost inside every
-sampling planner. Execution, where these constraints finally meet a real controller, is covered in
-[Controllers and Execution](10_controllers_and_execution.md).
 
 ## Run it
 

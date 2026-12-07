@@ -3,8 +3,6 @@
 > If planners find *where* to move, and time-parameterization decides *how fast*,
 > then trajectory optimization decides *how smooth, robust, and well-behaved* the motion is.
 
-This document explains **where Ceres Solver fits in the motion-planning stack**, what problems it is good at, and—just as importantly—what problems it should *not* be used for.
-
 ## At a glance
 
 - **Explain** trajectory optimization as "write down what you dislike as residuals, then minimize their squares".
@@ -230,23 +228,10 @@ Typical pattern:
 3. Time parameterization generates timing
 4. Controller executes
 
-Ceres is a **polishing step**.
+Ceres is a **polishing step**. It does not replace planning. It replaces hand-written heuristics with a cost you
+can read, though its weights still need tuning.
 
 ---
-
-## 12. Takeaway
-
-> Ceres does not replace planning.
-> It replaces hand-written heuristics with a cost you can read, though its weights still need tuning.
-
-It is a powerful *refinement* tool when used in the right place.
-
----
-
-## 13. What Comes Next
-
-The next appendix looks inside TOPP-RA: how do the tiny linear programs that enforce the limits get solved so
-fast?
 
 ## Run it
 

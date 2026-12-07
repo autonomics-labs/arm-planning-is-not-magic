@@ -146,7 +146,18 @@ def test_visualize_trajectory_path_samples_correctly(mock_viz):
     def fake_fk(q):
         return np.zeros(3), np.eye(3)
 
-    viz.visualize_trajectory_path(traj, fk_func=fake_fk, sample_every=5)
+    with pytest.warns(DeprecationWarning, match="visualize_path"):
+        viz.visualize_trajectory_path(traj, fk_func=fake_fk, sample_every=5)
+
+
+def test_deprecated_methods_warn_but_still_work(mock_viz):
+    """Deprecated in 1.1.0, removed in 2.0.0: each still works and names its replacement."""
+    viz, _ = mock_viz
+    with pytest.warns(DeprecationWarning, match="forward kinematics"):
+        position, rotation = viz.get_end_effector_pose()
+    assert position.shape == (3,) and rotation.shape == (3, 3)
+    with pytest.warns(DeprecationWarning, match="add_marker"):
+        assert "text" in viz.add_text("start", (0.0, 0.0, 0.5))
 
 
 def test_add_box_returns_path_string(mock_viz):
@@ -222,13 +233,24 @@ def test_context_manager(mock_viz):
 
 
 def test_meshcat_available_flag_exported():
-    from visualization import MESHCAT_AVAILABLE
+    from visualization.meshcat_visualizer import MESHCAT_AVAILABLE
     assert isinstance(MESHCAT_AVAILABLE, bool)
 
 
-def test_meshcat_visualizer_exported():
-    from visualization import MeshcatVisualizer
-    assert MeshcatVisualizer is not None or True
+def test_package_level_names_still_work_but_are_deprecated():
+    """`from visualization import X` keeps working until 2.0.0, with a DeprecationWarning naming the module."""
+    import visualization
+    from visualization import meshcat_visualizer, scene, trajectory_plots
+
+    for name in ("MeshcatVisualizer", "Scene", "plot_joint_trajectory", "MESHCAT_AVAILABLE"):
+        visualization.__dict__.pop(name, None)  # forget a value an earlier access kept
+
+    for name, module in [("MeshcatVisualizer", meshcat_visualizer), ("Scene", scene),
+                         ("plot_joint_trajectory", trajectory_plots)]:
+        with pytest.warns(DeprecationWarning, match=f"from {module.__name__} import {name}"):
+            assert getattr(visualization, name) is getattr(module, name)
+    with pytest.warns(DeprecationWarning):
+        assert isinstance(visualization.MESHCAT_AVAILABLE, bool)
 
 
 def test_real_meshcat_server_terminates_on_close():

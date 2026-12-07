@@ -12,3 +12,10 @@ docs/assets/widgets/
 build/
 .playwright-mcp/
 .hypothesis/
+# OS, Jupyter and packaging leftovers; site_budget.py output; local benchmark runs (the baseline stays tracked)
+.DS_Store
+.ipynb_checkpoints/
+dist/
+site-budget.json
+benchmarks/results/*
+!benchmarks/results/baseline.json

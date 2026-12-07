@@ -2,7 +2,7 @@
 """Release helper. The version bump travels inside the pull request, so CI never
 has to push to master (which branch protection forbids).
 
-    python .github/scripts/release.py bump minor   # you, in your PR: bump version + CHANGELOG
+    python .github/scripts/release.py bump minor   # you, in your PR: bump version + CHANGELOG + CITATION.cff
     python .github/scripts/release.py check        # CI (release-check.yml): PR box matches files
     python .github/scripts/release.py version      # CI (post-merge.yml): version to release
     python .github/scripts/release.py notes 0.7.0  # CI (post-merge.yml): release notes
@@ -20,6 +20,8 @@ from pathlib import Path
 _CHECKED_BOX = re.compile(r"^\s*-\s*\[[xX]\]\s*`(none|patch|minor|major)`", re.MULTILINE)
 _VERSION = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
 _SECTION = re.compile(r"^## \[([^\]]+)\][^\n]*\n(.*?)(?=^## \[|\Z)", re.MULTILINE | re.DOTALL)
+# CITATION.cff's top-level `version:` and `date-released:` lines (GitHub's "Cite this repository" shows them).
+_CFF_FIELD = r'^{}:[ \t]*"?([^"\n]*?)"?[ \t]*$'
 
 
 def parse_bump(body):
@@ -54,6 +56,22 @@ def set_version(pyproject_text, version):
     return pyproject_text[:m.start(1)] + version + pyproject_text[m.end(1):]
 
 
+def read_citation(cff_text):
+    """(version, date-released) from CITATION.cff; a missing field is None."""
+    found = [re.search(_CFF_FIELD.format(name), cff_text, re.MULTILINE) for name in ("version", "date-released")]
+    return tuple(m.group(1) if m else None for m in found)
+
+
+def set_citation(cff_text, version, date):
+    """Set CITATION.cff's version and date-released (quoted, so YAML keeps them strings)."""
+    for name, value in (("version", version), ("date-released", date)):
+        pattern = re.compile(_CFF_FIELD.format(name), re.MULTILINE)
+        if not pattern.search(cff_text):
+            raise ValueError(f"no {name} field in CITATION.cff")
+        cff_text = pattern.sub(f'{name}: "{value}"', cff_text, count=1)
+    return cff_text
+
+
 def changelog_section(changelog, name):
     """Entries under `## [name]`, or None if the section is missing or empty."""
     for title, body in _SECTION.findall(changelog):
@@ -72,16 +90,26 @@ def release_changelog(changelog, version, date):
     return changelog[:m.start()] + released + changelog[m.end():]
 
 
-def check(body, base_pyproject, head_pyproject, head_changelog):
-    """Problems with a PR's release, as messages (empty list = consistent)."""
+def check(body, base_pyproject, head_pyproject, head_changelog, head_citation=None):
+    """Problems with a PR's release, as messages (empty list = consistent).
+
+    With CITATION.cff given, its version must equal pyproject.toml's on every PR, release or not, so the
+    citation can't drift (it said 0.4.0 through the whole 0.5-1.0 series once).
+    """
     bump = parse_bump(body)
     base, head = read_version(base_pyproject), read_version(head_pyproject)
+    problems = []
+    if head_citation is not None:
+        cited, _ = read_citation(head_citation)
+        if cited != head:
+            problems.append(f"CITATION.cff says version {cited}, pyproject.toml says {head}. "
+                            "`release.py bump` keeps them in step; to fix by hand, set CITATION.cff's "
+                            f'version: "{head}"')
     if bump is None:
         if head != base:
-            return [f"pyproject.toml version changed {base} -> {head} but no version box "
-                    "(patch/minor/major) is checked in the PR description"]
-        return []
-    problems = []
+            problems.append(f"pyproject.toml version changed {base} -> {head} but no version box "
+                            "(patch/minor/major) is checked in the PR description")
+        return problems
     expected = semver_bump(base, bump)
     if head != expected:
         problems.append(f"`{bump}` is checked, so pyproject.toml should be {expected} (it is {head}). "
@@ -94,23 +122,28 @@ def check(body, base_pyproject, head_pyproject, head_changelog):
 
 def main(argv):
     command = argv[1] if len(argv) > 1 else ""
-    pyproject, changelog = Path("pyproject.toml"), Path("CHANGELOG.md")
+    pyproject, changelog, citation = Path("pyproject.toml"), Path("CHANGELOG.md"), Path("CITATION.cff")
 
     if command == "bump" and len(argv) == 3 and argv[2] in ("patch", "minor", "major"):
         version = semver_bump(read_version(pyproject.read_text()), argv[2])
         today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()  # UTC, like CI
         changelog.write_text(release_changelog(changelog.read_text(), version, today))
         pyproject.write_text(set_version(pyproject.read_text(), version))
-        print(f"Bumped to {version}. Commit pyproject.toml and CHANGELOG.md, and tick `{argv[2]}` in the PR.")
+        files = "pyproject.toml and CHANGELOG.md"
+        if citation.exists():
+            citation.write_text(set_citation(citation.read_text(), version, today))
+            files = "pyproject.toml, CHANGELOG.md and CITATION.cff"
+        print(f"Bumped to {version}. Commit {files}, and tick `{argv[2]}` in the PR.")
     elif command == "check":
         base = subprocess.run(["git", "show", f"{os.environ['BASE_SHA']}:pyproject.toml"],
                               capture_output=True, text=True, check=True).stdout
-        problems = check(os.environ.get("PR_BODY", ""), base, pyproject.read_text(), changelog.read_text())
+        problems = check(os.environ.get("PR_BODY", ""), base, pyproject.read_text(), changelog.read_text(),
+                         citation.read_text() if citation.exists() else None)
         for problem in problems:
             print(f"::error::{problem}")
         if problems:
             return 1
-        print("Release box, pyproject.toml and CHANGELOG.md agree.")
+        print("Release box, pyproject.toml, CHANGELOG.md and CITATION.cff agree.")
     elif command == "version":
         print(read_version(pyproject.read_text()))
     elif command == "notes" and len(argv) == 3:

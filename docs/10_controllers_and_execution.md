@@ -2,8 +2,6 @@
 
 > Planning ends when physics begins.
 
-This document explains **how trajectories are actually executed**, and why a valid plan can still be executed badly.
-
 ## At a glance
 
 - **Explain** the difference between position, velocity and torque control, and what each expects from a trajectory.
@@ -126,6 +124,12 @@ Common reasons:
 
 Planning must respect **controller assumptions**.
 
+Think of it as driving a car with suspension: the road (trajectory) must be smooth enough for the suspension
+(controller) to handle. Margin beats optimality: a time-optimal trajectory rides some limit at every instant and leaves the controller no
+room to correct errors. Time with limits a little below the hardware's (e.g. 80–90 %), and bound jerk where
+vibration matters. If execution fails, check both ends: is the trajectory smooth and within limits (upstream), and
+does the controller get it on time and with a good model (downstream)?
+
 ---
 
 ## 6. Execution in Real Systems
@@ -141,42 +145,6 @@ accelerations). Send them.
 Their own programs use built-in motion commands with blending. When you stream setpoints instead (UR `servoj`,
 KUKA RSI, ABB EGM), they expect a smooth, fixed-rate stream. A jump is either filtered, which adds lag, or stops
 the robot with a following-error or limit fault.
-
----
-
-## 7. Mental Model
-
-Think of execution as:
-
-> Driving a car with suspension.
-
-The road (trajectory) must be smooth enough for the suspension (controller) to handle.
-
----
-
-## 8. Takeaway
-
-* Planners create intent
-* Controllers face reality
-* Margin beats optimality: a time-optimal trajectory rides some limit at every instant and leaves the controller no
-  room to correct errors. Time with limits a little below the hardware's (e.g. 80–90 %), and bound jerk where
-  vibration matters.
-
-If execution fails, check both ends: is the trajectory smooth and within limits (upstream), and does the controller
-get it on time and with a good model (downstream)?
-
----
-
-## 9. What Comes Next
-
-That completes the main path, from configuration space to a trajectory a controller can follow. Three appendices go
-deeper:
-
-* [A1: Ceres and trajectory optimization](A1_ceres_and_trajectory_optimization.md): when you optimize a whole trajectory instead of timing a fixed path
-* [A2: Seidel and linear programming](A2_seidel_and_linear_programming.md): the tiny LPs inside TOPP-RA
-* [A3: Nearest neighbours](A3_nearest_neighbours.md): the hidden cost inside every sampling planner
-
-Or go back to the [course map](../README.md#course-map) and pick a demo to break.
 
 ---
 
@@ -223,14 +191,6 @@ python -m exercises check 10      # control_torque(): PD + feedforward; delay_er
 python -m exercises challenge     # "fastest-trajectory": fast, but within the limits a controller depends on
 ```
 
-## Further reading
-
-- K. M. Lynch and F. C. Park, *Modern Robotics: Mechanics, Planning, and Control*, Cambridge University Press, 2017,
-  chapter 11 (feedback and feedforward control, computed torque).
-- B. Siciliano, L. Sciavicco, L. Villani and G. Oriolo, *Robotics: Modelling, Planning and Control*, Springer, 2009,
-  chapter 8 (motion control).
-- The ros2_controllers documentation for `joint_trajectory_controller` (how points are interpolated).
-
 ## Check your understanding
 
 Answer each question in your head first, then open it.
@@ -271,6 +231,14 @@ Answer each question in your head first, then open it.
 
 3. **Sparse waypoints and interpolation artifacts.** (Check your estimate with `demos/10_tracking_controller.py --waypoint-dt 0.1`.) Section 5 lists "discrete waypoints too sparse" as a failure mode. Suppose a controller linearly interpolates between waypoints 100 ms apart, but the planned trajectory has a smooth curve that deviates significantly from linear over that interval. Estimate (geometrically) the maximum position error this introduces as a function of path curvature and waypoint spacing. What waypoint spacing would keep this error below 1 mm for a typical industrial arm move?
 
+## Further reading
+
+- K. M. Lynch and F. C. Park, *Modern Robotics: Mechanics, Planning, and Control*, Cambridge University Press, 2017,
+  chapter 11 (feedback and feedforward control, computed torque).
+- B. Siciliano, L. Sciavicco, L. Villani and G. Oriolo, *Robotics: Modelling, Planning and Control*, Springer, 2009,
+  chapter 8 (motion control).
+- The ros2_controllers documentation for `joint_trajectory_controller` (how points are interpolated).
+
 ---
 
-**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md)
+**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** the main path ends here. The appendices go deeper: [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md), [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md) and [A3 Nearest Neighbours](A3_nearest_neighbours.md). Or go back to the [course map](../README.md#course-map).

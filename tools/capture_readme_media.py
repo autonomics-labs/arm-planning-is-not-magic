@@ -143,11 +143,10 @@ def capture_hero(playwright):
 
     with MeshcatVisualizer(open_browser=False, fk=fk) as viz:
         demo.SCENE.draw(viz)
-        ee = lambda q: (fk.forward_kinematics(q)[:3, 3], None)  # noqa: E731
         # Draw the motion the arm really executes: FK of the timed trajectory, densified in joint space.
-        viz.visualize_trajectory_path(trajectory, fk_func=ee, color=(1.0, 0.6, 0.0), line_width=4, sample_every=1)
-        viz.add_marker(tuple(ee(demo.Q_START)[0]), color=(0.0, 0.8, 0.8), size=0.03)
-        viz.add_marker(tuple(ee(demo.Q_GOAL)[0]), color=(1.0, 0.85, 0.0), size=0.03)
+        viz.visualize_path(trajectory, color=(1.0, 0.6, 0.0), line_width=4, show_waypoints=False)
+        viz.add_marker(tuple(fk.forward_kinematics(demo.Q_START)[:3, 3]), color=(0.0, 0.8, 0.8), size=0.03)
+        viz.add_marker(tuple(fk.forward_kinematics(demo.Q_GOAL)[:3, 3]), color=(1.0, 0.85, 0.0), size=0.03)
         camera = MeshcatCamera(viz, playwright, camera_position=HERO_CAMERA)
         try:
             # Real-time playback at GIF_FPS, with a short pause at each end so the loop reads well.
@@ -218,9 +217,7 @@ def capture_planners(playwright):
     with MeshcatVisualizer(open_browser=False, fk=fk) as viz:
         demo.SCENE.draw(viz)
         viz.visualize_configuration(q_start)
-        viz.visualize_multi_planner_trajectories(
-            solved, fk_func=lambda q: (fk.forward_kinematics(q)[:3, 3], None),
-            show_labels=False, line_width=4, sample_every=2)
+        viz.visualize_multi_planner_trajectories(solved, show_labels=False, line_width=4, sample_every=2)
         camera = MeshcatCamera(viz, playwright, camera_position=PLANNERS_CAMERA)
         try:
             image = png_to_image(camera.shot(settle_ms=600), PLANNERS_CROP)

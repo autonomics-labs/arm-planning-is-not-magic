@@ -192,7 +192,6 @@ def main():
         viz.clear_path()
         viz.visualize_multi_planner_trajectories(
             successful,
-            fk_func=lambda q: (fk.forward_kinematics(q)[:3, 3], None),
             show_labels=False,
             line_width=4,
             sample_every=2,

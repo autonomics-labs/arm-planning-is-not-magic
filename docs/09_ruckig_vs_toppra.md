@@ -10,8 +10,6 @@
 - You will **compute** the time a jerk limit adds to a speed-up, and check it against Ruckig itself.
 - **Time:** ~20 min reading + ~15 min demo and notebook. **Prerequisites:** [08 TOPP-RA](08_toppra.md).
 
-This document explains **why online, jerk-limited trajectory generators like Ruckig are so common in robot controllers**, even though TOPP-RA gives the faster timing along a fixed path.
-
 ---
 
 ## 1. Different Problems, Same Confusion
@@ -154,6 +152,10 @@ Some systems:
 Others do both. MoveIt, for example, times a planned path with a time-optimal path parameterization (TOTG by
 default, Kunz & Stilman 2012) and can then smooth it with Ruckig.
 
+So the two answer different questions. TOPP-RA: *what is the fastest timing along this fixed path?* Ruckig:
+*what is the fastest jerk-limited motion from where I am **right now** to that target?* For optimizing the path
+itself, not just its timing, see [appendix A1](A1_ceres_and_trajectory_optimization.md).
+
 ---
 
 ## 9. Why Research Loves TOPP-RA
@@ -200,34 +202,8 @@ Use Ruckig when:
 
 Examples:
 
-* Pick-and-place
+* Pick-and-place with targets that change mid-motion (e.g. from vision)
 * Human–robot collaboration
-
----
-
-## 12. Final Takeaway
-
-> TOPP-RA answers: *What is the fastest timing along this fixed path?*
->
-> Ruckig answers: *What is the fastest jerk-limited motion from where I am **right now** to that target?*
-
-Real stacks often use both: time the planned path, then let an online generator track or adjust it.
-
----
-
-## 13. What Comes Next
-
-We now understand:
-
-* Geometry
-* Planning
-* Timing
-
-The final layer remains:
-
-> How does this become control signals?
-
-That is [chapter 10, Controllers and Execution](10_controllers_and_execution.md). For trajectory optimization beyond time parameterization, see [appendix A1, Ceres and trajectory optimization](A1_ceres_and_trajectory_optimization.md).
 
 ---
 
@@ -294,7 +270,7 @@ Answer each question in your head first, then open it.
 
 1. **What makes Ruckig "online".** Section 6 says Ruckig recomputes in microseconds. Identify the specific algorithmic property that makes this possible — it uses analytic polynomial profiles rather than iterative optimization. Write a one-paragraph explanation of why an analytic solution is possible for the single-axis, jerk-bounded minimum-time problem, and why TOPP-RA cannot offer the same.
 
-2. **Compare durations.** Both parameterizers in this repo accept the same path format. Write a function `compare_parameterizers(path, v_max, a_max)` that runs both `ToppraTimeParameterizer` and the Ruckig-based parameterizer on the same path and returns a dict with both durations and the percentage difference. Run it on the output of `demos/07_plan_and_time.py`. Which is faster, and by how much? Note that this repo's Ruckig wrapper stops at every waypoint, while TOPP-RA by default times the path as one curve. For an apples-to-apples comparison, also run TOPP-RA with `mode="stop_at_waypoints"`. How much of the difference comes from the algorithm, and how much from the stops?
+2. **Compare durations.** Both parameterizers in this repo accept the same path format. Write a function `compare_parameterizers(path, v_max, a_max, j_max)` (Ruckig also needs the jerk limit: `RuckigTimeParameterizer(v_max, a_max, j_max)`) that runs both `ToppraTimeParameterizer` and the Ruckig-based parameterizer on the same path and returns a dict with both durations and the percentage difference. Run it on the output of `demos/07_plan_and_time.py`. Which is faster, and by how much? Note that this repo's Ruckig wrapper stops at every waypoint, while TOPP-RA by default times the path as one curve. For an apples-to-apples comparison, also run TOPP-RA with `mode="stop_at_waypoints"`. How much of the difference comes from the algorithm, and how much from the stops?
 
 3. **Mid-motion replanning.** A robot is already moving at joint velocity `v_current` (and some acceleration) when a new goal arrives. Ruckig takes the full current state `(q, q̇, q̈)` and any target state. TOPP-RA can start from a moving state too (`compute_trajectory(sd_start, sd_end)` accepts a non-zero start path speed), but only along a path that is fixed in advance, only if the current velocity points along that path's tangent (q̇ = q'(0)·ṡ₀), and without any say over the current acceleration. Explain which of these breaks when a new goal arrives mid-motion, and what you would have to compute first (a new path that starts tangent to the current velocity) before TOPP-RA could help.
 

@@ -16,6 +16,7 @@ hooks:
 
 theme:
   name: material
+  font: false  # the system font stack: no Google Fonts request (~150 kB a page), and no reflow when it arrives
   features:
     - navigation.footer
     - navigation.top
@@ -46,6 +47,8 @@ plugins:
       include: ["notebooks/*.ipynb"]
       execute: false          # notebooks are committed with outputs (and CI's nbmake job runs them)
       include_source: true    # "download notebook" link on each page
+      ignore_h1_titles: true  # nav and tab titles come from `nav:` below ("01 Configuration space"), not the notebook's H1
+      no_prompt: true         # no In [n]/Out [n] gutter: on a phone it left code cells about 30 characters wide
 
 markdown_extensions:
   - admonition
@@ -60,22 +63,27 @@ markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
+  - pymdownx.tasklist:        # GitHub-style "- [ ]" items render as checkboxes, not literal brackets
+      custom_checkbox: true
   - pymdownx.arithmatex:
       generic: true
 
 extra_javascript:
   - assets/javascripts/katex.js
+  - assets/javascripts/hero.js      # plays GIF-turned-video animations unless reduced motion is asked for
   - assets/javascripts/a11y.js     # keyboard access to sideways-scrolling math/code, search dialog name
-  # Third-party files: one exact version each, with its SRI hash in tools/mkdocs_hooks.py (THIRD_PARTY).
-  - https://unpkg.com/katex@0.16.47/dist/katex.min.js
-  - https://unpkg.com/katex@0.16.47/dist/contrib/auto-render.min.js
+  - assets/javascripts/figure-zoom.js  # tap or press Enter on a figure to see it full size (small screens)
+  # KaTeX 0.16.47, vendored from the npm package (MIT, docs/assets/katex/LICENSE; woff2 fonts only, which every
+  # current browser picks first): no third-party request, nothing a CDN could change.
+  - assets/katex/katex.min.js
+  - assets/katex/contrib/auto-render.min.js
   # Interactive widgets (web/): built by the Pages workflow into docs/assets/widgets/.
   # Pages keep a static fallback when the bundle is absent (local builds).
   - path: assets/widgets/widgets.js
     type: module
 
 extra_css:
-  - https://unpkg.com/katex@0.16.47/dist/katex.min.css
+  - assets/katex/katex.min.css
   - assets/stylesheets/a11y.css    # underlined links, code contrast, math that scrolls on phones
 
 nav:
@@ -100,7 +108,7 @@ nav:
       - 05 RRT step by step: notebooks/05_rrt_step_by_step.ipynb
       - 06 Path smoothing: notebooks/06_path_smoothing.ipynb
       - 07 Path vs trajectory: notebooks/07_path_vs_trajectory.ipynb
-      - 08 Timing comparison: notebooks/08_timing_comparison.ipynb
+      - 08 TOPP-RA phase plane: notebooks/08_timing_comparison.ipynb
       - 09 Ruckig vs TOPP-RA: notebooks/09_ruckig_vs_toppra.ipynb
       - 10 Controllers and execution: notebooks/10_controllers_and_execution.ipynb
   - Exercises: exercises.md

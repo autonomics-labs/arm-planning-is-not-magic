@@ -90,3 +90,63 @@ def test_ruckig_handles_tiny_moves(move):
     times, positions = RuckigTimeParameterizer(np.ones(3), np.ones(3), np.ones(3)).compute(path)
     assert np.all(np.diff(times) > 0)
     assert np.array_equal(positions[-1], path[-1])
+
+
+# ---------------------------------------------------------------------------
+# Invariants of the timing itself: how duration responds to the limits, and where samples lie
+# ---------------------------------------------------------------------------
+
+scales = st.floats(0.25, 4.0)
+moving_paths = paths.filter(lambda p: np.all(np.abs(np.diff(p, axis=0)).max(axis=1) > 1e-3))
+
+
+def _on_segments(path, positions):
+    """Largest distance of any sample from its own segment, and the most any sample steps back
+    along it. Rest-to-rest timing visits every waypoint exactly, which splits the samples."""
+    cuts, start = [0], 0
+    for waypoint in path[1:]:
+        start += int(np.flatnonzero(np.all(positions[start:] == waypoint, axis=1))[0])
+        cuts.append(start)
+    off_path, step_back = 0.0, 0.0
+    for a, b, lo, hi in zip(path, path[1:], cuts, cuts[1:]):
+        chord = b - a
+        progress = (positions[lo:hi + 1] - a) @ chord / (chord @ chord)
+        gaps = positions[lo:hi + 1] - (a + progress[:, None] * chord)
+        off_path = max(off_path, np.linalg.norm(gaps, axis=1).max())
+        step_back = min(step_back, np.diff(progress).min(initial=0.0))
+    return off_path, step_back
+
+
+@settings(FAST, max_examples=60)
+@given(moving_paths, limits, limits, limits, scales, st.sampled_from([0.001, 0.01, 0.05]))
+def test_ruckig_duration_scaling_and_shape(path, v_max, a_max, j_max, k, dt):
+    """Time scaling: limits k*v, k^2*a, k^3*j give exactly 1/k the duration. Looser limits are
+    never slower, dt only sets the sampling (not the motion), and the robot stays on each
+    straight segment without ever moving back along it."""
+    times, positions = RuckigTimeParameterizer(v_max, a_max, j_max).compute(list(path), dt=dt)
+    duration = times[-1]
+    faster = RuckigTimeParameterizer(k * v_max, k**2 * a_max, k**3 * j_max).compute(list(path), dt=dt)[0]
+    assert abs(faster[-1] * k - duration) <= 1e-9 * duration
+    looser = RuckigTimeParameterizer(1.5 * v_max, 1.2 * a_max, 1.1 * j_max).compute(list(path), dt=dt)[0]
+    assert looser[-1] <= duration * (1 + 1e-12)
+    resampled = RuckigTimeParameterizer(v_max, a_max, j_max).compute(list(path), dt=0.003)[0]
+    assert abs(resampled[-1] - duration) <= 1e-12 * duration
+    off_path, step_back = _on_segments(path, positions)
+    assert off_path <= 1e-9 and step_back >= -1e-9
+
+
+@settings(FAST, max_examples=10)
+@given(paths.filter(lambda p: np.all(np.linalg.norm(np.diff(p, axis=0), axis=1) > 1e-2)),
+       limits, limits, scales, st.sampled_from(["smooth", "stop_at_waypoints"]))
+def test_toppra_duration_scaling_and_shape(path, v_max, a_max, k, mode):
+    """Time scaling: limits k*v, k^2*a give 1/k the duration (to the solver's 1e-4). Looser
+    limits are never slower. "stop_at_waypoints" stays on each segment, never moving back."""
+    times, positions = ToppraTimeParameterizer(v_max, a_max, mode=mode).compute(list(path))
+    duration = times[-1]
+    faster = ToppraTimeParameterizer(k * v_max, k**2 * a_max, mode=mode).compute(list(path))[0]
+    assert abs(faster[-1] * k - duration) <= 1e-4 * duration
+    looser = ToppraTimeParameterizer(1.5 * v_max, 1.3 * a_max, mode=mode).compute(list(path))[0]
+    assert looser[-1] <= duration * (1 + 1e-6)
+    if mode == "stop_at_waypoints":
+        off_path, step_back = _on_segments(path, positions)
+        assert off_path <= 1e-9 and step_back >= -1e-9

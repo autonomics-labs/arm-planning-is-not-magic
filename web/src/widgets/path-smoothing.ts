@@ -7,7 +7,12 @@ import {
   smoothPath,
   SmoothPathResult,
 } from "../core/smoothing";
-import { Announcer, followPageScheme, prefersReducedMotion, SR_ONLY_CSS } from "./page-theme";
+import {
+  armPx, clearCanvas, cObstacleBitmap, cross, disk, drawGrid, focusRing, polyline, SquareView, squareView,
+  strokePath,
+} from "./canvas-kit";
+import { Announcer, prefersReducedMotion, sliderRow, themeColors, WIDGET_CSS } from "./page-theme";
+import { arrowNudge, define, Widget } from "./widget";
 
 type DragMode =
   | { kind: "none" }
@@ -15,83 +20,15 @@ type DragMode =
   | { kind: "cspace" };
 
 const STYLES = `
-  :host {
-    display: block;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: var(--ps-fg, #1e293b);
-    --ps-bg: #ffffff;
-    --ps-surface: #f8fafc;
-    --ps-border: #cbd5e1;
-    --ps-muted: #475569;
-    --ps-grid: rgba(100, 116, 139, 0.18);
-    --ps-raw: #64748b;
-    --ps-spline: #0072b2;
-    --ps-fallback: #009e73;
-    --ps-hit: #d55e00;
-    --ps-accent: #0072b2;
-    --ps-spline-text: #005f94;   /* badge text: >= 4.5:1 on its tinted background */
-    --ps-hit-text: #a54700;
-    margin: 1.25rem 0;
-  }
-  /* Dark mode: data-dark is mirrored from the page by followPageScheme(); the host-context() selector is Chromium-only. */
-  :host([data-dark]) {
-    --ps-fg: #e2e8f0;
-    --ps-bg: #1e2129;
-    --ps-surface: #262a35;
-    --ps-border: #3f4756;
-    --ps-muted: #94a3b8;
-    --ps-grid: rgba(148, 163, 184, 0.22);
-    --ps-raw: #94a3b8;
-    --ps-spline: #38bdf8;
-    --ps-fallback: #34d399;
-    --ps-hit: #fb923c;
-    --ps-accent: #38bdf8;
-    --ps-spline-text: #38bdf8;
-    --ps-hit-text: #fb923c;
-  }
-  .card {
-    background: var(--ps-bg);
-    border: 1px solid var(--ps-border);
-    border-radius: 10px;
-    padding: 14px 16px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-  }
-  .header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-  .title {
-    font-weight: 700;
-    font-size: 0.98rem;
-  }
-  .badge {
-    font-size: 0.78rem;
-    font-weight: 700;
-    padding: 3px 10px;
-    border-radius: 999px;
-    letter-spacing: 0.02em;
-    border: 1.5px solid transparent;
-  }
-  .badge.spline {
-    color: var(--ps-spline-text);
-    border-color: var(--ps-spline);
-    background: rgba(0, 114, 178, 0.12);
-  }
-  .badge.fallback {
-    color: var(--ps-hit-text);
-    border-color: var(--ps-hit);
-    background: rgba(213, 94, 0, 0.14);
-  }
+  ${WIDGET_CSS}
+  :host { --ps-raw: #64748b; --w-cobs: rgba(213, 94, 0, 0.2824); }
+  :host([data-dark]) { --ps-raw: #94a3b8; --w-cobs: rgba(251, 146, 60, 0.2824); }
   .legend {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 14px;
     font-size: 0.78rem;
-    color: var(--ps-muted);
+    color: var(--w-muted);
     margin-bottom: 8px;
   }
   .legend-item {
@@ -115,135 +52,15 @@ const STYLES = `
     );
     height: 2px;
   }
-  .panels {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 12px;
-  }
-  .panel {
-    background: var(--ps-surface);
-    border: 1px solid var(--ps-border);
-    border-radius: 8px;
-    padding: 8px;
-  }
-  .panel-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--ps-muted);
-    margin-bottom: 6px;
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .panel-label span {
-    white-space: nowrap;
-  }
-  canvas {
-    width: 100%;
-    aspect-ratio: 1 / 1;
-    display: block;
-    border-radius: 6px;
-    background: var(--ps-bg);
-    touch-action: none;
-    cursor: crosshair;
-  }
-  .controls {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 10px 14px;
-    margin-top: 12px;
-    align-items: center;
-  }
-  .slider-row {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    font-size: 0.82rem;
-  }
-  .slider-top {
-    display: flex;
-    justify-content: space-between;
-    font-variant-numeric: tabular-nums;
-  }
-  input[type="range"] {
-    width: 100%;
-    min-height: 24px;   /* WCAG 2.5.8 target size */
-    accent-color: var(--ps-accent);
-    cursor: pointer;
-  }
-  /* Touch screens: vertical swipes over a plot scroll the page instead of trapping it. */
-  @media (pointer: coarse) {
-    canvas { touch-action: pan-y; }
-    input[type="range"] { min-height: 32px; }
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  button, select {
-    font: inherit;
-    font-size: 0.82rem;
-    font-weight: 600;
-    padding: 6px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--ps-border);
-    background: var(--ps-surface);
-    color: var(--ps-fg);
-    cursor: pointer;
-  }
-  button:hover, select:hover {
-    border-color: var(--ps-accent);
-  }
-  button:focus-visible,
-  select:focus-visible,
-  input[type="range"]:focus-visible,
-  canvas:focus-visible {
-    outline: 2px solid var(--ps-accent);
-    outline-offset: 2px;
-  }
+  .controls { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
   .readout {
-    margin-top: 10px;
     padding: 8px 10px;
-    border-radius: 6px;
-    background: var(--ps-surface);
-    border: 1px solid var(--ps-border);
-    font-size: 0.8rem;
-    font-variant-numeric: tabular-nums;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 6px 14px;
-    color: var(--ps-muted);
   }
   .readout b {
-    color: var(--ps-fg);
-  }
-  .prompt {
-    margin-top: 10px;
-    padding: 8px 10px;
-    border-left: 3px solid var(--ps-accent);
-    background: var(--ps-surface);
-    border-radius: 0 6px 6px 0;
-    font-size: 0.82rem;
-    line-height: 1.45;
-  }
-  .hint {
-    margin: 8px 0 0;
-    font-size: 0.78rem;
-    color: var(--ps-muted);
-  }
-  kbd {
-    font: inherit;
-    font-weight: 600;
-    padding: 0 4px;
-    border: 1px solid var(--ps-border);
-    border-radius: 4px;
-  }
-  ${SR_ONLY_CSS}
-  @media (prefers-reduced-motion: reduce) {
-    * { transition: none !important; animation: none !important; }
+    color: var(--w-fg);
   }
 `;
 
@@ -254,9 +71,6 @@ const STYLES = `
  * instead of ~20-40 ms, so dragging stays at 60 fps. The full search runs when the obstacle is released.
  */
 const DRAG_RRT_MAX_ITERS = 600;
-
-const BaseElement: typeof HTMLElement =
-  typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as typeof HTMLElement);
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -289,7 +103,7 @@ function samplePathAt(path: readonly Vec2[], s: number): Vec2 {
   return [last[0], last[1]];
 }
 
-export class PathSmoothingElement extends BaseElement {
+export class PathSmoothingElement extends Widget {
   static observedAttributes = [
     "data-preset",
     "data-shortcut-iterations",
@@ -297,7 +111,6 @@ export class PathSmoothingElement extends BaseElement {
     "data-shortcut-seed",
   ];
 
-  private root: ShadowRoot;
   private presetId = "chapter06";
   private preset: SmoothingPreset = SMOOTHING_PRESETS.chapter06;
   private arm!: Planar2LinkArm;
@@ -318,20 +131,15 @@ export class PathSmoothingElement extends BaseElement {
   private rawPath: Vec2[] | null = null;
   private result: SmoothPathResult | null = null;
 
-  private rafRenderPending = false;
-  private renderRafId: number | null = null;
   private playRafId: number | null = null;
   private lastPlayTs = 0;
   private drag: DragMode = { kind: "none" };
   private selectedObs = -1; // obstacle the arrow keys move (O selects, Esc releases)
-  private lastVerdict: string | null = null;
   private announcer!: Announcer;
-  private stopTheme: () => void = () => {};
 
   private wsCanvas!: HTMLCanvasElement;
   private csCanvas!: HTMLCanvasElement;
   private csBufferCanvas: HTMLCanvasElement;
-  private csImageData: ImageData | null = null;
 
   private itersSlider!: HTMLInputElement;
   private itersVal!: HTMLElement;
@@ -344,38 +152,27 @@ export class PathSmoothingElement extends BaseElement {
 
   constructor() {
     super();
-    this.root = this.attachShadow({ mode: "open" });
     this.csBufferCanvas = document.createElement("canvas");
     this.loadPreset("chapter06");
     this.buildDom();
     this.recomputePlanAndSmooth();
   }
 
-  connectedCallback(): void {
-    this.stopTheme = followPageScheme(this, () => this.scheduleRender());
+  protected refresh(): void {
     this.applyAttributes();
     this.syncControls();
     this.recomputePlanAndSmooth();
     this.scheduleRender();
   }
 
-  disconnectedCallback(): void {
-    this.stopTheme();
+  protected themeChanged(): void {
+    this.gridDirty = true; // repaint the C-obstacles in the new colour
+    this.scheduleRender();
+  }
+
+  protected stop(): void {
     this.announcer.cancel();
     this.stopPlayback();
-    if (this.renderRafId !== null) {
-      cancelAnimationFrame(this.renderRafId);
-      this.renderRafId = null;
-    }
-    this.rafRenderPending = false;
-  }
-
-  attributeChangedCallback(): void {
-    if (!this.isConnected) return;
-    this.applyAttributes();
-    this.syncControls();
-    this.recomputePlanAndSmooth();
-    this.scheduleRender();
   }
 
   /** Expose current smoothing state for vitest assertions and debugging. */
@@ -413,8 +210,6 @@ export class PathSmoothingElement extends BaseElement {
     this.shortcutIterations = p.shortcutIterations;
     this.grid = this.arm.cspaceGrid(180);
     this.gridDirty = true;
-    this.csBufferCanvas.width = this.grid.n;
-    this.csBufferCanvas.height = this.grid.n;
   }
 
   private applyAttributes(): void {
@@ -422,21 +217,12 @@ export class PathSmoothingElement extends BaseElement {
     if (attrPreset && SMOOTHING_PRESETS[attrPreset] && attrPreset !== this.presetId) {
       this.loadPreset(attrPreset);
     }
-    const iterAttr = this.getAttribute("data-shortcut-iterations");
-    if (iterAttr !== null) {
-      const n = Number(iterAttr);
-      if (Number.isFinite(n)) this.shortcutIterations = clamp(Math.round(n), 0, 80);
-    }
-    const rrtAttr = this.getAttribute("data-rrt-seed");
-    if (rrtAttr !== null) {
-      const n = Number(rrtAttr);
-      if (Number.isFinite(n)) this.rrtSeed = Math.max(0, Math.round(n));
-    }
-    const scAttr = this.getAttribute("data-shortcut-seed");
-    if (scAttr !== null) {
-      const n = Number(scAttr);
-      if (Number.isFinite(n)) this.shortcutSeed = Math.max(0, Math.round(n));
-    }
+    const iters = this.numAttr("data-shortcut-iterations");
+    if (iters !== null) this.shortcutIterations = clamp(Math.round(iters), 0, 80);
+    const rrtSeed = this.numAttr("data-rrt-seed");
+    if (rrtSeed !== null) this.rrtSeed = Math.max(0, Math.round(rrtSeed));
+    const shortcutSeed = this.numAttr("data-shortcut-seed");
+    if (shortcutSeed !== null) this.shortcutSeed = Math.max(0, Math.round(shortcutSeed));
   }
 
   private buildDom(): void {
@@ -445,13 +231,13 @@ export class PathSmoothingElement extends BaseElement {
       <div class="card" role="region" aria-label="Path smoothing: shortcutting, spline fitting and polyline fallback">
         <div class="header">
           <div class="title">Path smoothing: shortcutting, B-spline &amp; collision fallback</div>
-          <span class="badge fallback" id="status-badge">POLYLINE FALLBACK</span>
+          <span class="badge hit" id="status-badge">POLYLINE FALLBACK</span>
         </div>
         <div class="legend">
           <span class="legend-item"><span class="swatch dashed" style="color:var(--ps-raw)"></span>Raw RRT (before)</span>
-          <span class="legend-item"><span class="swatch" style="background:var(--ps-spline)"></span>Checked B-spline</span>
-          <span class="legend-item"><span class="swatch" style="background:var(--ps-fallback)"></span>Polyline fallback</span>
-          <span class="legend-item"><span class="swatch dashed" style="color:var(--ps-hit)"></span>Rejected spline + hits (✕)</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--w-safe)"></span>Checked B-spline</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--w-ok)"></span>Polyline fallback</span>
+          <span class="legend-item"><span class="swatch dashed" style="color:var(--w-hit)"></span>Rejected spline + hits (✕)</span>
         </div>
         <div class="panels">
           <div class="panel">
@@ -477,20 +263,8 @@ export class PathSmoothingElement extends BaseElement {
           move it (<kbd>Shift</kbd>: bigger steps, <kbd>Esc</kbd> lets go). In the C-space plot the arrows move a probe
           configuration; <kbd>Esc</kbd> returns to the arm.</p>
         <div class="controls">
-          <div class="slider-row">
-            <div class="slider-top">
-              <label for="iters-slider">Shortcut iterations</label>
-              <strong id="iters-val">0</strong>
-            </div>
-            <input id="iters-slider" type="range" min="0" max="80" step="1" value="0" aria-label="Shortcut iterations">
-          </div>
-          <div class="slider-row">
-            <div class="slider-top">
-              <label for="progress-slider">Arm path progress s</label>
-              <strong id="progress-val">0.45</strong>
-            </div>
-            <input id="progress-slider" type="range" min="0" max="1" step="0.01" value="0.45" aria-label="Arm progress along path">
-          </div>
+          ${sliderRow("iters", "Shortcut iterations", "Shortcut iterations", "0", "80", "1")}
+          ${sliderRow("progress", "Arm path progress s", "Arm progress along path", "0", "1", "0.01")}
           <div class="actions">
             <select id="preset-select" aria-label="Smoothing scene preset">
               <option value="chapter06">Ch 06 two disks</option>
@@ -605,18 +379,11 @@ export class PathSmoothingElement extends BaseElement {
     this.updateReadout();
   }
 
-  /** Screen readers hear the verdict when it changes (once things settle), not every frame of a drag. */
-  private announceVerdict(kind: string, message: string): void {
-    if (this.lastVerdict === null) this.announcer.prime(message);
-    else if (kind !== this.lastVerdict) this.announcer.say(message);
-    this.lastVerdict = kind;
-  }
-
   private updateReadout(): void {
     const res = this.result;
     if (!res) {
-      this.announceVerdict("none", "No path: the planner found no route. Move an obstacle or try a new seed.");
-      this.statusBadge.className = "badge fallback";
+      this.announcer.sayOnChange("none", "No path: the planner found no route. Move an obstacle or try a new seed.");
+      this.statusBadge.className = "badge hit";
       this.statusBadge.textContent = this.dragNeedsFinalPlan
         ? "NO PATH YET (full search on release)"
         : "NO RRT PATH (drag obstacle clear)";
@@ -625,16 +392,16 @@ export class PathSmoothingElement extends BaseElement {
     }
 
     if (!res.fallbackValid) {
-      this.announceVerdict("blocked", "Path blocked: it needs a new plan.");
-      this.statusBadge.className = "badge fallback";
+      this.announcer.sayOnChange("blocked", "Path blocked: it needs a new plan.");
+      this.statusBadge.className = "badge hit";
       this.statusBadge.textContent = "PATH BLOCKED (re-plan needed)";
     } else if (res.usedFallback) {
-      this.announceVerdict("fallback", "Polyline fallback: the spline hit an obstacle, so the straight segments are used.");
-      this.statusBadge.className = "badge fallback";
+      this.announcer.sayOnChange("fallback", "Polyline fallback: the spline hit an obstacle, so the straight segments are used.");
+      this.statusBadge.className = "badge hit";
       this.statusBadge.textContent = "POLYLINE FALLBACK (spline hit C_obs)";
     } else {
-      this.announceVerdict("spline", "Spline valid: the smooth path is collision-free.");
-      this.statusBadge.className = "badge spline";
+      this.announcer.sayOnChange("spline", "Spline valid: the smooth path is collision-free.");
+      this.statusBadge.className = "badge safe";
       this.statusBadge.textContent = "SPLINE VALID (C_free)";
     }
 
@@ -693,7 +460,7 @@ export class PathSmoothingElement extends BaseElement {
 
   private attachPointerHandlers(): void {
     this.wsCanvas.addEventListener("pointerdown", (e) => {
-      const world = this.canvasToWorld(e);
+      const world = this.wsView().fromEvent(e);
       let hitIdx = -1;
       let bestDist = Infinity;
       for (let i = 0; i < this.arm.obstacles.length; i++) {
@@ -713,7 +480,7 @@ export class PathSmoothingElement extends BaseElement {
 
     this.wsCanvas.addEventListener("pointermove", (e) => {
       if (this.drag.kind !== "obstacle") return;
-      const world = this.canvasToWorld(e);
+      const world = this.wsView().fromEvent(e);
       const obs = this.arm.obstacles[this.drag.index];
       obs.cx = clamp(world[0] + this.drag.offsetX, -1.75, 1.75);
       obs.cy = clamp(world[1] + this.drag.offsetY, -1.75, 1.75);
@@ -764,9 +531,9 @@ export class PathSmoothingElement extends BaseElement {
 
     // Keyboard: everything the pointer can do. Workspace: O selects an obstacle, arrows move it (a full re-plan
     // per step), Esc releases. C-space: arrows move a probe configuration, Esc returns to the arm on its path.
-    const ARROWS: Record<string, Vec2> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
     this.wsCanvas.addEventListener("keydown", (e) => {
       const n = this.arm.obstacles.length;
+      const nudge = arrowNudge(e); // metres
       if (e.key === "o" || e.key === "O") {
         this.selectedObs = this.selectedObs + 1 < n ? this.selectedObs + 1 : -1;
         this.announcer.sayNow(this.selectedObs >= 0
@@ -775,12 +542,10 @@ export class PathSmoothingElement extends BaseElement {
       } else if (e.key === "Escape" && this.selectedObs >= 0) {
         this.announcer.sayNow(`Obstacle ${this.selectedObs + 1} released.`);
         this.selectedObs = -1;
-      } else if (e.key in ARROWS && this.selectedObs >= 0) {
-        const [dx, dy] = ARROWS[e.key];
-        const step = e.shiftKey ? 0.15 : 0.05; // metres
+      } else if (nudge && this.selectedObs >= 0) {
         const obs = this.arm.obstacles[this.selectedObs];
-        obs.cx = clamp(obs.cx + dx * step, -1.75, 1.75);
-        obs.cy = clamp(obs.cy + dy * step, -1.75, 1.75);
+        obs.cx = clamp(obs.cx + nudge[0], -1.75, 1.75);
+        obs.cy = clamp(obs.cy + nudge[1], -1.75, 1.75);
         this.gridRecomputePending = true;
         this.planDirty = true;
       } else {
@@ -790,14 +555,13 @@ export class PathSmoothingElement extends BaseElement {
       this.scheduleRender();
     });
     this.csCanvas.addEventListener("keydown", (e) => {
+      const nudge = arrowNudge(e); // radians
       if (e.key === "Escape" && this.qHover !== null) {
         this.qHover = null;
-      } else if (e.key in ARROWS) {
-        const [dx, dy] = ARROWS[e.key];
-        const step = e.shiftKey ? 0.15 : 0.05; // radians
+      } else if (nudge) {
         const res = this.result;
         const from = this.qHover ?? (res ? samplePathAt(res.finalPath, this.progress) : this.qStart);
-        this.qHover = [wrapToPi(from[0] + dx * step), wrapToPi(from[1] + dy * step)];
+        this.qHover = [wrapToPi(from[0] + nudge[0]), wrapToPi(from[1] + nudge[1])];
         this.announcer.say(this.arm.inCollision(this.qHover) ? "Probe in collision." : "Probe free.");
       } else {
         return;
@@ -807,27 +571,19 @@ export class PathSmoothingElement extends BaseElement {
     });
   }
 
-  private canvasToWorld(e: PointerEvent): Vec2 {
-    const rect = this.wsCanvas.getBoundingClientRect();
-    const scale = this.arm.l1 + this.arm.l2 + 0.22;
-    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-    const ny = 1 - ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2;
-    return [nx * scale, ny * scale];
+  /** Workspace plot: the arm's reach plus a margin, in metres. */
+  private wsView(): SquareView {
+    return squareView(this.wsCanvas, this.arm.l1 + this.arm.l2 + 0.22);
   }
 
+  /** Pointer to a C-space probe, clamped to the plot. */
   private canvasToCSpace(e: PointerEvent): Vec2 {
-    const rect = this.csCanvas.getBoundingClientRect();
-    const u = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
-    const v = clamp(1 - (e.clientY - rect.top) / Math.max(1, rect.height), 0, 1);
-    return [wrapToPi(-Math.PI + u * 2 * Math.PI), wrapToPi(-Math.PI + v * 2 * Math.PI)];
+    const [t1, t2] = squareView(this.csCanvas, Math.PI).fromEvent(e);
+    return [wrapToPi(clamp(t1, -Math.PI, Math.PI)), wrapToPi(clamp(t2, -Math.PI, Math.PI))];
   }
 
   private scheduleRender(): void {
-    if (this.rafRenderPending) return;
-    this.rafRenderPending = true;
-    this.renderRafId = requestAnimationFrame(() => {
-      this.rafRenderPending = false;
-      this.renderRafId = null;
+    this.requestFrame(() => {
       if (this.gridRecomputePending) {
         this.grid = this.arm.cspaceGrid(180);
         this.gridDirty = true;
@@ -854,12 +610,7 @@ export class PathSmoothingElement extends BaseElement {
     });
   }
 
-  private cssVar(name: string, fallback: string): string {
-    const val = getComputedStyle(this).getPropertyValue(name).trim();
-    return val || fallback;
-  }
-
-  private sizeCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; size: number } | null {
+  private sizeCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
     const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     const cssWidth = canvas.clientWidth || 320;
     const px = Math.round(cssWidth * dpr);
@@ -868,9 +619,8 @@ export class PathSmoothingElement extends BaseElement {
       canvas.height = px;
     }
     const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    return { ctx, size: px };
+    ctx?.setTransform(1, 0, 0, 1, 0, 0);
+    return ctx;
   }
 
   private render(): void {
@@ -879,240 +629,92 @@ export class PathSmoothingElement extends BaseElement {
   }
 
   private renderWorkspace(): void {
-    const sized = this.sizeCanvas(this.wsCanvas);
-    if (!sized) return;
-    const { ctx, size } = sized;
-    const reach = this.arm.l1 + this.arm.l2;
-    const worldMax = reach + 0.22;
-    const toPx = (wx: number, wy: number): Vec2 => [
-      ((wx + worldMax) / (2 * worldMax)) * size,
-      ((worldMax - wy) / (2 * worldMax)) * size,
-    ];
-    const pxPerMeter = size / (2 * worldMax);
-
-    ctx.clearRect(0, 0, size, size);
+    const ctx = this.sizeCanvas(this.wsCanvas);
+    if (!ctx) return;
+    const view = this.wsView();
+    const c = themeColors(this);
+    clearCanvas(ctx);
 
     // Subtle grid & reachable boundary
-    const gridColor = this.cssVar("--ps-grid", "rgba(100,116,139,0.2)");
-    ctx.strokeStyle = gridColor;
-    ctx.lineWidth = 1;
-    for (const g of [-1, 0, 1]) {
-      const [gx] = toPx(g, 0);
-      const [, gy] = toPx(0, g);
-      ctx.beginPath();
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, size);
-      ctx.moveTo(0, gy);
-      ctx.lineTo(size, gy);
-      ctx.stroke();
-    }
-
-    const [ox, oy] = toPx(0, 0);
+    drawGrid(ctx, view, [-1, 0, 1], c.grid);
+    const [ox, oy] = view.toPx(0, 0);
     ctx.beginPath();
     ctx.setLineDash([4, 4]);
-    ctx.arc(ox, oy, reach * pxPerMeter, 0, Math.PI * 2);
+    ctx.arc(ox, oy, view.scale(this.arm.l1 + this.arm.l2), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Workspace traces of raw RRT vs final path
+    // Workspace traces of raw RRT vs final path (the end effector along each)
     const res = this.result;
+    const eeTrace = (path: readonly Vec2[]) => path.map((q) => view.toPx(...this.arm.fk(q).ee));
     if (res) {
-      this.drawWorkspaceTrace(ctx, res.rawPath, toPx, this.cssVar("--ps-raw", "#64748b"), 1.5, [4, 4]);
-      const finalColor = res.usedFallback
-        ? this.cssVar("--ps-fallback", "#009e73")
-        : this.cssVar("--ps-spline", "#0072b2");
-      this.drawWorkspaceTrace(ctx, res.finalPath, toPx, finalColor, 2.6, []);
-      if (res.usedFallback) {
-        this.drawWorkspaceTrace(ctx, res.splinePath, toPx, this.cssVar("--ps-hit", "#d55e00"), 1.6, [5, 4]);
-      }
+      strokePath(ctx, eeTrace(res.rawPath), c.css("--ps-raw"), 1.5, [4, 4]);
+      strokePath(ctx, eeTrace(res.finalPath), res.usedFallback ? c.ok : c.safe, 2.6);
+      if (res.usedFallback) strokePath(ctx, eeTrace(res.splinePath), c.hit, 1.6, [5, 4]);
     }
 
     // Obstacles
-    const hitColor = this.cssVar("--ps-hit", "#d55e00");
     this.arm.obstacles.forEach((obs, i) => {
-      const [cx, cy] = toPx(obs.cx, obs.cy);
-      const rPx = obs.r * pxPerMeter;
-      if (i === this.selectedObs) {
-        // Keyboard selection ring, so sighted keyboard users see which obstacle the arrows move.
-        ctx.save();
-        ctx.setLineDash([4, 3]);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = this.cssVar("--ps-fg", "#1e293b");
-        ctx.beginPath();
-        ctx.arc(cx, cy, rPx + 6, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.beginPath();
-      ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(213, 94, 0, 0.22)";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = hitColor;
-      ctx.stroke();
+      const [cx, cy] = view.toPx(obs.cx, obs.cy);
+      const rPx = view.scale(obs.r);
+      // Keyboard selection ring, so sighted keyboard users see which obstacle the arrows move.
+      if (i === this.selectedObs) focusRing(ctx, cx, cy, rPx + 6, c.fg);
+      disk(ctx, cx, cy, rPx, "rgba(213, 94, 0, 0.22)", c.hit);
     });
 
     // Current arm pose (hover override or scrubbed along finalPath)
     const qPose: Vec2 =
       this.qHover ?? (res ? samplePathAt(res.finalPath, this.progress) : this.qStart);
-    const pose = this.arm.fk(qPose);
-    const inHit = this.arm.inCollision(qPose);
-    const [bx, by] = toPx(pose.base[0], pose.base[1]);
-    const [ex, ey] = toPx(pose.elbow[0], pose.elbow[1]);
-    const [tx, ty] = toPx(pose.ee[0], pose.ee[1]);
-
-    const armColor = inHit
-      ? hitColor
-      : res?.usedFallback
-        ? this.cssVar("--ps-fallback", "#009e73")
-        : this.cssVar("--ps-spline", "#0072b2");
+    const arm = armPx(view, this.arm.fk(qPose));
+    const armColor = this.arm.inCollision(qPose) ? c.hit : res?.usedFallback ? c.ok : c.safe;
 
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.strokeStyle = armColor;
     ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.lineTo(ex, ey);
-    ctx.lineTo(tx, ty);
-    ctx.stroke();
-
-    for (const [jx, jy, r] of [
-      [bx, by, 5],
-      [ex, ey, 4.5],
-      [tx, ty, 5.5],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(jx, jy, r, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffffff";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = armColor;
-      ctx.stroke();
-    }
-  }
-
-  private drawWorkspaceTrace(
-    ctx: CanvasRenderingContext2D,
-    path: readonly Vec2[],
-    toPx: (x: number, y: number) => Vec2,
-    color: string,
-    width: number,
-    dash: number[],
-  ): void {
-    if (path.length < 2) return;
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.setLineDash(dash);
-    ctx.beginPath();
-    for (let i = 0; i < path.length; i++) {
-      const ee = this.arm.fk(path[i]).ee;
-      const [px, py] = toPx(ee[0], ee[1]);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-    ctx.restore();
+    polyline(ctx, arm);
+    arm.forEach(([x, y], i) => disk(ctx, x, y, [5, 4.5, 5.5][i], "#ffffff", armColor));
   }
 
   private renderCSpace(): void {
-    const sized = this.sizeCanvas(this.csCanvas);
-    if (!sized) return;
-    const { ctx, size } = sized;
+    const ctx = this.sizeCanvas(this.csCanvas);
+    if (!ctx) return;
+    const view = squareView(this.csCanvas, Math.PI);
+    const toPx = (q: Vec2): Vec2 => view.toPx(...q);
+    const c = themeColors(this);
 
-    // Update C-obstacle offscreen bitmap when dirty
     if (this.gridDirty) {
-      const bctx = this.csBufferCanvas.getContext("2d");
-      if (bctx) {
-        const n = this.grid.n;
-        if (!this.csImageData || this.csImageData.width !== n) {
-          this.csImageData = bctx.createImageData(n, n);
-        }
-        const data = this.csImageData.data;
-        for (let r = 0; r < n; r++) {
-          // Flip vertically so +theta2 points upward
-          const srcRow = n - 1 - r;
-          for (let c = 0; c < n; c++) {
-            const occ = this.grid.occupied[srcRow * n + c] === 1;
-            const idx = (r * n + c) * 4;
-            if (occ) {
-              data[idx] = 213;
-              data[idx + 1] = 94;
-              data[idx + 2] = 0;
-              data[idx + 3] = 72;
-            } else {
-              data[idx + 3] = 0;
-            }
-          }
-        }
-        bctx.putImageData(this.csImageData, 0, 0);
-      }
+      cObstacleBitmap(this.grid, c.cobs, this.csBufferCanvas);
       this.gridDirty = false;
     }
-
-    ctx.clearRect(0, 0, size, size);
-    ctx.drawImage(this.csBufferCanvas, 0, 0, size, size);
-
-    const toPx = (q: Vec2): Vec2 => [
-      ((q[0] + Math.PI) / (2 * Math.PI)) * size,
-      ((Math.PI - q[1]) / (2 * Math.PI)) * size,
-    ];
-
-    // Grid lines at -pi/2, 0, +pi/2
-    ctx.strokeStyle = this.cssVar("--ps-grid", "rgba(100,116,139,0.2)");
-    ctx.lineWidth = 1;
-    for (const tick of [-Math.PI / 2, 0, Math.PI / 2]) {
-      const [gx] = toPx([tick, 0]);
-      const [, gy] = toPx([0, tick]);
-      ctx.beginPath();
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, size);
-      ctx.moveTo(0, gy);
-      ctx.lineTo(size, gy);
-      ctx.stroke();
-    }
+    clearCanvas(ctx);
+    ctx.drawImage(this.csBufferCanvas, 0, 0, this.csCanvas.width, this.csCanvas.height);
+    drawGrid(ctx, view, [-Math.PI / 2, 0, Math.PI / 2], c.grid);
 
     const res = this.result;
     if (res) {
       // 1. Before: raw jagged RRT path
-      const rawColor = this.cssVar("--ps-raw", "#64748b");
-      this.strokeCSpacePath(ctx, res.rawPath, toPx, rawColor, 1.8, [5, 4]);
-      for (const wp of res.rawPath) {
-        const [x, y] = toPx(wp);
-        ctx.beginPath();
-        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = rawColor;
-        ctx.fill();
-      }
+      const rawColor = c.css("--ps-raw");
+      strokePath(ctx, res.rawPath.map(toPx), rawColor, 1.8, [5, 4], true);
+      for (const wp of res.rawPath) disk(ctx, ...toPx(wp), 2.5, rawColor);
 
       // 2. Shortcut polyline (always drawn lightly when spline succeeded; highlighted when fallback!)
-      const splineColor = this.cssVar("--ps-spline", "#0072b2");
-      const fallbackColor = this.cssVar("--ps-fallback", "#009e73");
-      const hitColor = this.cssVar("--ps-hit", "#d55e00");
+      const splineColor = c.safe;
+      const fallbackColor = c.ok;
+      const hitColor = c.hit;
 
       if (res.usedFallback) {
         // Highlight rejected spline (dashed vermilion) + X markers on colliding samples
-        this.strokeCSpacePath(ctx, res.splinePath, toPx, hitColor, 2.4, [6, 4]);
+        strokePath(ctx, res.splinePath.map(toPx), hitColor, 2.4, [6, 4], true);
         // Highlight piecewise-linear fallback (solid emerald)
-        this.strokeCSpacePath(ctx, res.finalPath, toPx, fallbackColor, 3.2, []);
-
+        strokePath(ctx, res.finalPath.map(toPx), fallbackColor, 3.2, [], true);
         ctx.strokeStyle = hitColor;
         ctx.lineWidth = 2.2;
-        for (const hit of res.splineHits) {
-          const [hx, hy] = toPx(hit);
-          const s = 4;
-          ctx.beginPath();
-          ctx.moveTo(hx - s, hy - s);
-          ctx.lineTo(hx + s, hy + s);
-          ctx.moveTo(hx - s, hy + s);
-          ctx.lineTo(hx + s, hy - s);
-          ctx.stroke();
-        }
+        for (const hit of res.splineHits) cross(ctx, ...toPx(hit), 4);
       } else {
         // Light shortcut chords + bold solid collision-checked spline
-        this.strokeCSpacePath(ctx, res.shortcutPath, toPx, fallbackColor, 1.5, [2, 3]);
-        this.strokeCSpacePath(ctx, res.splinePath, toPx, splineColor, 3.2, []);
+        strokePath(ctx, res.shortcutPath.map(toPx), fallbackColor, 1.5, [2, 3], true);
+        strokePath(ctx, res.splinePath.map(toPx), splineColor, 3.2, [], true);
       }
 
       // Shortcut retained waypoints (hollow squares)
@@ -1128,26 +730,11 @@ export class PathSmoothingElement extends BaseElement {
 
       // Current scrubbed / hovered configuration
       const qPose = this.qHover ?? samplePathAt(res.finalPath, this.progress);
-      const [px, py] = toPx(qPose);
-      ctx.beginPath();
-      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = this.arm.inCollision(qPose) ? hitColor : "#facc15";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#0f172a";
-      ctx.stroke();
+      disk(ctx, ...toPx(qPose), 5.5, this.arm.inCollision(qPose) ? hitColor : "#facc15", "#0f172a");
     }
 
     // Start (green circle) & Goal (vermilion diamond)
-    const [sx, sy] = toPx(this.qStart);
-    ctx.beginPath();
-    ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#009e73";
-    ctx.fill();
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = "#ffffff";
-    ctx.stroke();
-
+    disk(ctx, ...toPx(this.qStart), 5.5, "#009e73", "#ffffff", 1.8);
     const [gx, gy] = toPx(this.qGoal);
     ctx.beginPath();
     ctx.moveTo(gx, gy - 6.5);
@@ -1160,35 +747,6 @@ export class PathSmoothingElement extends BaseElement {
     ctx.strokeStyle = "#ffffff";
     ctx.stroke();
   }
-
-  private strokeCSpacePath(
-    ctx: CanvasRenderingContext2D,
-    path: readonly Vec2[],
-    toPx: (q: Vec2) => Vec2,
-    color: string,
-    width: number,
-    dash: number[],
-  ): void {
-    if (path.length < 2) return;
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.setLineDash(dash);
-    ctx.beginPath();
-    for (let i = 0; i < path.length; i++) {
-      const [px, py] = toPx(path[i]);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
 }
 
-export function registerPathSmoothing(): void {
-  if (typeof customElements !== "undefined" && !customElements.get("path-smoothing")) {
-    customElements.define("path-smoothing", PathSmoothingElement);
-  }
-}
+export const registerPathSmoothing = define("path-smoothing", PathSmoothingElement);

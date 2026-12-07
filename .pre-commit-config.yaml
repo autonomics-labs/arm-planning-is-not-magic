@@ -1,3 +1,5 @@
+# Vendored third-party files (KaTeX, minified) stay byte-for-byte as upstream ships them.
+exclude: ^docs/assets/katex/
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
@@ -11,3 +13,14 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-merge-conflict
+  # Lossless PNG + notebook-plot squeeze on the files you commit (tools/optimize_images.py). It only touches staged
+  # files: CI's `pre-commit run --all-files` skips it (SKIP=optimize-images), because re-encoding images already in
+  # history would only add a second copy of each.
+  - repo: local
+    hooks:
+      - id: optimize-images
+        name: optimize images (lossless)
+        entry: python tools/optimize_images.py
+        language: python
+        additional_dependencies: ["pyoxipng==9.1.1", "pillow==13.0.0"]
+        files: \.(png|ipynb)$
