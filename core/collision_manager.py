@@ -1,5 +1,5 @@
 """
-Collision checking (docs/03_collision_checking.md).
+Collision checking (docs/04_collision_checking.md).
 
 One idea runs this whole file:
 

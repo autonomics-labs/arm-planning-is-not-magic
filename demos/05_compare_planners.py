@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Demo 03: Compare from-scratch NumPy planners against OMPL across seeded runs.
+Demo 05: Compare from-scratch NumPy planners against OMPL across seeded runs.
 
 Tests the readable from-scratch algorithms (``planners.scratch``) alongside the
 production OMPL C++ bindings (``planners.PLANNERS``) and reports success rate

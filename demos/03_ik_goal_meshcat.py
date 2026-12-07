@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Demo 08: Meshcat Browser-Based Visualization with Obstacle Avoidance.
+Demo 03: Meshcat Browser-Based Visualization with Obstacle Avoidance.
 
 Uses Meshcat for browser-based 3D visualization — no display server required,
 just open the printed URL in any browser.
@@ -12,7 +12,7 @@ Features demonstrated:
 - Shared ``Scene`` keeping collision shapes and drawn obstacles identical
 - Path smoothing and TOPP-RA trajectory playback with EE trail
 
-Run with: python demos/08_meshcat_visualization.py
+Run with: python demos/03_ik_goal_meshcat.py
 """
 
 import argparse
@@ -69,7 +69,7 @@ def main():
         print("ERROR: meshcat/yourdfpy not installed. Install with: pip install -e '.[meshcat]'")
         raise SystemExit(1)
 
-    print("=== Demo 08: Meshcat Visualization ===\n")
+    print("=== Demo 03: IK goal in Meshcat ===\n")
 
     robot = UR5RobotModel()
     SCENE.apply_collision(robot)

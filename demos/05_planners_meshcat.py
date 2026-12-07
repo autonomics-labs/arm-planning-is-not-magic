@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Demo 10: Multi-Planner Trajectory Visualization in Meshcat.
+Demo 05 (Meshcat): Multi-Planner Trajectory Visualization in Meshcat.
 
 Runs multiple motion planners on the same problem and overlays all trajectories
 in a browser tab via meshcat — no display server required. Use this to compare:
@@ -11,16 +11,16 @@ in a browser tab via meshcat — no display server required. Use this to compare
 Each planner's EE path is drawn in a distinct color.
 
 Run locally:
-    python demos/10_meshcat_multi_planner.py
-    python demos/10_meshcat_multi_planner.py --planners RRT RRT-Connect "RRT*"
-    python demos/10_meshcat_multi_planner.py --execute
-    python demos/10_meshcat_multi_planner.py --execute --speed 0.75
+    python demos/05_planners_meshcat.py
+    python demos/05_planners_meshcat.py --planners RRT RRT-Connect "RRT*"
+    python demos/05_planners_meshcat.py --execute
+    python demos/05_planners_meshcat.py --execute --speed 0.75
 
 The script prints the Meshcat viewer URL to open in your browser.
 
 Or optionally inside Docker:
     docker run --rm -p 7000:7000 arm-planning-is-not-magic:ci \\
-        python3 demos/10_meshcat_multi_planner.py
+        python3 demos/05_planners_meshcat.py
 """
 
 import argparse

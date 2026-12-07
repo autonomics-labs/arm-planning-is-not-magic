@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Demo 09: Meshcat Collision-Aware Planning.
+Demo 00 (start here): Meshcat Collision-Aware Planning.
 
 Plans a collision-free trajectory around real obstacles using RRT-Connect.
 Obstacles are defined once in ``SCENE`` and shared between the collision manager
@@ -10,13 +10,13 @@ The arm sweeps 90° (base rotation) and must navigate around three obstacles
 that block the direct joint-space path.
 
 Run locally:
-    python demos/09_meshcat_collision_planning.py
+    python demos/00_start_here.py
 
 The script prints the Meshcat viewer URL to open in your browser.
 
 Or optionally inside Docker:
     docker run --rm -p 7000:7000 arm-planning-is-not-magic:ci \\
-        python3 demos/09_meshcat_collision_planning.py
+        python3 demos/00_start_here.py
 """
 
 import argparse
@@ -78,7 +78,7 @@ def main():
         print("ERROR: pip install meshcat yourdfpy")
         raise SystemExit(1)
 
-    print("=== Demo 09: Meshcat Collision-Aware Planning ===\n")
+    print("=== Demo 00 (start here): Meshcat Collision-Aware Planning ===\n")
 
     robot = UR5RobotModel(collision_manager=None)
     SCENE.apply_collision(robot)

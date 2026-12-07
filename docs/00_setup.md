@@ -1,6 +1,13 @@
 # Setup Guide
 
-This guide gets you from a fresh checkout to running all demos.
+This guide gets you from a fresh checkout to a robot arm planning around obstacles in your browser.
+
+## At a glance
+
+- **Install** the whole course (planners, time parameterization, 3D viewer) with one `pip` command, no compiling.
+- **Run** the start-here demo and the test suite, so you know your setup works before chapter 01.
+- **Find** your way around: chapter `NN` is `docs/NN_*.md`, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`.
+- **Time:** ~10 min. **Prerequisites:** Python 3.10–3.13 and Git.
 
 ---
 
@@ -15,7 +22,7 @@ This guide gets you from a fresh checkout to running all demos.
 ## Install (Linux and macOS)
 
 ```bash
-git clone https://github.com/sshaizkhan/arm-planning-is-not-magic.git
+git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git
 cd arm-planning-is-not-magic
 python3 -m venv .venv
 source .venv/bin/activate
@@ -60,7 +67,7 @@ make up      # start the container
 make shell   # open a shell inside it
 ```
 
-`make demo` runs demos 01 and 03, `make test` runs the test suite, and `make down` stops the container. See
+`make demo` runs demos 07_plan_and_time and 05_compare_planners, `make test` runs the test suite, and `make down` stops the container. See
 [docker/README.md](../docker/README.md) for display passthrough and other details.
 
 ---
@@ -77,7 +84,7 @@ enabled (`-DOMPL_BUILD_PYBINDINGS=ON`). See https://ompl.kavrakilab.org/installa
 Plan one path and time-parameterize it:
 
 ```bash
-python demos/01_plan_and_time.py
+python demos/07_plan_and_time.py
 ```
 
 You should see the number of planned waypoints, then the trajectory duration and samples. If you see
@@ -99,17 +106,58 @@ Tests marked `ompl` need the OMPL bindings. Without them, run `pytest tests/ -m 
 
 ## Running the Demos
 
-Demos are numbered to be read and run in order. Each builds on concepts from the previous one.
+Each demo is numbered after the chapter it belongs to (`demos/NN_*.py` goes with `docs/NN_*.md`), so running them
+in name order follows the course.
 
 ```bash
-python demos/01_plan_and_time.py
-python demos/02_toppra_vs_ruckig.py
-python demos/03_compare_planners.py
-python demos/04_collision_demo.py
-python demos/05_visualization_demo.py
-python demos/08_meshcat_visualization.py       # opens a browser tab (Meshcat)
-python demos/09_meshcat_collision_planning.py
-python demos/10_meshcat_multi_planner.py
+python demos/00_start_here.py           # start here: opens a browser tab (Meshcat)
+python demos/03_ik_goal_meshcat.py      # chapter 03, Meshcat
+python demos/04_collision_checking.py   # chapter 04
+python demos/05_compare_planners.py     # chapter 05
+python demos/05_planners_meshcat.py     # chapter 05, Meshcat
+python demos/07_plan_and_time.py        # chapter 07
+python demos/07_trajectory_plots.py     # chapter 07
+python demos/09_toppra_vs_ruckig.py     # chapter 09
+python demos/10_tracking_controller.py  # chapter 10
 ```
 
-Start with `01` and work forward. The concepts compound.
+Every demo also takes `--headless` (no browser, no plot windows), which is how CI runs them.
+
+---
+
+## Run it
+
+```bash
+python demos/00_start_here.py
+```
+
+Open the `==> Open in browser: http://127.0.0.1:…/static/` link it prints. The UR5 plans a 90° swing around a slab,
+a pillar and a sphere, then plays the motion back. Add `--headless` to run it without a browser.
+
+> [!TIP]
+> **Break it.** Two quick experiments on `demos/00_start_here.py`. Predict first, then run.
+>
+> 1. **Run it three times** with `python demos/00_start_here.py --headless`. **Predict:** identical output each
+>    time? **You should see** the same raw path every run (103 waypoints with OMPL 2.0.1, because the planner is
+>    seeded with `seed=1`), but a different number of smoothed waypoints and a different trajectory duration
+>    (8.2 s, 8.6 s and 11.4 s in our runs). Shortcutting picks random pairs of waypoints, and it is not seeded.
+>    Chapters 05 and 06 explain why randomness is a feature here.
+> 2. **Start inside an obstacle.** Change the first joint of `Q_START` from `0.0` to `0.5`, turning the base
+>    toward the slab. **Predict** what the planner does. **You should see** the demo stop at once with
+>    `AssertionError: BUG: start in collision`. A planner cannot leave a point that is already inside the
+>    forbidden region (chapter 01), so every demo checks its start and goal first.
+
+## Check yourself
+
+```bash
+pytest tests/                    # the whole suite; tests that need OMPL are marked `ompl`
+python -m exercises list         # the auto-checked exercises you will meet along the way
+```
+
+There is nothing to solve yet. If both commands run, your setup is complete. The exercises start in chapter 01,
+and `python -m exercises challenge` scores your own planner against the repo's (see
+[exercises/README.md](../exercises/README.md)).
+
+---
+
+**Previous:** [Course map](../README.md#course-map) · **Next:** [01 Configuration Space](01_configuration_space.md)
