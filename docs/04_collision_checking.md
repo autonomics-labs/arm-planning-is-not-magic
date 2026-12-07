@@ -191,7 +191,7 @@ Done exactly, or conservatively with bounds on how far any point of the robot ca
 * Cannot miss a collision *of the model* (it is only as safe as the shapes it checks: see the quiz on capsules below)
 * Costs more per edge
 
-Most planners, including MoveIt's OMPL pipeline and this repo, still check edges discretely at a fixed resolution.
+Most planners, including MoveIt's OMPL pipeline and this repo, still check edges discretely at a fixed resolution. In OMPL that resolution is the *longest valid segment*, a fraction of the space's largest extent (MoveIt's `longest_valid_segment_fraction`); its default of 1 % is about 0.3 rad on the UR5, coarse enough to clip a slab, so `planners/ompl.py` sets it to 0.05 rad.
 
 ---
 

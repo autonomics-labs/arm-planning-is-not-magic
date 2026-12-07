@@ -132,7 +132,12 @@ class OMPLPlanner:
         # Keep a Python reference so the C++ pointer stays alive for si's lifetime.
         self._validity_checker = _StateValidityChecker(si, self.state_space, self.dim)
         si.setStateValidityChecker(self._validity_checker)
-        # OMPL checks an edge every (resolution * maximum extent) radians.
+        # OMPL checks an edge every (resolution x maximum extent) radians: its "longest valid
+        # segment". Its default resolution, 1 % of the extent, is about 0.3 rad on the UR5's ±2π
+        # joints, coarse enough for an edge to pass through demo 00's slab between two checks
+        # (1 to 5 of every 20 seeded paths did, #86). 0.05 rad is the step smooth_path re-checks
+        # at and the edge step of chapter 04, so every path OMPL returns survives the rest of the
+        # pipeline.
         si.setStateValidityCheckingResolution(self.edge_step / si.getMaximumExtent())
         si.setup()
         return si

@@ -221,7 +221,7 @@ PRM works best when:
 This repo pairs two planner implementations behind the same C-space API (`JointStateSpace`):
 
 * **From-scratch NumPy (`planners/scratch.py`):** readable implementations of `rrt`, `rrt_connect`, `rrt_star`, and `prm` built directly on `JointStateSpace.sample_uniform`, `distance`, `interpolate`, and `discretize`, with an optional `on_event(kind, data)` hook for visualization.
-* **OMPL (`planners/ompl.py`):** production C++ implementations (`RRT`, `RRT-Connect`, `RRT*`, `PRM`, `KPIECE1`, `BKPIECE1`) wrapped for speed comparison in `demos/05_compare_planners.py`.
+* **OMPL (`planners/ompl.py`):** production C++ implementations (`RRT`, `RRT-Connect`, `RRT*`, `PRM`, `KPIECE1`, `BKPIECE1`) wrapped for speed comparison in `demos/05_compare_planners.py`. OMPL checks an edge only every *longest valid segment* (by default 1 % of the space's extent, about 0.3 rad here), so `OMPLPlanner` sets it to `edge_step=0.05` rad, the resolution the from-scratch planners' checks and `smooth_path` use: with the default, 1 to 5 of every 20 demo 00 paths passed through the slab.
 
 OMPL provides:
 
