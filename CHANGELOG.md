@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [0.6.2] - 2026-12-07
+
+- Rewrite README as a runnable learner front page: one-command install, deterministic first example, course map, demo/notebook tables with Colab badges, references and citation; remove false claims and the stale file tree (#50)
+
+
 ## [0.6.1] - 2026-12-07
 
 - Repair and re-execute all four notebooks with saved plot outputs, correct link-based C-obstacles and waypoint-preserving Ruckig exercises, add Colab setup and notebook execution CI, and cover geometry/rendering regressions (#37).
