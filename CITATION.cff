@@ -1,15 +1,15 @@
 cff-version: 1.2.0
 message: "If you use this material in teaching or research, please cite it as below."
 title: "Arm Planning Is Not Magic"
-abstract: "A from-first-principles walkthrough of robot arm motion planning: configuration space, collision checking, sampling-based planning, path smoothing and time parameterization (TOPP-RA, Ruckig)."
+abstract: "A free, from-first-principles course on robot arm motion planning, on a simulated UR5: configuration space, forward and inverse kinematics, collision checking, sampling-based planning, path smoothing, time parameterization (TOPP-RA, Ruckig) and tracking control, with a notebook, an auto-checked exercise and a demo for every chapter, and interactive widgets on the docs site."
 type: software
 authors:
   - given-names: Shahwaz
     family-names: Khan
 repository-code: "https://github.com/autonomics-labs/arm-planning-is-not-magic"
-url: "https://github.com/autonomics-labs/arm-planning-is-not-magic"
+url: "https://autonomics-labs.github.io/arm-planning-is-not-magic/"
 license: MIT
-version: 0.4.0
+version: "1.0.0"
 date-released: "2026-12-07"
 keywords:
   - robotics
