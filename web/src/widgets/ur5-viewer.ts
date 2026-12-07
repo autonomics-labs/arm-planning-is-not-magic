@@ -50,24 +50,26 @@ const BaseElement: typeof HTMLElement =
 
 export class Ur5ViewerElement extends BaseElement {
   private scene: Ur5Scene | null = null;
-  private disposed = false;
+  // Bumped by every connect and disconnect. A mount still waiting for the 3D chunk compares its own number with
+  // this one and stops if the element moved in the meantime (disconnect + connect in one task), so only the
+  // latest mount builds a scene.
+  private mountGen = 0;
   private stopFollowingScheme: (() => void) | null = null;
 
   connectedCallback(): void {
-    this.disposed = false;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this.stopFollowingScheme = followPageScheme(this); // sets data-dark; see page-theme.ts
-    void this.mount();
+    void this.mount(++this.mountGen);
   }
 
   disconnectedCallback(): void {
     this.stopFollowingScheme?.();
-    this.disposed = true;
+    this.mountGen++;
     this.scene?.dispose();
     this.scene = null;
   }
 
-  private async mount(): Promise<void> {
+  private async mount(gen: number): Promise<void> {
     const root = this.shadowRoot!;
     let lazy: typeof import("./ur5-scene");
     try {
@@ -75,7 +77,7 @@ export class Ur5ViewerElement extends BaseElement {
     } catch {
       return this.showFallback(root, "The 3D view could not be loaded.");
     }
-    if (this.disposed) return;
+    if (gen !== this.mountGen) return;
 
     const preset = this.dataset.preset ?? "chapter03";
     const name = this.dataset.target ?? PRESETS[preset] ?? null;

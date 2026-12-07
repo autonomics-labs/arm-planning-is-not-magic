@@ -235,7 +235,7 @@ def main():
     print("=" * 60)
 
     print("\nTo create an animation, run:")
-    print("  from visualization import animate_trajectory, RobotVisualizer")
+    print("  from visualization.robot_visualizer import animate_trajectory, RobotVisualizer")
     print("  import matplotlib.pyplot as plt")
     print("  viz = RobotVisualizer()")
     print("  anim = animate_trajectory(trajectory, viz)")
