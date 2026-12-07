@@ -34,6 +34,7 @@ from importlib import metadata
 
 import numpy as np
 
+from core import collision_manager
 from core.collision_manager import Box, ShapeCollisionManager, Sphere
 from core.robot_model import UR5RobotModel, dot, euclidean_distance
 from core.state_space import JointStateSpace
@@ -124,19 +125,15 @@ def planning_scene(seed=PUBLIC_SEED):
 @contextmanager
 def counting_collision_checks():
     """Count every call into the course's collision checker while the block runs, by any route:
-    ``state_space.is_valid``, ``robot.in_collision``, or a checker the entry builds itself."""
+    ``state_space.is_valid``, ``robot.in_collision``, a checker the entry builds itself, or a reference to
+    ``ShapeCollisionManager.in_collision`` taken earlier: the method counts its own calls (#95). The count is ready
+    when the block ends."""
     count = [0]
-    original = ShapeCollisionManager.in_collision
-
-    def counted(self, q):
-        count[0] += 1
-        return original(self, q)
-
-    ShapeCollisionManager.in_collision = counted
+    start = collision_manager.CHECKS[0]
     try:
         yield count
     finally:
-        ShapeCollisionManager.in_collision = original
+        count[0] = collision_manager.CHECKS[0] - start
 
 
 def _seed_global_rngs(seed):

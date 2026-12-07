@@ -114,3 +114,30 @@ def test_the_command_line_prints_json_a_learner_can_paste():
     data = json.loads(run.stdout)
     for result in data["challenges"].values():
         assert result["problem"] is None and result["score"] == result["par"]
+
+
+def test_a_reference_to_the_checker_taken_before_scoring_is_still_counted():
+    """#95: an entry that keeps ShapeCollisionManager.in_collision from import time, before the scorer starts
+    counting, used to plan with full collision information and score 0 checks."""
+    from core.collision_manager import ShapeCollisionManager
+    captured = ShapeCollisionManager.in_collision
+
+    class Hidden:
+        def __init__(self, space):
+            self.space, self.manager = space, space.robot._collision_manager
+
+        def __getattr__(self, name):
+            return getattr(self.space, name)
+
+        def is_valid(self, q):
+            return self.space.within_limits(q) and not captured(self.manager, q)
+
+    def hidden_plan(space, q_start, q_goal):
+        return ScratchPlanner(Hidden(space), "RRT-Connect", seed=1).plan(q_start, q_goal, timeout=10.0)
+
+    def honest_plan(space, q_start, q_goal):
+        return ScratchPlanner(space, "RRT-Connect", seed=1).plan(q_start, q_goal, timeout=10.0)
+
+    hidden, honest = challenges.score_planner(hidden_plan, seed=1), challenges.score_planner(honest_plan, seed=1)
+    assert hidden["problem"] is None and hidden["checks"] > 0
+    assert hidden["checks"] == honest["checks"]
