@@ -273,6 +273,8 @@ It is the solution.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb)
 
+[Watch (silent draft)](https://autonomics-labs.github.io/arm-planning-videos/#05-sampling-based-planning) — RRT and a narrow passage (19 s).
+
 Step through tree growth visually in [`notebooks/05_rrt_step_by_step.ipynb`](../notebooks/05_rrt_step_by_step.ipynb):
 
 ```bash

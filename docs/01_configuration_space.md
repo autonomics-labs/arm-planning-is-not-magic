@@ -233,6 +233,8 @@ Once that clicks, everything else becomes engineering.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)
 
+[Watch (silent draft)](https://autonomics-labs.github.io/arm-planning-videos/#01-configuration-space) — Configuration space: where obstacles really live (26 s).
+
 The notebook sweeps a 2-link arm (link lengths 1.0 m and 0.8 m) over a 50 × 50 grid of joint angles and paints
 every configuration where either link touches a disk at (1.2, 0.5) with radius 0.3:
 
