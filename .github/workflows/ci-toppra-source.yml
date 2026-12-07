@@ -1,0 +1,49 @@
+name: toppra from source
+
+# PyPI has toppra wheels for Linux x86_64 only, and no sdist after 0.6.3. So on macOS, Linux arm64 and Windows,
+# pip compiles toppra 0.6.3 from source, while CI's Linux x86_64 jobs get the newest wheel. This job runs the course's
+# timing code on exactly what those learners get: toppra 0.6.3 built from its sdist, on Apple silicon and ARM Linux.
+# (Native Windows isn't a supported setup: docs/00_setup.md sends Windows learners to WSL2.)
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  toppra-0-6-3:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15   # about 1 min in a local ARM container, compile included
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: toppra 0.6.3 built from its sdist, as pip does for those learners
+        run: |
+          python -m pip install --no-binary toppra "toppra==0.6.3"
+          python -m pip install -e ".[test]"
+          python -c "import importlib.metadata as m; v = m.version('toppra'); print('toppra', v); assert v == '0.6.3', v"
+      - name: The timing code, its golden fixtures and the timing chapters' exercises
+        env:
+          MPLBACKEND: Agg
+        run: |
+          python -m pytest tests/test_parameterization.py tests/test_properties_timing.py \
+            tests/test_trajectory_export.py tests/test_export_fixtures.py -q
+          python tools/export_fixtures.py --check
+          for chapter in 07 08 09; do python -m exercises check "$chapter" --solutions; done
