@@ -18,8 +18,11 @@ For each it reports Largest Contentful Paint (LCP), Total Blocking Time (TBT: th
 task over 50 ms, from first paint until the page settles), Cumulative Layout Shift (CLS), and the bytes
 actually transferred: the widgets' JavaScript (assets/widgets/), all of the site's own JavaScript (widgets,
 Zensical, our small scripts), third-party files (KaTeX from unpkg, Google Fonts) and the total. Bytes are
-counted twice: when the page has loaded, and again after scrolling to the bottom, because the interactive
-widgets only load their code when they come near the screen.
+counted twice: when the page has loaded, and again after a reader has gone through the whole page, because images
+and the interactive widgets only load when they come near the screen. "Gone through" means every image a reader
+would see has finished downloading and every widget on the page has loaded its code (READ_THROUGH), not just that the
+page was scrolled: a quick scroll on a slowed phone lets lazy images leave the screen before they start, and which
+ones depends on the layout, so the total used to swing by ~100 kB between builds of the same content.
 
 Budgets (--check) are on bytes, which are deterministic; LCP/TBT depend on the machine, so they are only
 reported. On the mobile run, every page must stay under BUDGET_KB; a page without <ur5-viewer> must never
@@ -31,6 +34,7 @@ import argparse
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -105,6 +109,34 @@ async () => {
 }
 """
 
+# What a reader who goes through the whole page downloads, whatever the timing (run after SCROLL_THROUGH):
+#   * every lazy image that is rendered is brought into view and waited for, until it loads or fails. Images that
+#     aren't rendered (a live widget's fallback, which its shadow root doesn't show; anything hidden) are left alone,
+#     as a reader never downloads them;
+#   * every widget on the page is brought into view and waited for until its element is defined, i.e. its code loaded.
+# Each wait gives up after WAIT_MS, so a broken image or widget can't hang the run.
+WAIT_MS = 20000
+READ_THROUGH = """
+async ([tags, waitMs]) => {
+  const giveUp = () => new Promise((r) => setTimeout(r, waitMs));
+  const rendered = (el) => el.getClientRects().length > 0;
+  for (const img of document.querySelectorAll('img[loading="lazy"]')) {
+    if (!rendered(img) || img.complete) continue;            // hidden, or already loaded (or failed)
+    img.scrollIntoView({ block: "center" });
+    await Promise.race([giveUp(), new Promise((r) => {
+      img.addEventListener("load", r, { once: true });
+      img.addEventListener("error", r, { once: true });
+    })]);
+  }
+  for (const el of document.querySelectorAll(tags.join(","))) {
+    if (customElements.get(el.localName)) continue;
+    el.scrollIntoView({ block: "center" });
+    await Promise.race([giveUp(), customElements.whenDefined(el.localName)]);
+  }
+  scrollTo(0, document.documentElement.scrollHeight);
+}
+"""
+
 
 def _kb(n: float) -> float:
     return round(n / 1024, 1)
@@ -120,8 +152,24 @@ def measure(browser, url: str, base: str, profile: dict, prefix: str = "") -> di
         cdp.send("Network.emulateNetworkConditions", profile["network"])
     page.add_init_script(OBSERVE)
 
-    requests = []
-    page.on("requestfinished", lambda req: requests.append(req))
+    requests, in_flight = [], set()
+    page.on("request", lambda req: in_flight.add(req))
+    page.on("requestfinished", lambda req: (in_flight.discard(req), requests.append(req)))
+    page.on("requestfailed", lambda req: in_flight.discard(req))
+
+    def settle(quiet_ms: int = 500, timeout_ms: int = 120_000) -> None:
+        """Wait until no request has been in flight for ``quiet_ms``. Playwright's "networkidle" can't do this after
+        the first load: it resolves at once if the page has already been idle once, so a big image still on its
+        way after the scroll used to go uncounted (which one depended on the layout: the flaky totals)."""
+        deadline, quiet_since = time.monotonic() + timeout_ms / 1000, None
+        while time.monotonic() < deadline:
+            if in_flight:
+                quiet_since = None
+            elif quiet_since is None:
+                quiet_since = time.monotonic()
+            elif time.monotonic() - quiet_since >= quiet_ms / 1000:
+                return
+            page.wait_for_timeout(50)
 
     def tally() -> dict:
         out = {"widget_js": 0, "own_js": 0, "third_party": 0, "total": 0, "files": [], "three_d": []}
@@ -152,8 +200,8 @@ def measure(browser, url: str, base: str, profile: dict, prefix: str = "") -> di
     fallbacks = set(page.evaluate(FALLBACK_IMAGES, WIDGET_TAGS))
     at_load = tally()
     page.evaluate(SCROLL_THROUGH)
-    page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(800)
+    page.evaluate(READ_THROUGH, [WIDGET_TAGS, WAIT_MS])
+    settle()
     scrolled = tally()
     has_3d = page.evaluate("() => document.querySelectorAll('ur5-viewer').length") > 0
     widgets = page.evaluate(f"() => document.querySelectorAll('{','.join(WIDGET_TAGS)}').length")

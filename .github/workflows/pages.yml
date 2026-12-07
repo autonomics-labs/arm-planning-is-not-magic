@@ -81,7 +81,12 @@ jobs:
       - name: Search quality
         run: python tools/search_eval.py site/dev --check 0.60
 
-      # Bytes each page downloads on a phone, before and after scrolling; budgets in tools/site_budget.py.
+      # The budget's own measurement: every image a reader scrolls past and every widget's code is counted, the
+      # same on every run (tests/test_site_budget.py; it needs the browser installed above).
+      - name: Page-weight measurement tests
+        run: python -m pytest tests/test_site_budget.py -q
+
+      # Bytes each page downloads on a phone, at load and after reading it all; budgets in tools/site_budget.py.
       - name: Page-weight budget
         run: python tools/site_budget.py site --prefix dev/ --profiles mobile --check --json site-budget.json
 
