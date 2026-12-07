@@ -14,7 +14,7 @@ is given). Run untrusted entries inside Docker (``--network none``), never direc
 What is verified (#94): the entry runs in its own subprocess, which only returns its paths, trajectories and
 check counts as data; this process, which never imports the entry, re-checks every path and trajectory and
 computes the length and duration itself. The check count is measured inside the entry's process, so the report's
-``checks_trusted`` is False, with a warning, when the entry's source touches the scorer or the collision checker
+``checks_rankable`` is False, with a warning, when the entry's source touches the scorer or the collision checker
 (``entry_flags``): a maintainer reads such an entry before ranking it on fewest-checks.
 """
 
@@ -427,7 +427,7 @@ def rescore_submission(
         verified_challenges[name] = verified
 
     return errors, warnings, {"scored_system": scored_os, "challenges": verified_challenges,
-                              "checks_trusted": entry_path is not None and not flags, "check_flags": flags}
+                              "checks_rankable": entry_path is not None and not flags, "check_flags": flags}
 
 
 def validate(
@@ -478,15 +478,15 @@ def validate(
         warnings.extend(r_warnings)
 
     entry_verified = bool(entry_path is not None and not errors and not schema_only)
-    checks_trusted = bool(rescore_info.get("checks_trusted")) and not errors
+    checks_rankable = bool(rescore_info.get("checks_rankable")) and not errors
     challenges_out = rescore_info.get("challenges") or (data.get("challenges") if isinstance(data, dict) else None)
     held = {}
     if challenges_out:
         # A score is verified only if this machine re-scored the entry itself; fewest-checks also needs an entry
         # whose source can't have faked its count (#94). A held score must never be ranked unread.
-        challenges_out = {name: {**item, "verified": entry_verified and (name != "fewest-checks" or checks_trusted)}
+        challenges_out = {name: {**item, "verified": entry_verified and (name != "fewest-checks" or checks_rankable)}
                           for name, item in challenges_out.items()}
-        if entry_verified and not checks_trusted:
+        if entry_verified and not checks_rankable:
             flags = rescore_info.get("check_flags") or []
             held["fewest-checks"] = ("the entry touches the scorer or the collision checker: " + "; ".join(flags[:5])
                                      + (" ..." if len(flags) > 5 else ""))
@@ -501,7 +501,7 @@ def validate(
         "entry_sha256": data.get("entry_sha256") if isinstance(data, dict) else None,
         "entry_verified": entry_verified,
         # Paths and trajectories are verified outside the entry's process; its check count can't be (#94).
-        "checks_trusted": checks_trusted,
+        "checks_rankable": checks_rankable,
         "held": held,                                  # {challenge: why}: for a maintainer to read, not to rank
         "submitted_system": data.get("environment", {}).get("system") if isinstance(data, dict) else None,
         "scored_system": rescore_info.get("scored_system"),

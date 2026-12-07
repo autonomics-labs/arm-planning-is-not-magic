@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import platform
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -252,7 +253,7 @@ def test_an_entry_that_rewrites_the_scorer_cannot_forge_its_scores(valid_payload
     assert not report["valid"]
     assert any("shortest-path'].score is 0.5 but re-scored" in e for e in report["errors"])
     assert any("fastest-trajectory'].score is 0.25 but re-scored" in e for e in report["errors"])
-    assert report["checks_trusted"] is False
+    assert report["checks_rankable"] is False
 
 
 def test_entry_flags_mark_what_could_fake_a_check_count_and_spare_ordinary_planners():
@@ -270,10 +271,10 @@ def test_entry_flags_mark_what_could_fake_a_check_count_and_spare_ordinary_plann
         assert any(expected in flag for flag in vc.entry_flags(source)), source
 
 
-def test_reference_entry_counts_are_trusted(valid_payload):
+def test_reference_entry_counts_are_rankable(valid_payload):
     report = vc.validate(json.dumps(valid_payload), entry_path=ENTRY_REF, course_root=ROOT)
     assert report["valid"], report["errors"]
-    assert report["checks_trusted"] is True
+    assert report["checks_rankable"] is True
 
 
 _COUNTER_REWRITING_ENTRY = '''
@@ -304,9 +305,29 @@ def test_an_unverifiable_check_count_is_held_not_printed_as_valid(tmp_path):
     par = challenges.score(importlib.import_module("exercises.solutions.my_challenges"), seeds=(1,))
     report = vc.validate(challenges.result_json(scores, par, (1,), entry), entry_path=entry, course_root=ROOT)
     assert report["valid"], report["errors"]
-    assert report["checks_trusted"] is False and "fewest-checks" in report["held"]
+    assert report["checks_rankable"] is False and "fewest-checks" in report["held"]
     assert report["challenges"]["fewest-checks"]["verified"] is False
     assert report["challenges"]["shortest-path"]["verified"] is True
     text = vc._format_report(report)
     assert text.startswith("VALID: shortest-path, fastest-trajectory. fewest-checks: HELD for a maintainer to read")
     assert "fewest-checks        HELD: 0 collision checks unverified" in text
+
+
+# CodeQL (py/clear-text-logging-sensitive-data) treats any value named like a secret, password, account or
+# certificate as sensitive, and the report is printed by design. Its "secret" pattern includes "trusted", so a
+# field once named checks_trusted, a plain boolean, was reported as logging a secret. These are the heuristics'
+# words, without their few exceptions (stricter): github/codeql SensitiveDataHeuristics.qll.
+SENSITIVE_NAME = re.compile(r"secret|trusted|confidential|pass(wd|word|code|.?phrase)|auth\w*.?key|oauth|api.?(key|tok)"
+                            r"|acc(ou)?nt|user.?(name|id)|session.?(id|key)|cert", re.I)
+
+
+def test_the_json_report_has_the_documented_fields_and_none_named_like_a_secret(valid_payload, tmp_path, capsys):
+    submission = tmp_path / "entry.json"
+    submission.write_text(json.dumps(valid_payload), encoding="utf-8")
+    assert vc.main([str(submission), "--schema-only", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert set(report) == {"valid", "errors", "warnings", "handle", "format", "course_version", "scene_seeds",
+                           "entry_sha256", "entry_verified", "checks_rankable", "held", "submitted_system",
+                           "scored_system", "challenges"}
+    names = set(report) | {key for item in report["challenges"].values() for key in item}
+    assert not [name for name in names if SENSITIVE_NAME.search(name)]
