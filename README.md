@@ -11,6 +11,8 @@ by running, plotting and breaking every step yourself.**
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)
 
+**Start here:** [three ways in](#three-ways-in), from reading in your browser to the full install.
+
 <a href="docs/assets/start_here_meshcat.png"><picture>
   <source srcset="docs/assets/start_here_meshcat.png" media="(prefers-reduced-motion: reduce)">
   <img src="docs/assets/hero.gif" width="800"
@@ -27,6 +29,22 @@ clear of every obstacle.</sub>
 
 ---
 
+## Three ways in
+
+Pick the one that fits your next ten minutes. They go deeper in this order, and you can switch any time.
+
+1. **Read and play, nothing to install.** Open
+   [chapter 01 on the course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/01_configuration_space/)
+   and drag the arm in its configuration-space widget: a round obstacle becomes a curved band in joint space.
+   Chapters 01–06 and 08 have widgets like it. *The widget is ready in under a second (about 2.5 s on a slow mobile
+   connection).*
+2. **Run the notebooks, nothing to install.**
+   [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)
+   All ten run in Google Colab (you need a Google account). Their first cell installs the course, in about 4 s once
+   Colab has started. Each chapter page has its own badge.
+3. **Install for the full course.** The Quickstart below: the demos with the 3D viewer, the OMPL planners and the
+   exercises that check themselves. *About a minute from `git clone` to the first planned motion.*
+
 Motion planners feel like magic: you give MoveIt (the standard ROS motion-planning framework) a goal, and the arm
 somehow gets there without hitting anything. This repo opens the box. You build the stack **in the order it actually
 works** (configuration space, forward and inverse kinematics, collision checking, sampling-based planning, path
@@ -40,6 +58,9 @@ You need Python 3.10–3.13 and comfort with NumPy and vectors. No ROS, no robot
 **It is not** a MoveIt replacement, a ROS tutorial, or a production planner.
 
 ## Quickstart (Linux & macOS 15+, about 1 minute)
+
+On macOS, run `xcode-select --install` once first if you haven't: pip compiles one dependency (toppra) there. On ARM
+Linux, install a C compiler (`build-essential`).
 
 ```bash
 git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git && cd arm-planning-is-not-magic

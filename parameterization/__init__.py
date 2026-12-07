@@ -9,10 +9,19 @@ Key distinction:
 - Trajectory: time-explicit, q(t) with velocity/acceleration constraints
 """
 
-from parameterization.ruckig_parameterization import RuckigTimeParameterizer
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 
 __all__ = [
     "ToppraTimeParameterizer",
     "RuckigTimeParameterizer",
 ]
+
+
+def __getattr__(name):
+    # Ruckig is imported on first use, not with the package: code that only times paths with TOPP-RA
+    # (most notebooks) never needs it, and a browser Python without a Ruckig build can still run them.
+    if name == "RuckigTimeParameterizer":
+        from parameterization.ruckig_parameterization import RuckigTimeParameterizer
+
+        return RuckigTimeParameterizer
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
