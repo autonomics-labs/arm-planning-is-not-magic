@@ -216,6 +216,10 @@ In singular-value terms, DLS replaces $1 / \sigma_k$ with $\sigma_k / (\sigma_k^
 
 *What to notice: on the left, the red triangle `upper_arm_end` turns the diagonal jump at the elbow into an exact right-angle step for collision capsules; on the right, Yoshikawa manipulability $w(q)$ drops to zero at $q_5 \in \{-\pi, 0, \pi\}$, undamped $J^{-1}\mathcal{V}$ spikes off the chart, and Damped Least Squares ($\lambda = 0.08$) stays bounded.*
 
+<jacobian-ellipse data-q1="0.6" data-q2="1.2" data-lambda="0.05"><em>Interactive widget: on the course website, bend the UR5's elbow straight and watch the velocity ellipse flatten.</em></jacobian-ellipse>
+
+*Try it:* the widget is the UR5's elbow plane, the upper arm and forearm as a 2-link arm with angles $\theta_1 = -q_2$ (shoulder) and $\theta_2 = -q_3$ (elbow): the URDF turns those joints the other way. Predict, then drag the elbow $\theta_2$ toward 0: the velocity ellipse flattens until the tool can't move straight out at all, the plain inverse asks for more joint speed than a UR5 joint has (its 3.15 rad/s limit is the dashed line), and Damped Least Squares stays bounded by giving up part of the asked speed. Raise $\lambda$ and read how much.
+
 ---
 
 ## 7. Common Pitfalls

@@ -157,7 +157,7 @@ describe("<path-smoothing> keyboard", () => {
 });
 
 describe("widget lifecycle", () => {
-  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "toppra-phase-plane"])("%s: removing it cancels its pending frame", (tag) => {
+  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "jacobian-ellipse"])("%s: removing it cancels its pending frame", (tag) => {
     const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
     document.body.innerHTML = `<${tag}></${tag}>`; // connecting schedules the first draw
     document.body.innerHTML = "";

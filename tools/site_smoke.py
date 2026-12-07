@@ -21,7 +21,8 @@ from playwright.sync_api import sync_playwright
 from static_server import serve
 
 # Every widget is checked wherever it appears; --expect-widgets also requires the #45 MVP set on some page.
-WIDGETS = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "edge-tunnel", "path-smoothing", "ur5-viewer"]
+WIDGETS = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "edge-tunnel", "path-smoothing", "ur5-viewer",
+           "jacobian-ellipse"]
 REQUIRED = ["cspace-twin", "planner-stepper", "toppra-phase-plane"]
 
 # Runs inside the page: is the widget upgraded, and does at least one of its canvases have ink on it?

@@ -17,6 +17,7 @@ const WIDGETS: Record<string, () => Promise<void>> = {
   "path-smoothing": async () => (await import("./widgets/path-smoothing")).registerPathSmoothing(),
   "toppra-phase-plane": async () => (await import("./widgets/toppra-phase-plane")).registerToppraPhasePlane(),
   "ur5-viewer": async () => (await import("./widgets/ur5-viewer")).registerUr5Viewer(),
+  "jacobian-ellipse": async () => (await import("./widgets/jacobian-ellipse")).registerJacobianEllipse(),
 };
 
 /**

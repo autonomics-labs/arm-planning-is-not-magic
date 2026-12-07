@@ -11,6 +11,7 @@ export { PathSmoothingElement, registerPathSmoothing } from "./widgets/path-smoo
 export { ToppraPhasePlaneElement, registerToppraPhasePlane } from "./widgets/toppra-phase-plane";
 export { Ur5ViewerElement, registerUr5Viewer } from "./widgets/ur5-viewer";
 export { PlannerStepperElement, registerPlannerStepper } from "./widgets/planner-stepper";
+export { JacobianEllipseElement, registerJacobianEllipse } from "./widgets/jacobian-ellipse";
 
 import { registerCSpaceTwin } from "./widgets/cspace-twin";
 import { registerEdgeTunnel } from "./widgets/edge-tunnel";
@@ -18,6 +19,7 @@ import { registerPathSmoothing } from "./widgets/path-smoothing";
 import { registerToppraPhasePlane } from "./widgets/toppra-phase-plane";
 import { registerUr5Viewer } from "./widgets/ur5-viewer";
 import { registerPlannerStepper } from "./widgets/planner-stepper";
+import { registerJacobianEllipse } from "./widgets/jacobian-ellipse";
 
 registerCSpaceTwin();
 registerEdgeTunnel();
@@ -25,3 +27,4 @@ registerPathSmoothing();
 registerToppraPhasePlane();
 registerUr5Viewer();
 registerPlannerStepper();
+registerJacobianEllipse();
