@@ -162,7 +162,7 @@ export class ToppraPhasePlaneElement extends Widget {
             <canvas id="vel" role="img" aria-label="Joint velocities over time with the velocity limit"></canvas>
           </div>
           <div class="panel">
-            <p class="panel-title">Joint accelerations [rad/s²] vs time, with ±a_max</p>
+            <p class="panel-title">Joint accelerations [rad/s²] with ±a_max: the jumps are by design</p>
             <canvas id="acc" role="img" aria-label="Joint accelerations over time with the acceleration limit"></canvas>
           </div>
           <div class="panel wide">

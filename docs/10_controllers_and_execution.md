@@ -89,6 +89,7 @@ Violations cause:
 * Vibrations
 * Hardware wear
 
+TOPP-RA's own trajectories don't bound jerk: their acceleration jumps by design (chapter 08, and Break-it 4 below).
 This is why:
 
 * Ruckig enforces jerk limits ([chapter 09](09_ruckig_vs_toppra.md))
@@ -163,6 +164,11 @@ friction, driven at 1 kHz by PD feedback plus feedforward. The controller's iner
 because a real robot never matches its model. It prints the worst tracking error against the plan and plots the
 error of every joint over time (`--headless` skips the plot).
 
+The plan's acceleration **jumps**: from 0 to the 3 rad/s² limit at the first instant, back to 0 at the end, and between
+the limits at every switch in between. That is not a bug. TOPP-RA is time-optimal, so it accelerates as hard as the
+limits allow from the very start: a bang-bang profile with unbounded jerk, by design
+([chapter 08](08_toppra.md)). The feedforward torque, J·q̈, jumps with it. Break-it 4 below measures what that costs.
+
 To keep it short, the simulation leaves out gravity and the coupling between joints: a real arm's inertia matrix
 M(q) changes with the configuration, and moving one joint loads the others. That is why real controllers feed
 forward a full dynamics model (computed torque, Lynch & Park 2017, §11.4) instead of one inertia per joint.
@@ -180,6 +186,14 @@ forward a full dynamics model (computed torque, Lynch & Park 2017, §11.4) inste
 > 3. **Add 30 ms of latency:** `--latency 0.03`. **Predict:** a few hundredths of a second, so barely visible?
 >    **You should see** **2.64°**, the worst of all three: the arm trails the plan by about speed × delay. The
 >    base joint peaks at 1.54 rad/s (below its 2 rad/s limit), and 1.54 rad/s × 0.03 s = 0.046 rad = 2.64°.
+>
+> 4. **Bound jerk:** `--jerk-limit 10` times the same waypoints with Ruckig ([chapter 09](09_ruckig_vs_toppra.md)):
+>    the acceleration ramps up instead of jumping. **Predict:** much better tracking? **You should see** **0.03°**
+>    again (RMS 0.01° instead of 0.02°), for a motion that takes 2.73 s instead of 2.05 s. Each joint here is one
+>    rigid inertia, and following a torque step is no harder for it than following a ramp. On a real arm, gearboxes
+>    and links are springs, and a torque step makes them ring: that vibration, which this simulation leaves out, is
+>    what a jerk limit pays for, in time. Without feedforward the ramp helps a little more (0.48° instead of 0.56°),
+>    partly because the jerk-limited motion is slower.
 >
 > Bonus: `--model-error 0` (a perfect model) brings feedforward down to **0.01°**. That is why the model behind
 > feedforward is identified on the real hardware (measuring inertia and friction), not taken from a datasheet.

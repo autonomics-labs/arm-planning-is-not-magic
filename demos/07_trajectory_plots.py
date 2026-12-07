@@ -156,13 +156,14 @@ def main():
         show=show_plots
     )
 
-    # Plot 4: Acceleration profile
-    print("    [4/11] Acceleration Profile with Limits")
+    # Plot 4: Acceleration profile. TOPP-RA's acceleration jumps (from rest straight to the limit, and between the
+    # limits at every switch): that is time-optimal timing, bang-bang with unbounded jerk, not a bug (chapter 08).
+    print("    [4/11] Acceleration Profile with Limits (TOPP-RA: the jumps are by design, unbounded jerk)")
     plot_acceleration_profile(
         time_toppra, traj_toppra,
         a_max=a_max,
         joint_names=joint_names,
-        title="TOPP-RA Acceleration Profile (green = within limits)",
+        title="TOPP-RA Acceleration: jumps by design (time-optimal, unbounded jerk; green = within limits)",
         show=show_plots
     )
 
