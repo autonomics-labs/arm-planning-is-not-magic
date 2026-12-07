@@ -665,6 +665,60 @@ def draw_09_ruckig_vs_toppra(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+def draw_11_constrained_motion(out_path: Path) -> None:
+    """Ch 11: joints race as a straight line nears the edge of reach, and a plain RRT-Connect path tips a cup."""
+    from core.cartesian import cartesian_line, tilt_deg
+    from planners.scratch import ScratchPlanner
+
+    spec = importlib.util.spec_from_file_location("demo11", ROOT / "demos" / "11_constrained_motion.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+
+    # Left: the largest joint step per 5 mm along line D (solved with the step limit off, to show what lies past the
+    # stop) and along line A, against the default limit.
+    robot = UR5RobotModel(collision_manager=None)
+    lines = {}
+    for key in ("A: 40 cm sideways in front of the robot", "D: 50 cm straight out, toward the edge of reach"):
+        path = cartesian_line(robot, *demo.LINES[key], demo.SEED_Q, max_joint_step=4.0).path
+        distance = np.linalg.norm(np.diff([robot.fk(q)[:3, 3] for q in path], axis=0), axis=1).cumsum()
+        lines[key[0]] = (distance, np.abs(np.diff(path, axis=0)).max(axis=1))
+    stop = cartesian_line(robot, *demo.LINES["D: 50 cm straight out, toward the edge of reach"], demo.SEED_Q)
+
+    # Right: the cup's tilt along a plain (unconstrained) RRT-Connect path around the wall.
+    walled = demo.robot_with(demo.WALL)
+    q_start, q_goal = demo.ik_near(walled, [0.45, 0.30, demo.HEIGHT]), demo.ik_near(walled, [0.45, -0.30, demo.HEIGHT])
+    plain = ScratchPlanner(JointStateSpace(walled), "RRT-Connect", seed=1).plan(q_start, q_goal, timeout=10.0)
+    tilt = np.array([tilt_deg(walled, q) for q in demo.dense(plain, per_segment=50)])
+
+    fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(11.5, 4.5))
+    ax_l.semilogy(*lines["A"], lw=2.0, color="#2ca02c", label="line A: 40 cm sideways")
+    ax_l.semilogy(*lines["D"], lw=2.0, color="#1f77b4", label="line D: 50 cm straight out")
+    ax_l.axhline(0.05, color="black", ls=":", lw=1.2, label="max_joint_step = 0.05 rad")
+    stopped_at = stop.fraction * 0.50
+    ax_l.axvline(stopped_at, color="#d62728", ls="--", lw=1.2)
+    ax_l.annotate(f"cartesian_line stops here ({stop.fraction:.0%}):\nthe elbow straightens, a singularity,\n"
+                  "and the joints race", xy=(stopped_at, 0.05), xytext=(0.03, 0.4), fontsize=8.5, color="#d62728",
+                  arrowprops={"arrowstyle": "->", "color": "#d62728"})
+    ax_l.set_xlabel("Distance the tool has moved along the line [m]")
+    ax_l.set_ylabel("Largest joint step per 5 mm [rad] (log)")
+    ax_l.set_title("1. A straight line by IK every 5 mm: near the edge of reach")
+    ax_l.legend(fontsize=8, loc="center left")
+    ax_l.grid(alpha=0.25, which="both")
+
+    progress = np.linspace(0.0, 1.0, len(tilt))
+    ax_r.fill_between(progress, 0, 5, color="#2ca02c", alpha=0.25, label="allowed: within 5 deg of upright")
+    ax_r.plot(progress, tilt, lw=2.0, color="#1f77b4", label=f"plain RRT-Connect (worst {tilt.max():.0f} deg)")
+    ax_r.set_xlabel("Progress along the path")
+    ax_r.set_ylabel("Cup tilt [deg]")
+    ax_r.set_ylim(0, 180)
+    ax_r.set_title("2. An unconstrained plan tips the cup")
+    ax_r.legend(fontsize=8, loc="upper right")
+    ax_r.grid(alpha=0.25)
+
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
 FIGURES: Dict[str, Tuple[str, object]] = {
     "01": ("01_cspace_2link_twin.png", draw_01_cspace_twin),
     "02": ("02_fk_jacobian.png", draw_02_fk_jacobian),
@@ -675,6 +729,7 @@ FIGURES: Dict[str, Tuple[str, object]] = {
     "07": ("07_path_vs_trajectory.png", draw_07_path_vs_trajectory),
     "08": ("08_toppra_phase_profile.png", draw_08_toppra_phase),
     "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
+    "11": ("11_constrained_motion.png", draw_11_constrained_motion),
 }
 
 

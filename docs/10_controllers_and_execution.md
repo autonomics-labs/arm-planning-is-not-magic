@@ -241,4 +241,4 @@ Answer each question in your head first, then open it.
 
 ---
 
-**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** the main path ends here. The appendices go deeper: [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md), [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md) and [A3 Nearest Neighbours](A3_nearest_neighbours.md). Or go back to the [course map](../README.md#course-map).
+**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** the main path ends here. Optional next: [11 Constrained and Cartesian motion](11_constrained_motion.md). The appendices go deeper: [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md), [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md) and [A3 Nearest Neighbours](A3_nearest_neighbours.md). Or go back to the [course map](../README.md#course-map).

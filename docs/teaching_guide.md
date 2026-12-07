@@ -206,7 +206,7 @@ and embeds interactive widgets in several chapters, with no install. It makes a 
 
 ```bash
 python demos/00_start_here.py --headless     # plans, smooths and times a UR5 motion; exits 0
-python -m exercises list                     # lists chapters 01-10
+python -m exercises list                     # lists chapters 01-11 (11 is optional)
 python -m exercises check 05 --solutions     # "All 6 checks pass"
 ```
 

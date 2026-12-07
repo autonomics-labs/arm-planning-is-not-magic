@@ -96,6 +96,7 @@ nav:
       - 08 TOPP-RA: 08_toppra.md
       - 09 Ruckig vs TOPP-RA: 09_ruckig_vs_toppra.md
       - 10 Controllers and execution: 10_controllers_and_execution.md
+      - 11 Constrained motion (optional): 11_constrained_motion.md
   - Notebooks:
       - 01 Configuration space: notebooks/01_configuration_space.md
       - 02 Forward kinematics: notebooks/02_forward_kinematics.md

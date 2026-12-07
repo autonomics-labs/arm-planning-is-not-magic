@@ -190,8 +190,8 @@ Everything before the trajectory lives in **configuration space** (chapter 01): 
 ## Course map
 
 Read the chapters in order. Files that belong to a chapter start with its number: `docs/NN_*.md`, and where the
-chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 7½ hours. Times
-include running the notebook or demo. Click a chapter to read it. **Run** is the notebook (the badge opens it in Colab),
+chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 7½ hours; chapter 11 is optional and not
+counted. Times include running the notebook or demo. Click a chapter to read it. **Run** is the notebook (the badge opens it in Colab),
 **See it** the demos, and **Write** the function you implement in `exercises/chNN_*.py`.
 
 | # | Chapter | Time | Run | See it | Write |
@@ -207,6 +207,7 @@ include running the notebook or demo. Click a chapter to read it. **Run** is the
 | 08 | [TOPP-RA](docs/08_toppra.md) | ~50 min | [notebook](notebooks/08_timing_comparison.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb) | | [`slowest_speed_on_circle`](exercises/ch08_toppra.py) |
 | 09 | [Ruckig vs TOPP-RA](docs/09_ruckig_vs_toppra.md) | ~35 min | [notebook](notebooks/09_ruckig_vs_toppra.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/09_ruckig_vs_toppra.ipynb) | [09_toppra_vs_ruckig](demos/09_toppra_vs_ruckig.py) | [`jerk_limited_ramp_time`](exercises/ch09_ruckig_vs_toppra.py) |
 | 10 | [Controllers & execution](docs/10_controllers_and_execution.md) | ~25 min | [notebook](notebooks/10_controllers_and_execution.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) | [10_tracking_controller](demos/10_tracking_controller.py) | [`control_torque`](exercises/ch10_controllers_and_execution.py), [`delay_error`](exercises/ch10_controllers_and_execution.py) |
+| 11 | [Constrained & Cartesian motion](docs/11_constrained_motion.md) (optional) | ~60 min | | [11_constrained_motion](demos/11_constrained_motion.py) | [`shortcut_on_manifold`](exercises/ch11_constrained_motion.py) |
 | A1 | [Appendix: Ceres & trajectory optimization](docs/A1_ceres_and_trajectory_optimization.md) | ~25 min | | | |
 | A2 | [Appendix: Seidel & linear programming](docs/A2_seidel_and_linear_programming.md) | ~20 min | | | |
 | A3 | [Appendix: nearest neighbours](docs/A3_nearest_neighbours.md) | ~25 min | | | |

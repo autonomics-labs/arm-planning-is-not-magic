@@ -69,6 +69,26 @@ class _StateValidityChecker(ob.StateValidityChecker):
 _OMPL_RNG_LOCKED = False
 
 
+def seed_once(seed: Optional[int]) -> None:
+    """Seed OMPL's process-wide RNG if nothing has used it yet; warn if a seed comes too late.
+
+    Every OMPL planner in this repo (``OMPLPlanner``, ``planners.constrained``) calls this before solving.
+    """
+    global _OMPL_RNG_LOCKED
+    if seed is not None:
+        if not _OMPL_RNG_LOCKED:
+            ou.RNG.setSeed(seed)
+        else:
+            warnings.warn(
+                "OMPL honours ompl.util.RNG.setSeed() only once per process; "
+                "subsequent in-process runs are not deterministically re-seeded. "
+                "Use a fresh subprocess or ScratchPlanner for independent per-run seeds.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+    _OMPL_RNG_LOCKED = True
+
+
 class OMPLPlanner:
     """Data-driven wrapper around OMPL's geometric motion planners."""
 
@@ -175,19 +195,7 @@ class OMPLPlanner:
         Returns:
             List of joint configurations, or None if no exact solution was found
         """
-        global _OMPL_RNG_LOCKED
-        if self.seed is not None:
-            if not _OMPL_RNG_LOCKED:
-                ou.RNG.setSeed(self.seed)
-            else:
-                warnings.warn(
-                    "OMPL honours ompl.util.RNG.setSeed() only once per process; "
-                    "subsequent in-process runs are not deterministically re-seeded. "
-                    "Use a fresh subprocess or ScratchPlanner for independent per-run seeds.",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-        _OMPL_RNG_LOCKED = True
+        seed_once(self.seed)
 
         si = self._build_space_information()
 

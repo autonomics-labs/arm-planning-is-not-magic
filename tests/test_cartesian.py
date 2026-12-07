@@ -1,0 +1,114 @@
+"""Chapter 11: straight tool lines by IK (core.cartesian) and OMPL's constrained planning (planners.constrained)."""
+
+import numpy as np
+import pytest
+
+from core.cartesian import cartesian_line, tilt_deg, upright, upright_at_height
+from core.collision_manager import Box, ShapeCollisionManager
+from core.robot_model import UR5RobotModel
+from core.state_space import JointStateSpace
+
+SEED = np.array([0.0, -1.2, 1.4, -1.77, -1.57, 0.0])
+LINE_A = ([0.45, 0.20, 0.25], [0.45, -0.20, 0.25])
+
+
+@pytest.fixture(scope="module")
+def robot():
+    robot = UR5RobotModel()
+    robot.set_collision_manager(ShapeCollisionManager(robot, [Box([0.45, -0.35, 0.05], [0.10, 0.10, 0.10])]))
+    return robot
+
+
+def test_a_reachable_line_is_solved_completely_on_one_branch(robot):
+    result = cartesian_line(robot, *LINE_A, SEED)
+    assert result.reason == result.status == "ok" and result.fraction == 1.0
+    assert len(result.path) == 81                            # 40 cm in 5 mm steps, both ends included
+    assert result.max_joint_step < 0.02                      # no flips: every step is small
+    start, end = (np.asarray(p) for p in LINE_A)
+    for i, q in enumerate(result.path):
+        np.testing.assert_allclose(robot.fk(q)[:3, 3], start + (end - start) * i / 80, atol=1e-9)
+        assert tilt_deg(robot, q) < 1e-6
+
+
+def test_a_joint_passing_pi_is_followed_not_flipped(robot):
+    # IK returns angles in (-pi, pi]; the UR5's joints turn +-2pi. On line B, joint 5 passes pi: without unwrapping
+    # the nearest returned branch is a different one, and the line used to stop at 54 % with a fake "flip".
+    result = cartesian_line(robot, [0.30, 0.25, 0.25], [-0.30, 0.25, 0.25], SEED)
+    assert result.reason == "ok" and result.max_joint_step < 0.05
+    assert result.path[:, 4].min() < -np.pi < result.path[:, 4].max()
+
+
+def test_the_base_joint_can_cross_pi(robot):
+    def around(angle, radius=0.45, height=0.25):
+        return [radius * np.cos(angle), radius * np.sin(angle), height]
+    result = cartesian_line(robot, around(3.2), around(3.5), [3.0, -1.2, 1.4, -1.77, -1.57, 0.0])
+    assert result.reason == "ok" and result.max_joint_step < 0.05
+    assert result.path[:, 0].min() < np.pi < result.path[:, 0].max()
+
+
+def test_joints_racing_near_the_edge_of_reach_stop_the_line(robot):
+    # Straight out to x = 0.95 m: the elbow straightens (a singularity) and the joints speed up before IK runs out.
+    result = cartesian_line(robot, [0.45, 0.10, 0.25], [0.95, 0.10, 0.25], SEED)
+    assert result.reason == "joint jump" and "joint 3" in result.status
+    assert 0.7 < result.fraction < 0.85                       # like MoveIt's computeCartesianPath return value
+    assert result.max_joint_step < 0.05
+
+
+def test_a_line_through_an_obstacle_stops_before_it(robot):
+    result = cartesian_line(robot, [0.45, -0.05, 0.12], [0.45, -0.50, 0.12], SEED)
+    assert result.reason == "collision" and result.status == "collision at step 42" and len(result.path) == 42
+    assert not any(robot.in_collision(q) for q in result.path)
+
+
+def test_a_line_starting_out_of_reach_stops_with_no_ik(robot):
+    # The UR5 reaches about 0.85 m. (A line that only ENDS out of reach stops earlier with a "joint jump": see above.)
+    result = cartesian_line(robot, [1.50, 0.0, 0.25], [0.45, 0.0, 0.25], SEED)
+    assert result.reason == "no IK" and result.fraction == 0.0 and len(result.path) == 0
+
+
+def test_constraint_functions_vanish_on_a_level_upright_line(robot):
+    for q in cartesian_line(robot, *LINE_A, SEED).path:
+        assert np.abs(upright(robot)(q)).max() < 1e-12
+        assert np.abs(upright_at_height(robot, 0.25)(q)).max() < 1e-12
+    assert np.abs(upright_at_height(robot, 0.30)(SEED)).max() > 1e-3
+
+
+def test_the_atlas_planner_keeps_the_cup_upright_around_a_wall():
+    pytest.importorskip("ompl")
+    from core.cartesian import tool_pose
+    from core.kinematics.ur_kinematics import URKinematics
+    from planners.constrained import plan_constrained
+
+    robot = UR5RobotModel()
+    robot.set_collision_manager(ShapeCollisionManager(robot, [Box([0.45, 0.0, 0.25], [0.30, 0.04, 0.50])]))
+    space = JointStateSpace(robot)
+    lower, upper = robot.joint_limits()
+
+    def ik(position):
+        solutions = [q for q in URKinematics(robot.kinematics).inverse_kinematics(tool_pose(position))
+                     if np.all(q >= lower) and np.all(q <= upper)]
+        return min(solutions, key=lambda q: np.linalg.norm(q - SEED))
+
+    q_start, q_goal = ik([0.45, 0.30, 0.30]), ik([0.45, -0.30, 0.30])
+    path, _ = plan_constrained(space, upright(robot), 2, q_start, q_goal, timeout=30.0)
+    assert path is not None
+    np.testing.assert_allclose(path[0], q_start, atol=1e-6)
+    np.testing.assert_allclose(path[-1], q_goal, atol=1e-6)
+    assert all(space.is_valid(q) for q in path)
+    assert max(tilt_deg(robot, q) for q in path) < 0.05      # within the 1e-4 constraint tolerance
+    for a, b in zip(path, path[1:]):                          # every returned edge was re-checked at 0.05 rad
+        assert all(space.is_valid(a + (b - a) * k / 10) for k in range(11))
+
+    # A validity callable can add a rule the state space doesn't know: here, keep the tool above 20 cm.
+    def high_enough(q):
+        return space.is_valid(q) and robot.fk(q)[2, 3] >= 0.20
+    path, _ = plan_constrained(space, upright(robot), 2, q_start, q_goal, is_valid=high_enough, timeout=30.0)
+    assert path is not None and all(robot.fk(q)[2, 3] >= 0.20 for q in path)
+
+
+def test_plan_constrained_rejects_an_unknown_method():
+    pytest.importorskip("ompl")
+    from planners.constrained import plan_constrained
+
+    with pytest.raises(ValueError, match="atlas"):
+        plan_constrained(None, None, 2, None, None, method="lattice")
