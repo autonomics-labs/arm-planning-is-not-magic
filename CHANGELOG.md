@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.1.1] - 2026-12-07
+
+The collision model now encloses the real UR5, and OMPL checks its edges as finely as the rest of the course. Both fixes change some numbers the docs quote, which are re-measured. No API is removed or changed; `OMPLPlanner` gains an `edge_step` argument.
+
 - Fixed: the collision capsules now enclose the real UR5. Universal Robots' collision meshes stuck out of them by up to 27 mm (the elbow and wrist housings, the upper-arm tube), so the checker called some real contacts free (demo 00's start pose touched its slab by about 11 mm) and missed about 1 in 4 real self-collisions. The URDF now models the upper arm as its real 60 mm tube and adds 6 short joint-housing capsules (`UR5RobotModel.housings`, `capsule_segments(q)`). Against FCL on the meshes, the checker now misses 0 of 1,033 real obstacle contacts in 10,000 configurations of demo 00's scene and 0 of 498 real self-collisions in 2,000, at about 60 µs more per check. Demo 00's slab moves 50 mm, in every copy of the scene (#86)
 - Why it slipped through, and what now prevents it: the capsules were fitted to the URDF's hand-written collision primitives, which are thinner than the real arm, and every test compared the checker with that same model. A new test checks that every point of each collision mesh lies inside its link's capsules, so any future change to the URDF, the meshes or the radii has to keep the model safe
 - Chapter 04, figure 04 (now showing the joint housings), notebooks 03, 04, 06, 07 and 09, the README media and the numbers quoted in the docs are regenerated for the new model
