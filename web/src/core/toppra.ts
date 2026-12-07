@@ -149,6 +149,44 @@ export function jointProfiles(path: GeometricPath, sol: ToppSolution): { qd: num
   return { qd, qdd };
 }
 
+/**
+ * The motion a TOPP solution describes *between* its gridpoints (appendix A2). On interval i the path acceleration is
+ * the constant s̈ = u[i] that interval's LP chose, so ṡ² = x[i] + 2·u[i]·(s − s[i]) and joint j accelerates at
+ * q'_j(s)·u[i] + q''_j(s)·ṡ². The LPs only bound that at the gridpoints (collocation), so in a bend it can exceed
+ * a_max in between: the fewer the gridpoints, the more. Each interval gets `perInterval` + 1 samples, both ends
+ * included: s̈ changes at a gridpoint, so the acceleration jumps there and is sampled on both sides of it.
+ */
+export function accelerationBetweenGridpoints(
+  path: GeometricPath, sol: ToppSolution, perInterval = 32,
+): { t: number[]; qdd: number[][]; maxAtGridpoints: number; maxBetween: number } {
+  const t: number[] = [];
+  const qdd: number[][] = [];
+  let maxAtGridpoints = 0;
+  let maxBetween = 0;
+  for (let i = 0; i < sol.sdd.length; i++) {
+    const s0 = sol.s[i];
+    const ds = sol.s[i + 1] - s0;
+    const u = sol.sdd[i];
+    const x0 = sol.sd[i] ** 2;
+    for (let k = 0; k <= perInterval; k++) {
+      const s = s0 + (k / perInterval) * ds;
+      const x = Math.max(x0 + 2 * u * (s - s0), 0);
+      const p = path.sample(s);
+      const acc = p.dq.map((c, j) => c * u + p.ddq[j] * x);
+      const worst = Math.max(...acc.map(Math.abs));
+      maxBetween = Math.max(maxBetween, worst);
+      qdd.push(acc);
+      // Constant s̈ on the interval: the time to reach s is 2·(s − s0) / (ṡ0 + ṡ(s)).
+      const sd = Math.sqrt(x);
+      t.push(sol.t[i] + (sd + sol.sd[i] > 0 ? (2 * (s - s0)) / (sol.sd[i] + sd) : 0));
+    }
+    // The LP of interval i is solved at gridpoint i (collocation): that is where its bound holds.
+    const p = path.sample(s0);
+    maxAtGridpoints = Math.max(maxAtGridpoints, ...p.dq.map((c, j) => Math.abs(c * u + p.ddq[j] * x0)));
+  }
+  return { t, qdd, maxAtGridpoints, maxBetween };
+}
+
 // --- Jerk-limited S-curve (the Ruckig idea, for one axis, rest to rest) ------------------------
 
 export interface SCurve {

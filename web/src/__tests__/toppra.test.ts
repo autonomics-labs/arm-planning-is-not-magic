@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { arcPath2, jointProfiles, scurve, solveTopp, trapezoidDuration } from "../core/toppra";
+import {
+  accelerationBetweenGridpoints, arcPath2, jointProfiles, scurve, solveTopp, trapezoidDuration,
+} from "../core/toppra";
 
 // Golden data from Python (real toppra + Ruckig): web/fixtures/toppra.json, exported by
 // `python tools/export_fixtures.py` (CI fails if it drifts from the Python code).
@@ -33,6 +35,39 @@ describe("TOPP on a grid matches toppra (TOPP-RA, collocation)", () => {
       qdd.flat().forEach((a, k) => expect(Math.abs(a)).toBeLessThanOrEqual(c.a_max[k % 2] * (1 + 1e-3)));
     });
   }
+});
+
+describe("appendix A2: coarse grids match toppra, and the limits hold only at the gridpoints", () => {
+  const path = arcPath2(fixture.path.a0, fixture.path.a1);
+  for (const c of fixture.grid_cases) {
+    const sol = solveTopp(path, c.intervals, c.v_max, c.a_max);
+    const between = accelerationBetweenGridpoints(path, sol);
+
+    it(`${c.intervals} intervals: same duration, controllable sets and path speed as toppra`, () => {
+      expect(sol.duration).toBeCloseTo(c.duration, 3);
+      sol.xControllable.forEach((x, i) => expect(x).toBeCloseTo(c.x_controllable_max[i], 4));
+      sol.sd.forEach((sd, i) => expect(sd).toBeCloseTo(c.sd[i], 3));
+    });
+    it(`${c.intervals} intervals: within a_max at the gridpoints, over it between them (as computed in Python)`, () => {
+      expect(between.maxAtGridpoints).toBeCloseTo(c.max_acc_at_gridpoints, 3);
+      expect(between.maxBetween).toBeCloseTo(c.max_acc_between, 3);
+      expect(between.maxAtGridpoints).toBeLessThanOrEqual(c.a_max[0] * (1 + 1e-3));
+      expect(between.maxBetween).toBeGreaterThan(c.a_max[0] * 1.2);
+    });
+  }
+
+  it("the samples between gridpoints run through the solution's own gridpoints and times", () => {
+    const sol = solveTopp(path, 8, [3, 3], [2, 2]);
+    const between = accelerationBetweenGridpoints(path, sol, 4);
+    expect(between.t.length).toBe(8 * 5);                                      // both ends of each interval
+    const { qdd } = jointProfiles(path, sol);
+    for (let i = 0; i < 8; i++) {
+      expect(between.t[5 * i]).toBeCloseTo(sol.t[i], 9);                       // each interval starts at its gridpoint
+      expect(between.t[5 * i + 4]).toBeCloseTo(sol.t[i + 1], 6);               // ṡ ≈ 0 at the stop: √ of rounding
+      qdd[i].forEach((a, j) => expect(between.qdd[5 * i][j]).toBeCloseTo(a, 9)); // the LP's own (u, x) at gridpoint i
+    }
+    expect(between.maxAtGridpoints).toBeCloseTo(Math.max(...qdd.slice(0, 8).flat().map(Math.abs)), 9);
+  });
 });
 
 describe("jerk-limited S-curve matches Ruckig", () => {

@@ -728,21 +728,45 @@ def _mvc(path: _ArcPath, grid: np.ndarray, v: Sequence[float], a: Sequence[float
     return out
 
 
-def _topp_case(v: Sequence[float], a: Sequence[float]) -> Dict[str, Any]:
-    path = _ArcPath()
-    grid = np.linspace(0.0, 1.0, TOPP_N_INTERVALS + 1)
+def topp_on_grid(v: Sequence[float], a: Sequence[float], intervals: int = TOPP_N_INTERVALS):
+    """Real toppra (Seidel, collocation) on the widget's arc path with `intervals` uniform steps: (grid, controllable
+    sets, path speed s_dot at each gridpoint). Rest to rest."""
+    grid = np.linspace(0.0, 1.0, intervals + 1)
     cons = [
         constraint.JointVelocityConstraint(np.array(v)),
         constraint.JointAccelerationConstraint(
             np.array(a), discretization_scheme=constraint.DiscretizationType.Collocation
         ),
     ]
-    inst = algo.TOPPRA(cons, path, gridpoints=grid, solver_wrapper="seidel")
+    inst = algo.TOPPRA(cons, _ArcPath(), gridpoints=grid, solver_wrapper="seidel")
     controllable = inst.compute_controllable_sets(0.0, 0.0)
     _, sd, _ = inst.compute_parameterization(0.0, 0.0)
+    return grid, controllable, np.asarray(sd, dtype=float)
+
+
+def motion_between_gridpoints(grid: np.ndarray, sd: np.ndarray, per_interval: int = 32):
+    """Appendix A2: the motion toppra's answers describe between gridpoints, as (s, joint accelerations, the
+    gridpoint each sample's interval starts at). On interval i, s_ddot is the constant u[i], so s_dot^2 is linear in
+    s. Both ends of every interval are sampled: s_ddot changes at a gridpoint, so the acceleration jumps there.
+    web/src/core/toppra.ts's accelerationBetweenGridpoints() computes the same."""
+    path, x = _ArcPath(), np.asarray(sd, dtype=float) ** 2
+    s_all, acc_all, start = [], [], []
+    for i in range(len(grid) - 1):
+        u = (x[i + 1] - x[i]) / (2.0 * (grid[i + 1] - grid[i]))
+        s = np.linspace(grid[i], grid[i + 1], per_interval + 1)
+        xs = np.maximum(x[i] + 2.0 * u * (s - grid[i]), 0.0)
+        s_all.append(s)
+        acc_all.append(path(s, 1) * u + path(s, 2) * xs[:, None])
+        start.append(np.r_[True, np.zeros(per_interval, dtype=bool)])
+    return np.concatenate(s_all), np.vstack(acc_all), np.concatenate(start)
+
+
+def _topp_case(v: Sequence[float], a: Sequence[float], intervals: int = TOPP_N_INTERVALS) -> Dict[str, Any]:
+    path = _ArcPath()
+    grid, controllable, sd = topp_on_grid(v, a, intervals)
     ds = np.diff(grid)
     duration = float(np.sum(2.0 * ds / (sd[:-1] + sd[1:])))
-    return {
+    case = {
         "v_max": list(v),
         "a_max": list(a),
         "x_mvc": _mvc(path, grid, v, a),
@@ -750,6 +774,13 @@ def _topp_case(v: Sequence[float], a: Sequence[float]) -> Dict[str, Any]:
         "sd": [float(x) for x in sd],
         "duration": duration,
     }
+    if intervals != TOPP_N_INTERVALS:
+        case["intervals"] = intervals
+        _, acc, start = motion_between_gridpoints(grid, sd)
+        # The LPs bound (u[i], x[i]) at gridpoint i only (collocation): there, and everywhere in between.
+        case["max_acc_at_gridpoints"] = float(np.abs(acc[start]).max())
+        case["max_acc_between"] = float(np.abs(acc).max())
+    return case
 
 
 def _scurve_case(distance: float, v: float, a: float, j: float) -> Dict[str, Any]:
@@ -794,6 +825,8 @@ def build_toppra_fixture() -> Dict[str, Any]:
                 ([0.5, 0.5], [10.0, 10.0]),
             ]
         ],
+        # Appendix A2's preset: coarse grids, where the limits hold at the gridpoints only.
+        "grid_cases": [_topp_case([3.0, 3.0], [2.0, 2.0], intervals) for intervals in (8, 32)],
         "scurve_cases": [
             _scurve_case(*case)
             for case in [

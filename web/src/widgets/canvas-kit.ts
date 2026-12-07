@@ -179,8 +179,9 @@ export interface LineSeries {
   xs: ArrayLike<number>;
   ys: ArrayLike<number>;
   color: string;
-  width?: number;
+  width?: number; // 0: markers only, no line
   dash?: number[];
+  markers?: number; // radius in px of a dot drawn at every point
 }
 
 export interface LinePlotOptions {
@@ -267,7 +268,15 @@ export function linePlot(canvas: HTMLCanvasElement, opts: LinePlotOptions): Plot
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.stroke();
+    if (s.width !== 0) ctx.stroke();
+    if (s.markers) {
+      ctx.fillStyle = s.color;
+      for (let i = 0; i < s.ys.length; i++) {
+        ctx.beginPath();
+        ctx.arc(X(s.xs[i]), Y(s.ys[i]), s.markers, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
   }
   ctx.restore();
   return { ctx, X, Y };
