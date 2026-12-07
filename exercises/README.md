@@ -69,6 +69,9 @@ fastest-trajectory   duration [s]               5.90       2.25
 - On Linux, scores are bit-for-bit the same on every machine. On macOS, the BLAS library rounds a few last bits
   differently, so a planning entry can differ by a few checks (the starter: 6316 vs 6320). Leaderboard scores come from the scoring machine
   (Linux).
+- For the leaderboard, a maintainer runs your entry in a sandbox: a Docker container with no network, a read-only
+  copy of the course and limits on memory, CPUs and time (`tools/validate_challenge.py`, `tools/sandbox.py`). Code
+  that tries to reach the network, write outside its folder or edit the scorer simply fails there.
 
 "Par" is the repo's own reference entry (`solutions/my_challenges.py`). The rules live in
 [`challenges.py`](challenges.py).

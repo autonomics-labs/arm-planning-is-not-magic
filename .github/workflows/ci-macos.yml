@@ -1,0 +1,49 @@
+name: CI (macOS)
+
+# The macOS leg of CI's test job, in its own workflow so that GitHub's macOS runner capacity can't block CI.
+# Hosted macOS arm64 runners are capacity-constrained: on 2026-12-07, 7 of 43 macOS test jobs were never picked up
+# ("The job was not acquired by Runner of type hosted even after multiple attempts"), and GitHub cancelled them after
+# about 15 minutes with no step run. No test hung: every one of the 36 jobs that did get a runner took 0.5-3.6 min.
+# Inside ci.yml such a cancellation made the whole CI run fail, and Post-Merge only tags a release after a successful
+# CI run on master. Here an outage cancels this workflow alone; a real macOS test failure is still red.
+# The job keeps its check name, "test (macos-latest, 3.12)". Whether that check is required is a repository setting.
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  schedule:
+    - cron: "0 6 * * 1"   # with CI's weekly fresh resolve of the floating dependencies
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (macos-latest, 3.12)
+    runs-on: macos-latest
+    timeout-minutes: 15   # about 3 minutes normally; each test also has its own 30 s (pyproject.toml)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # The documented one-line install (docs/00_setup.md), so CI proves it works on macOS too.
+      - run: pip install -e ".[all,test]"
+      - name: Property-based tests (Hypothesis "ci" profile)
+        timeout-minutes: 3
+        env:
+          HYPOTHESIS_PROFILE: ci  # tests/conftest.py: derandomized (same examples every run), no deadline, no database
+        run: pytest tests/test_properties_*.py -q --hypothesis-show-statistics
+      - name: Run tests (including OMPL)
+        if: ${{ !cancelled() }}   # still run the rest of the suite if a property test failed
+        run: pytest tests/ -v --ignore-glob='tests/test_properties_*.py'

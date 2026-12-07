@@ -49,6 +49,12 @@ A release is part of a pull request too: CI never pushes to `master`.
 If two PRs bump the version at the same time, the second gets a merge conflict on the version line. Rebase it and run
 `bump` again.
 
+CI's macOS leg runs in its own workflow, `CI (macOS)` (`.github/workflows/ci-macos.yml`). GitHub's hosted macOS
+runners sometimes have no capacity: the job is then never started and GitHub cancels it after about 15 minutes, with
+no step run and the note "The job was not acquired by Runner of type hosted". That is not a test failure; re-run it
+when runners are free. Because the leg is a separate workflow, it can't keep `CI` from passing, so it can't stop
+Post-Merge from tagging a release.
+
 ## How to Add an Exercise
 
 Exercises live in `exercises/` (see its README). To add one for chapter NN:
@@ -243,6 +249,27 @@ and replace every `<...>` before posting:
 
   > Welcome, and thanks! CI runs the same checks as `pre-commit run --files <your files>` and `pytest`. A draft PR
   > early is fine. @<mentor> will review.
+
+## Running the monthly challenge (maintainers)
+
+Entries are learners' code, so they never run on your machine directly.
+
+1. **Once:** build the course's image, `cd docker && docker compose build` (tagged `arm-planning-is-not-magic:latest`).
+2. **Open the thread** in Discussions → Show and tell, with the month's seeds: fresh, never seed 0.
+3. **Validate each entry** from its post (the pasted JSON) and its linked `my_challenges.py`:
+
+   ```bash
+   SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
+     python tools/validate_challenge.py comment.md --entry my_challenges.py --seeds S1 S2 S3 --handle THEIR_HANDLE
+   ```
+
+   The entry runs in the sandbox (`tools/sandbox.py`): no network, a read-only copy of the course's tracked files
+   (not your `.env` or `.git`), writable space only in memory, and limits on memory, CPUs, processes, output and time.
+   Its result comes back on its output, so nothing it leaves on disk is read. Par runs there too, so both are scored
+   on the same (Linux) system. Without `SANDBOX_IMAGE` (or `--sandbox-image`) the validator refuses to run the entry; `--unsafe-host`
+   runs it on your machine instead, as you, so use it only for code you have read.
+4. **Rank only what is verified.** A report marks each challenge `verified`. A fewest-checks count is HELD when the
+   entry touches the scorer or the collision checker: read that entry before it ranks on fewest-checks.
 
 ## How to Add a New Planner
 
