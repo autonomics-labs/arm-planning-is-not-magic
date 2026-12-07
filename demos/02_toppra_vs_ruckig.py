@@ -5,6 +5,15 @@ Shows joint positions, velocities, accelerations, and jerk for both
 time parameterizations.
 """
 
+import argparse
+import os
+import sys
+
+import matplotlib
+
+if "--headless" in sys.argv or os.environ.get("HEADLESS"):
+    matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -13,10 +22,15 @@ from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners import OMPLPlanner
+from planners import OMPL_AVAILABLE, ScratchPlanner
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Compare TOPP-RA vs Ruckig trajectories")
+    parser.add_argument("--headless", action="store_true", help="Skip blocking plt.show()")
+    args = parser.parse_args()
+    headless = args.headless or bool(os.environ.get("HEADLESS"))
+
     # ---------------------------
     # 1. Robot setup
     # ---------------------------
@@ -31,7 +45,12 @@ def main():
     dof = robot.dof()
     q_start = np.zeros(dof)
     q_goal = np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])
-    planner = OMPLPlanner(state_space, "RRT", step_size=0.1)
+    if OMPL_AVAILABLE:
+        from planners import OMPLPlanner
+
+        planner = OMPLPlanner(state_space, "RRT", step_size=0.1)
+    else:
+        planner = ScratchPlanner(state_space, "RRT", seed=1)
     path = planner.plan(q_start, q_goal, timeout=2.0)
     if path is None:
         print("No path found!")
@@ -117,7 +136,10 @@ def main():
     axes[3].set_ylabel("Jerk [rad/s^3]")
     axes[3].legend()
 
-    plt.show()
+    if headless:
+        plt.close(fig)
+    else:
+        plt.show()
 
 
 if __name__ == "__main__":

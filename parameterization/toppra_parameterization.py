@@ -11,28 +11,55 @@ except ImportError as e:
         "TOPP-RA is required. Install via: pip install toppra"
     ) from e
 
+MODES = ("smooth", "stop_at_waypoints")
+GRID_STEP = 0.005  # radians of path between TOPP-RA gridpoints in "smooth" mode
+
 
 class ToppraTimeParameterizer:
     """
-    TOPP-RA based time parameterizer with robust solver fallback.
+    Time-optimal timing of a joint-space path with TOPP-RA, under per-joint
+    velocity and acceleration limits.
 
-    TOPP-RA (Time-Optimal Path Parameterization via Reachability Analysis)
-    times each straight segment of the supplied joint-space polyline while
-    respecting joint velocity and acceleration constraints. The robot stops
-    at every waypoint, so corners are preserved without spline overshoot.
-    This is time-optimal per segment, not a globally blended trajectory.
+    There are two ways to time a list of waypoints, selected with ``mode``:
 
-    The ``n_samples`` parameter controls how many time steps are used when
-    sampling the continuous trajectory back into a discrete array. A higher
-    value produces a smoother visualization and finer playback, but does **not**
-    change the underlying physics. Samples include every waypoint and are
-    distributed approximately by segment duration; timestamps need not be
-    uniform. If n_samples is smaller than the waypoint count, the output grows
-    to include every corner. Full stops trade execution time for preserving
-    the geometry validated by the planner.
+    ``mode="smooth"`` (default)
+        Treat the waypoints as samples of ONE continuous curve and time it in a
+        single TOPP-RA solve. The robot keeps moving through the waypoints and
+        only slows down where the path bends: joint acceleration is
+        q''(s)·ṡ² + q'(s)·s̈, so a tightly curved stretch (large q'') forces a
+        lower speed ṡ. Give it a smoothed path (``core.path_smoothing.smooth_path``)
+        and the corners are wide curves the robot can take quickly.
+
+        The curve is a cubic spline through the waypoints. Where it would stray
+        more than ``max_deviation`` radians from the straight line between two
+        waypoints (it swings wide around a sharp corner), the midpoint of that
+        segment is added as an extra waypoint and the spline is refitted. This
+        pins the curve to the geometry the collision checker validated: a smooth
+        input is used as is, while a sharp corner becomes a tight curve that the
+        robot takes slowly, as physics demands, but without being forced to stop
+        at every waypoint.
+
+    ``mode="stop_at_waypoints"`` (explicit safety fallback)
+        Time each straight segment on its own, with a full stop at every waypoint.
+        The robot follows the polyline exactly, with zero deviation, which is
+        why it is the safe choice for a path whose corners must not be cut. It is
+        slow: a 40-waypoint RRT path means 40 full stops, each costing a
+        deceleration and an acceleration.
+
+    ``n_samples`` is how many (time, position) rows ``compute`` returns. It sets
+    playback resolution, not the physics. In "smooth" mode the samples are
+    evenly spaced in time. In "stop_at_waypoints" mode every waypoint is
+    included, so the output can have more rows than ``n_samples``.
     """
 
-    def __init__(self, v_max: np.ndarray, a_max: np.ndarray, n_samples: int = 100):
+    def __init__(
+        self,
+        v_max: np.ndarray,
+        a_max: np.ndarray,
+        n_samples: int = 100,
+        mode: str = "smooth",
+        max_deviation: float = 0.01,
+    ):
         v_max, a_max = np.asarray(v_max, dtype=float), np.asarray(a_max, dtype=float)
         if v_max.ndim != 1 or v_max.size == 0 or v_max.shape != a_max.shape:
             raise ValueError("v_max and a_max must be nonempty vectors with the same shape")
@@ -40,12 +67,18 @@ class ToppraTimeParameterizer:
             raise ValueError("All velocity and acceleration limits must be finite and > 0")
         if not isinstance(n_samples, (int, np.integer)) or n_samples < 2:
             raise ValueError("n_samples must be an integer >= 2")
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+        if not np.isfinite(max_deviation) or max_deviation <= 0:
+            raise ValueError("max_deviation must be finite and > 0")
         self.v_max = v_max.copy()
         self.a_max = a_max.copy()
         self.n_samples = n_samples
+        self.mode = mode
+        self.max_deviation = float(max_deviation)
 
     def compute(self, path: List[np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
-        """Time a finite, nondegenerate polyline, retaining its exact corners."""
+        """Return ``(time_stamps, positions)`` for a path from rest to rest."""
         if len(path) < 2:
             raise ValueError("Path must contain at least two waypoints")
 
@@ -57,13 +90,38 @@ class ToppraTimeParameterizer:
         if np.any(np.all(np.diff(waypoints, axis=0) == 0, axis=1)):
             raise ValueError("Path contains duplicate consecutive waypoints")
 
-        segments = [self._compute_segment(pair) for pair in zip(waypoints, waypoints[1:])]
+        if self.mode == "smooth":
+            return self._compute_smooth(waypoints)
+        return self._compute_stop_at_waypoints(waypoints)
+
+    # -- mode="smooth" -------------------------------------------------------
+
+    def _compute_smooth(self, waypoints: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        curve = _spline_near_polyline(waypoints, self.max_deviation)
+        # TOPP-RA enforces the limits only at its gridpoints, so place them densely
+        # enough (every GRID_STEP radians of path) to catch tight curves.
+        length = curve.path_interval[1]
+        gridpoints = np.linspace(0.0, length, int(np.ceil(length / GRID_STEP)) + 1)
+        trajectory = self._solve(curve, gridpoints)
+
+        times = np.linspace(0.0, trajectory.duration, self.n_samples)
+        positions = trajectory(times)
+        positions[0], positions[-1] = waypoints[0], waypoints[-1]
+        return times, positions
+
+    # -- mode="stop_at_waypoints" --------------------------------------------
+
+    def _compute_stop_at_waypoints(self, waypoints: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        # A spline through exactly two points is a straight line, and each one is
+        # timed from rest to rest, so the robot stops fully at every waypoint.
+        segments = [self._solve(ta.SplineInterpolator([0, 1], pair))
+                    for pair in zip(waypoints, waypoints[1:])]
         durations = np.array([segment.duration for segment in segments])
         if not np.isfinite(durations).all() or np.any(durations <= 0):
             raise RuntimeError("TOPP-RA returned a nonpositive or nonfinite segment duration")
 
-        # Allocate at least one interval per segment, retaining every corner
-        # even if the caller requested fewer samples than input waypoints.
+        # Share the sample budget by segment duration, but give every segment at
+        # least one interval so that every corner appears in the output.
         remaining = max(self.n_samples - len(waypoints), 0)
         quotas = remaining * durations / durations.sum()
         extra = np.floor(quotas).astype(int)
@@ -83,36 +141,46 @@ class ToppraTimeParameterizer:
             offset += duration
         return np.concatenate(time_parts), np.vstack(position_parts)
 
-    def _compute_segment(self, endpoints):
-        # With exactly two waypoints this interpolator is a straight line.
-        # Solving segments separately permits a full stop at each sharp corner.
-        path_spline = ta.SplineInterpolator(
-            [0, 1],
-            np.asarray(endpoints),
+    # -- shared --------------------------------------------------------------
+
+    def _solve(self, geometric_path, gridpoints=None):
+        """One TOPP-RA solve from rest (ṡ = 0) to rest under the joint limits."""
+        constraints = [
+            constraint.JointVelocityConstraint(self.v_max),
+            constraint.JointAccelerationConstraint(self.a_max),
+        ]
+        instance = algo.TOPPRA(
+            constraints, geometric_path, gridpoints=gridpoints, solver_wrapper="seidel",
+            parametrizer="ParametrizeConstAccel",
         )
-
-        # Constraints
-        v_constraint = constraint.JointVelocityConstraint(self.v_max)
-        a_constraint = constraint.JointAccelerationConstraint(self.a_max)
-
-        # Try seidel first, fallback to qpoases
-        for solver in ["seidel", "qpoases"]:
-            try:
-                instance = algo.TOPPRA(
-                    [v_constraint, a_constraint], path_spline, solver_wrapper=solver,
-                    parametrizer="ParametrizeConstAccel",
-                )
-                result = instance.compute_trajectory(0, 0)
-                if result is not None:
-                    break
-            except Exception as e:
-                print(f"TOPP-RA solver {solver} failed: {e}")
-                result = None
-
-        if result is None:
+        trajectory = instance.compute_trajectory(0, 0)
+        if trajectory is None:
             raise RuntimeError(
-                "TOPP-RA failed to compute trajectory. "
-                "Check your path and velocity/acceleration limits."
+                "TOPP-RA found no feasible timing. "
+                "Check the path and the velocity/acceleration limits."
             )
+        return trajectory
 
-        return result
+
+def _spline_near_polyline(waypoints: np.ndarray, max_deviation: float, max_rounds: int = 30):
+    """Cubic spline through the waypoints, refined until it hugs the polyline.
+
+    The spline is parameterized by arc length s, so ds is "radians travelled".
+    Each round probes a few points inside every segment and splits the segments
+    where the curve strays more than ``max_deviation`` from the straight chord.
+    """
+    probes = np.linspace(0, 1, 10)[1:-1]
+    for _ in range(max_rounds):
+        s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(waypoints, axis=0), axis=1))]
+        curve = ta.SplineInterpolator(s, waypoints)
+        too_far = []
+        for i, (a, b) in enumerate(zip(waypoints, waypoints[1:])):
+            on_curve = curve(s[i] + probes * (s[i+1] - s[i]))
+            on_chord = a + probes[:, None] * (b - a)
+            if np.linalg.norm(on_curve - on_chord, axis=1).max() > max_deviation:
+                too_far.append(i)
+        if not too_far:
+            return curve
+        midpoints = (waypoints[too_far] + waypoints[[i + 1 for i in too_far]]) / 2
+        waypoints = np.insert(waypoints, [i + 1 for i in too_far], midpoints, axis=0)
+    raise RuntimeError("Could not fit a curve within max_deviation of the path")

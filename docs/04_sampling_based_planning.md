@@ -206,7 +206,12 @@ PRM works best when:
 
 ---
 
-## 10. Why OMPL Exists
+## 10. From-Scratch Reference vs. OMPL (Production)
+
+This repo pairs two planner implementations behind the same C-space API (`JointStateSpace`):
+
+* **From-scratch NumPy (`planners/scratch.py`):** readable implementations of `rrt`, `rrt_connect`, `rrt_star`, and `prm` built directly on `JointStateSpace.sample_uniform`, `distance`, `interpolate`, and `discretize`, with an optional `on_event(kind, data)` hook for visualization.
+* **OMPL (`planners/ompl.py`):** production C++ implementations (`RRT`, `RRT-Connect`, `RRT*`, `PRM`, `KPIECE1`, `BKPIECE1`) wrapped for speed comparison in `demos/03_compare_planners.py`.
 
 OMPL provides:
 
@@ -300,13 +305,13 @@ The next missing piece:
 
 ## Exercises
 
-1. **Planner variance.** Run `demos/03_compare_planners.py` and note which planner is fastest. Run it 5 more times. Does the ranking change? Why? What property of sampling-based planners causes this non-determinism, and how would you make the comparison reproducible?
+1. **Planner variance.** Run `demos/03_compare_planners.py` (try `--backend both` to compare NumPy vs. OMPL) and note which planner is fastest. Run it several times with different `--seed` values (`--seed 1`, `--seed 2`, ...). Does the ranking change? Why? What property of sampling-based planners causes this non-determinism, and why does fixing the seed make benchmarks reproducible?
 
 2. **PRM in dynamic environments.** PRM builds a roadmap once and reuses it for many queries. Describe specifically what breaks if you use a prebuilt PRM roadmap after an obstacle has moved into the scene. Which part of the roadmap becomes invalid? Would a partial invalidation strategy (mark affected edges, replan only those) be correct? What would it cost?
 
-3. **Counting collision checks.** Open `planners/ompl_rrt.py`. Add an integer counter that increments each time the validity checker is called. Expose this count as an attribute on the planner after `plan()` returns. Run two planning problems — one easy (open space) and one hard (narrow passage). How do the counts differ? What does this tell you about where planning time is spent?
+3. **Counting collision checks.** Open `planners/scratch.py`. Notice how `_is_valid()` increments `stats["collision_checks"]` (exposed as `planner.collision_checks` on `ScratchPlanner` and returned in `stats` by `rrt`/`rrt_connect`/`rrt_star`/`prm`). Add a second counter for `sample_uniform` calls (or failed vs. passing edge checks). Run two planning problems — one easy (open space) and one hard (the obstacle scene in `demos/09_meshcat_collision_planning.py`). How do the counts differ? What does this tell you about where planning time is spent?
 
-4. **Step size sensitivity.** RRT's step size controls how far the tree extends toward each random sample. In the OMPL RRT wrapper, locate the parameter that controls this (often called `range` or `max_distance`). Double it and halve it, then compare path quality (waypoint count, path length) and planning time. Explain the tradeoff geometrically: why does a large step size hurt in cluttered environments?
+4. **Step size and edge resolution sensitivity.** RRT's `step_size` controls how far the tree extends toward each random sample, while `edge_step` (passed to `JointStateSpace.discretize()`) controls how densely each edge is collision-checked. In `planners/scratch.py` (`ScratchPlanner` / `rrt`) and `planners/ompl.py` (`OMPLPlanner(..., step_size=...)`), double and halve `step_size`, then compare waypoint count, path length, and planning time. Then try a coarse `edge_step=1.0` in a cluttered scene: what happens geometrically when `edge_step` exceeds obstacle thickness?
 
 ---
 

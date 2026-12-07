@@ -124,6 +124,53 @@ Common representations:
 
 ---
 
+### 4.3 How this repo does it: capsules and distances
+
+Open [`core/collision_manager.py`](../core/collision_manager.py). One idea runs the whole file:
+
+> The robot is a chain of **capsules** (a line segment with a radius, like a sausage).
+> A configuration collides when some capsule's axis gets closer to something than its radius.
+
+So every check is the same question, `distance(segment, thing) <= radius`, asked about four kinds of "thing":
+
+| Thing | How the distance is found |
+| ----- | ------------------------- |
+| Sphere | Closest point to the center: project the center onto the segment and clamp. Exact. |
+| Box (axis-aligned) | Cut the segment where it crosses the box's face planes. On each piece the squared distance is a quadratic, so its minimum is a clamped stationary point. Exact. |
+| Cylinder (vertical) | No neat formula. The distance to a **convex** shape is bowl-shaped along a straight line, so a golden-section search finds the minimum (to ~1e-8 m). |
+| Another capsule (self-collision) | Closest points of two segments: a two-variable quadratic, clamped (Ericson, *Real-Time Collision Detection* §5.1.9). |
+| The floor | The capsule's lowest endpoint minus its radius. |
+
+Two ideas from real libraries (FCL, Bullet) keep this fast:
+
+* **Broadphase, then narrowphase.** First compare cheap axis-aligned bounding boxes and drop every
+  (capsule, shape) pair that is obviously far apart. Exact distances are computed only for the survivors.
+  Most configurations a planner tries are nowhere near most obstacles, so the broadphase does most of the work.
+* **Vectorize.** One NumPy call measures every capsule against every shape of a type at once.
+
+**Self-collision and the allowed-collision matrix.** Some capsule pairs touch in *every* configuration, so
+checking them would make every configuration "in collision". They are skipped. That skip list is the
+*allowed-collision matrix* (MoveIt calls it the ACM and builds it in the Setup Assistant by sampling random
+configurations). Here it follows from two geometric facts:
+
+* Neighbouring capsules share a joint, so they always touch.
+* Capsules *i* and *i+2* hang off the two ends of link *i+1*. If that link is shorter than their two radii
+  added up, they overlap whatever the joints do. On the UR5 this is true for the short, fat wrist.
+
+Every other pair is checked. A test samples random configurations to confirm the skipped pairs are exactly
+the ones that always touch.
+
+**The floor.** The arm is mounted on a table at `z = 0`. The base and shoulder capsules sit on it by design:
+joint 1 only spins them about the vertical axis, so their height never changes, and they are never checked
+against it. `ShapeCollisionManager(robot, shapes, floor_z=None, self_collision=False)` switches the floor and
+self-collision off if you want to experiment without them.
+
+**Why exact distances instead of a few points per link?** An earlier version tested 11 points along each
+link, and a thin obstacle slipped between them. Exactness at a single configuration is cheap. What remains
+approximate is the **edge** between two configurations (next section).
+
+---
+
 ## 5. Discrete vs Continuous Collision Checking
 
 ### Discrete Collision Checking
@@ -222,7 +269,9 @@ bool isStateValid(q)
 
 ## 8. Resolution, Interpolation, and Lies
 
-Collision checking is **never exact**.
+Checking a *single* configuration can be exact (this repo's is, up to floating point). Checking the *motion*
+between two configurations is not. The planner tests a finite number of intermediate configurations along
+the edge, and anything that happens between two of them is never seen.
 
 Tradeoffs:
 
@@ -298,13 +347,27 @@ The next question is inevitable:
 
 ## Exercises
 
-1. **5-link blind spot.** Open `core/collision_manager.py`. The `ShapeCollisionManager` checks positions of 5 key link frames. Name a robot posture where all 5 link positions clear every obstacle yet the robot is still in collision. (Hint: think about the volume swept between checked frames — a long forearm link between two checked points can arc through an obstacle without either endpoint being inside it.)
+1. **Break it: shrink the capsules.** Build `ShapeCollisionManager(robot, shapes, link_radii=np.zeros(8))`, so the
+   arm is just its center lines. Run `demos/04_collision_demo.py` with that change, or plan around a sphere.
+   Where does the planned arm now visibly pass through obstacles, and why can a planner "succeed" with a
+   wrong robot model? What would you add to the radii to stay safe despite small modelling errors?
 
-2. **Add a Capsule shape.** A capsule is a cylinder with hemispherical caps — commonly used for arm links because it tightly fits cylindrical geometry. Design the interface: what constructor arguments does a `Capsule` need? What methods must it implement to plug into the existing collision system (`contains_point()`, or distance-based)? Write a stub class and a unit test that verifies a point at the capsule center is in collision and a point 10 meters away is not.
+2. **Add a shape the minimal way.** Subclass `CollisionShape` and implement only `distance_to_points` for a
+   vertical **capsule obstacle** (a pole with rounded ends). Hint: it is the distance to its axis segment,
+   minus its radius. Write a test that puts the pole against the *middle* of the upper arm (far from both of
+   the link's end points) and checks that `in_collision` catches it. Then add `bounds()` and measure how much
+   faster `in_collision` gets for configurations far from the pole.
 
-3. **Why return True on FK failure.** In `core/collision_manager.py`, when forward kinematics throws an exception, the manager returns `True` (assume collision) rather than `False` (assume free). Explain the safety reasoning behind this decision. Give a concrete scenario where returning `False` on an FK error would cause a physical robot to execute an unsafe motion. Now give a scenario where returning `True` causes the planner to spuriously fail. Which failure mode is preferable in a real system?
+3. **Why raise instead of saying "collision"?** `in_collision` lets errors (a bug in a shape, bad input)
+   propagate. An older version caught every exception and returned `True` ("assume collision, to be safe").
+   Give a scenario where that hides a bug: the planner silently fails, or treats a typo as a wall. Give one
+   where crashing mid-execution would be worse. Where in a real robot stack should the "fail safe" decision
+   live?
 
-4. **Resolution and false negatives.** The edge validity check interpolates between `q1` and `q2` at a fixed step size. Construct a test case (two configs and an obstacle) where a step size of `0.1` rad misses a collision that a step size of `0.01` rad catches. What is the maximum obstacle "width" (in C-space radians) that can be missed at a given step size, and how does this relate to the robot's link geometry in workspace?
+4. **Resolution and false negatives.** The edge validity check interpolates between `q1` and `q2` at a fixed
+   step size. Construct a test case (two configs and an obstacle) where a step size of `0.1` rad misses a
+   collision that a step size of `0.01` rad catches. What is the maximum obstacle "width" (in C-space radians)
+   that can be missed at a given step size, and how does this relate to the robot's link geometry in workspace?
 
 ---
 

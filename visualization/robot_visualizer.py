@@ -1,15 +1,15 @@
 """Simple stick-figure robot arm visualization.
 
 This module provides a basic 3D visualization of a 6-DOF robot arm
-as a stick figure, useful for:
+as a stick figure driven by the robot model's URDF link positions, useful for:
 - Understanding robot configurations
 - Animating trajectories
 - Debugging planning results
 
-For production visualization, consider PyBullet or MuJoCo.
+For interactive 3D browser visualization, see MeshcatVisualizer.
 """
 
-from typing import List, Optional, Tuple
+from typing import Optional, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -17,106 +17,36 @@ from matplotlib.animation import FuncAnimation
 from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d import Axes3D
 
+from core.robot_model import UR5RobotModel
+
 
 class RobotVisualizer:
     """
     Simple stick-figure visualizer for 6-DOF robot arms.
 
-    This visualizer computes joint positions using DH-like transformations
-    and renders the robot as connected line segments.
+    Delegates forward kinematics to ``robot.link_positions(q)`` so the
+    stick figure matches the authoritative URDF geometry used by planning
+    and collision checking.
     """
 
     def __init__(
         self,
-        link_lengths: Optional[List[float]] = None,
+        robot: Optional[UR5RobotModel] = None,
         base_position: Tuple[float, float, float] = (0, 0, 0),
     ):
         """
         Initialize the robot visualizer.
 
         Args:
-            link_lengths: List of 6 link lengths [d1, a2, a3, d4, d5, d6]
-                         If None, uses default UR5-like dimensions
-            base_position: (x, y, z) position of robot base
+            robot: Robot model exposing ``link_positions(q)`` (defaults to ``UR5RobotModel()``)
+            base_position: (x, y, z) offset applied to all rendered link positions
         """
-        if link_lengths is None:
-            # Default UR5-like link lengths (simplified)
-            self.link_lengths = [0.089, 0.425, 0.392, 0.109, 0.095, 0.082]
-        else:
-            self.link_lengths = link_lengths
-
-        self.base = np.array(base_position)
+        self._robot = UR5RobotModel() if robot is None else robot
+        self.base = np.array(base_position, dtype=float)
 
     def compute_joint_positions(self, q: np.ndarray) -> np.ndarray:
-        """
-        Compute 3D positions of all joints for visualization.
-
-        This is a simplified model for visualization purposes.
-        Uses a standard 6R configuration similar to UR robots.
-
-        Args:
-            q: Joint angles, shape (6,)
-
-        Returns:
-            Joint positions, shape (7, 3) - base + 6 joints
-        """
-        d1, a2, a3, d4, d5, d6 = self.link_lengths
-
-        # Initialize with base position
-        positions = [self.base.copy()]
-
-        # Current transformation (cumulative)
-        pos = self.base.copy()
-
-        # Joint 1 - Rotation about Z (vertical)
-        pos = pos + np.array([0, 0, d1])
-        positions.append(pos.copy())
-
-        # Joint 2 - Rotation about Y (shoulder)
-        c1, s1 = np.cos(q[0]), np.sin(q[0])
-        c2, s2 = np.cos(q[1]), np.sin(q[1])
-
-        # Link 2 direction in world frame
-        link2_local = np.array([a2 * c2, 0, a2 * s2])
-        link2_world = np.array([
-            c1 * link2_local[0] - s1 * link2_local[1],
-            s1 * link2_local[0] + c1 * link2_local[1],
-            link2_local[2]
-        ])
-        pos = pos + link2_world
-        positions.append(pos.copy())
-
-        # Joint 3 - Rotation about Y (elbow)
-        c23, s23 = np.cos(q[1] + q[2]), np.sin(q[1] + q[2])
-        link3_local = np.array([a3 * c23, 0, a3 * s23])
-        link3_world = np.array([
-            c1 * link3_local[0] - s1 * link3_local[1],
-            s1 * link3_local[0] + c1 * link3_local[1],
-            link3_local[2]
-        ])
-        pos = pos + link3_world
-        positions.append(pos.copy())
-
-        # Joints 4, 5, 6 - Wrist (simplified as small offsets)
-        # For visualization, we'll add small segments
-        _c4, _s4 = np.cos(q[3]), np.sin(q[3])
-        wrist_offset = np.array([
-            c1 * d4 * c23,
-            s1 * d4 * c23,
-            d4 * s23
-        ])
-        pos = pos + wrist_offset * 0.3
-        positions.append(pos.copy())
-
-        # Joint 5
-        pos = pos + wrist_offset * 0.3
-        positions.append(pos.copy())
-
-        # Joint 6 (end effector)
-        pos = pos + wrist_offset * 0.4
-        positions.append(pos.copy())
-
-        return np.array(positions)
+        """Return 3D world-space link chain points for ``q`` from ``robot.link_positions(q)``."""
+        return self._robot.link_positions(q) + self.base
 
     def plot_configuration(
         self,

@@ -1,7 +1,7 @@
 """
 Tests for the UR5 robot model (core/robot_model.py).
 
-The RobotModel ABC defines the minimal interface a motion planner needs:
+The RobotModel protocol defines the minimal interface a motion planner needs:
   - dof()             — how many joints?
   - joint_limits()    — what are the valid ranges?
   - fk(q)             — where is the end-effector?
@@ -25,8 +25,8 @@ from core.robot_model import UR5RobotModel
 
 @pytest.fixture
 def robot():
-    """Default UR5 with OPW kinematics and no collision manager."""
-    return UR5RobotModel(use_opw=True, collision_manager=None)
+    """Default UR5 with one FK/IK chain and no collision manager."""
+    return UR5RobotModel(collision_manager=None)
 
 
 @pytest.fixture
@@ -132,7 +132,7 @@ def test_link_positions_ee_matches_fk(robot, q_test):
     """The last link position must match the FK end-effector translation.
 
     link_positions and fk must agree on where the end-effector is —
-    they use the same OPW kinematics under the hood.
+    they use the same joint chain under the hood.
     """
     positions = robot.link_positions(q_test)
     T = robot.fk(q_test)
@@ -196,16 +196,14 @@ def test_link_transforms_ee_matches_forward_kinematics(urdf_kin):
 # API contract tests — prevent regression on IKSolver and smooth_path signatures
 # ---------------------------------------------------------------------------
 
-def test_ik_solver_requires_two_args():
-    """IKSolver.__init__ must require robot AND ik_solver — not just robot."""
+def test_ik_solver_defaults_to_the_robot_chain():
+    """A supplied candidate solver is optional; default IK shares the robot chain."""
     import inspect
 
     from core.pose_utils import IKSolver
     sig = inspect.signature(IKSolver.__init__)
-    params = [p for p in sig.parameters if p != 'self']
-    assert len(params) >= 2, \
-        f"IKSolver.__init__ must accept at least 2 args (robot, ik_solver), got: {params}"
-    assert 'ik_solver' in params, f"IKSolver must have ik_solver param, got: {params}"
+    assert 'robot' in sig.parameters
+    assert sig.parameters['ik_solver'].default is None
 
 
 def test_smooth_path_kwargs():
@@ -219,26 +217,3 @@ def test_smooth_path_kwargs():
         f"smooth_path must have shortcut_iterations param, got: {params}"
     assert 'iterations' not in params, \
         "smooth_path does not have iterations= param (use shortcut_iterations=)"
-
-
-def test_opw_fk_ik_roundtrip_and_link_positions(robot):
-    """OPW FK, IK, and link_positions must remain consistent and handle unreachable poses."""
-    opw = robot._opw_kinematics
-    q = np.array([0.4, -1.1, 0.9, -0.7, 0.5, -0.3])
-    T = opw.forward_kinematics(q)
-    pos = opw.link_positions(q)
-    assert pos.shape == (5, 3)
-    assert np.allclose(pos[0], [0.0, 0.0, 0.0], atol=1e-12)
-    assert np.allclose(pos[-1], T[:3, 3], atol=1e-12)
-
-    sols = opw.inverse_kinematics(T)
-    assert sols.shape == (8, 6)
-    valid = [s for s in sols if not np.any(np.isnan(s))]
-    assert len(valid) > 0
-    assert any(np.allclose(opw.forward_kinematics(s), T, atol=1e-6) for s in valid)
-
-    T_far = np.eye(4)
-    T_far[:3, 3] = [10.0, 10.0, 10.0]
-    sols_far = opw.inverse_kinematics(T_far)
-    assert sols_far.shape == (8, 6)
-    assert np.all(np.isnan(sols_far))

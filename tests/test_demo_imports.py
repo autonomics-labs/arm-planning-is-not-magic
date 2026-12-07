@@ -1,32 +1,23 @@
 """
-Smoke tests for demo scripts — verify they import cleanly and define main().
-
-These tests catch:
-- Wrong API calls (wrong kwargs, renamed methods, missing args)
-- Missing imports
-- Syntax errors
-
-We do NOT run main() since demos are interactive. We import the module
-with heavy deps (OMPL, meshcat, pybullet) mocked out.
-
-Implementation note on ruckig:
-  ruckig is a C extension. C extensions cannot be safely evicted from
-  sys.modules and re-imported in the same process (CPython aborts on the
-  second PyInit call). We therefore mock ruckig *before* any demo imports
-  it, and never evict the mock. All other local packages (demos, planners,
-  parameterization, core) are evicted and freshly imported per test so that
-  cross-test state pollution is avoided.
+Smoke tests for demo scripts — verify they import cleanly, define main(),
+do not duplicate shared helpers, and keep collision vs drawn Scene obstacles aligned.
 """
+
 import importlib
+import inspect
 import sys
 import types
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
+
+from core.collision_manager import Box, Cylinder, Sphere
 
 # ---------------------------------------------------------------------------
 # Heavy-dep mocks
 # ---------------------------------------------------------------------------
+
 
 def _make_ompl_mock():
     """Build a minimal ompl mock that satisfies planner imports."""
@@ -47,7 +38,6 @@ def _make_meshcat_mock():
 def _make_ruckig_mock():
     """Mock the ruckig C extension so it is never imported as a real .so."""
     mock = MagicMock()
-    # Ruckig classes accessed by RuckigTimeParameterizer
     mock.Ruckig = MagicMock()
     mock.InputParameter = MagicMock()
     mock.OutputParameter = MagicMock()
@@ -60,9 +50,6 @@ def _make_ruckig_mock():
 # Module eviction and demo import helper
 # ---------------------------------------------------------------------------
 
-# Evict local pure-Python demo/visualization modules so mocks don't leak into
-# later tests, while never evicting C-extension-backed packages (numpy, scipy,
-# toppra, ruckig, ompl).
 _EVICT_PREFIXES = ("demos", "visualization")
 
 
@@ -77,12 +64,7 @@ def _evict_modules(prefixes=_EVICT_PREFIXES):
 
 
 def _import_demo(module_name: str):
-    """Import a demo module with heavy deps mocked. Returns the module.
-
-    Only the mocked module keys are swapped in sys.modules (not patch.dict over
-    all of sys.modules), so transitive C extensions like scipy/numpy.fft/toppra
-    are never evicted and reloaded.
-    """
+    """Import a demo module with heavy deps mocked. Returns the module."""
     _evict_modules()
 
     mocks = {
@@ -90,14 +72,13 @@ def _import_demo(module_name: str):
         "meshcat.geometry": MagicMock(),
         "meshcat.transformations": MagicMock(),
         "yourdfpy": MagicMock(),
-        "pybullet": MagicMock(),
-        "pybullet_data": MagicMock(),
         "ruckig": _make_ruckig_mock(),
     }
     evict_after = list(_EVICT_PREFIXES)
     try:
         import ompl  # noqa: F401
     except ImportError:
+        _evict_modules(("planners",))
         mocks.update({
             "ompl": _make_ompl_mock(),
             "ompl.base": MagicMock(),
@@ -121,7 +102,7 @@ def _import_demo(module_name: str):
 
 
 # ---------------------------------------------------------------------------
-# Demo list
+# Demo list (Meshcat standardized — PyBullet demos 06/07 deleted)
 # ---------------------------------------------------------------------------
 
 DEMOS = [
@@ -130,17 +111,11 @@ DEMOS = [
     "demos.03_compare_planners",
     "demos.04_collision_demo",
     "demos.05_visualization_demo",
-    "demos.06_pybullet_visualization",
-    "demos.07_multi_planner_visualization",
     "demos.08_meshcat_visualization",
     "demos.09_meshcat_collision_planning",
     "demos.10_meshcat_multi_planner",
 ]
 
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("demo", DEMOS)
 def test_demo_imports_cleanly(demo):
@@ -150,19 +125,73 @@ def test_demo_imports_cleanly(demo):
 
 
 @pytest.mark.parametrize("demo", DEMOS)
-def test_demo_has_main(demo):
-    """Each demo must define a main() function."""
+def test_demo_has_main_and_headless_flag(demo):
+    """Each demo must define callable main() and wire --headless support."""
     mod = _import_demo(demo)
-    assert hasattr(mod, "main"), f"{demo} must define main()"
-    assert callable(mod.main), f"{demo}.main must be callable"
+    assert hasattr(mod, "main") and callable(mod.main)
+    src = inspect.getsource(mod.main)
+    assert "--headless" in src, f"{demo} must accept --headless for CI execution"
+
+
+@pytest.mark.parametrize("demo", DEMOS)
+def test_no_duplicated_demo_helpers(demo):
+    """Demos must share planners.benchmark/print_comparison_table rather than copy-pasting."""
+    mod = _import_demo(demo)
+    for forbidden in ("run_planner", "run_all_planners", "print_comparison_table", "compute_path_length"):
+        defined_locally = (
+            hasattr(mod, forbidden)
+            and getattr(getattr(mod, forbidden), "__module__", None) == mod.__name__
+        )
+        assert not defined_locally, f"{demo} defines duplicate helper {forbidden}()"
+
+
+@pytest.mark.parametrize(
+    "module_name",
+    [
+        "demos.08_meshcat_visualization",
+        "demos.09_meshcat_collision_planning",
+        "demos.10_meshcat_multi_planner",
+    ],
+)
+def test_scene_collision_shapes_equal_drawn_shapes(module_name):
+    """Acceptance criterion (#41): every obstacle drawn in a demo equals its collision shape."""
+    mod = _import_demo(module_name)
+    assert hasattr(mod, "SCENE"), f"{module_name} must define SCENE"
+
+    drawn = []
+
+    class _RecorderViz:
+        def add_box(self, center, size, color=None):
+            drawn.append(("box", tuple(center), tuple(size)))
+            return "box"
+
+        def add_sphere(self, center, radius, color=None):
+            drawn.append(("sphere", tuple(center), float(radius)))
+            return "sphere"
+
+        def add_cylinder(self, center, radius, height, color=None):
+            drawn.append(("cylinder", tuple(center), float(radius), float(height)))
+            return "cylinder"
+
+    mod.SCENE.draw(_RecorderViz())
+    collision_specs = []
+    for shape in mod.SCENE.collision_shapes:
+        if isinstance(shape, Box):
+            collision_specs.append(("box", tuple(float(v) for v in shape.center), tuple(float(v) for v in shape.size)))
+        elif isinstance(shape, Sphere):
+            collision_specs.append(("sphere", tuple(float(v) for v in shape.center), float(shape.radius)))
+        elif isinstance(shape, Cylinder):
+            collision_specs.append(
+                ("cylinder", tuple(float(v) for v in shape.center), float(shape.radius), float(shape.height))
+            )
+
+    assert len(drawn) == len(mod.SCENE.collision_shapes) > 0
+    assert drawn == collision_specs
 
 
 @pytest.mark.ompl
 def test_demo08_obstacles_wired_and_collision_free():
     """Demo 08 drawn obstacles must match its collision shapes and yield a valid path."""
-    import numpy as np
-
-    from core.collision_manager import Box, ShapeCollisionManager, Sphere
     from core.path_smoothing import smooth_path
     from core.pose_utils import IKSolver
     from core.robot_model import UR5RobotModel
@@ -170,27 +199,30 @@ def test_demo08_obstacles_wired_and_collision_free():
     from planners import OMPLPlanner
 
     mod = _import_demo("demos.08_meshcat_visualization")
-    assert hasattr(mod, "OBSTACLES") and len(mod.OBSTACLES) == 2
-
-    shapes = [obs["collision"] for obs in mod.OBSTACLES]
+    shapes = mod.SCENE.collision_shapes
     assert any(isinstance(s, Box) for s in shapes)
     assert any(isinstance(s, Sphere) for s in shapes)
 
-    robot = UR5RobotModel(use_opw=True)
-    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=shapes))
+    robot = UR5RobotModel()
+    mod.SCENE.apply_collision(robot)
     space = JointStateSpace(robot)
 
     q_start = next(q for q in mod.SAFE_START_CONFIGS if not robot.in_collision(q))
     T_goal = np.eye(4)
     T_goal[:3, 3] = np.array([0.4, 0.3, 0.5])
-    q_goal = IKSolver(robot, robot._opw_kinematics).solve(
+    q_goal = IKSolver(robot).solve(
         T_goal, reference_q=q_start, collision_check=robot.in_collision
     )
     assert q_goal is not None and not robot.in_collision(q_goal)
 
     path = OMPLPlanner(space, "RRT-Connect", seed=42).plan(q_start, q_goal, timeout=10.0)
     assert path is not None and len(path) >= 2
-    smoothed = smooth_path(path, collision_check=robot.in_collision, shortcut_iterations=50)
+    smoothed = smooth_path(
+        path,
+        collision_check=robot.in_collision,
+        shortcut_iterations=50,
+        joint_limits=robot.joint_limits(),
+    )
     assert not any(robot.in_collision(q) for q in smoothed)
 
 
@@ -203,9 +235,18 @@ def test_demo08_obstacles_wired_and_collision_free():
 )
 def test_meshcat_demos_use_dynamic_visualizer_url(module_name):
     """Demos 09 and 10 must print viz.url rather than a hard-coded localhost:7000 URL."""
-    import inspect
-
     mod = _import_demo(module_name)
     src = inspect.getsource(mod.main)
     assert "viz.url" in src
     assert "localhost:7000" not in src
+
+
+def test_robot_visualizer_uses_robot_link_positions():
+    """RobotVisualizer delegates FK to robot.link_positions(q) rather than separate DH math."""
+    from core.robot_model import UR5RobotModel
+    from visualization.robot_visualizer import RobotVisualizer
+
+    robot = UR5RobotModel()
+    viz = RobotVisualizer(robot, base_position=(0.1, -0.2, 0.3))
+    q = np.array([0.2, -0.8, 0.6, -0.5, 0.4, 0.1])
+    assert np.allclose(viz.compute_joint_positions(q), robot.link_positions(q) + np.array([0.1, -0.2, 0.3]))
