@@ -177,27 +177,28 @@ def _grown(shape, factor):
 
 
 def _oracle(manager, q, n=200):
-    """(in collision?, margin): dense sampling of every capsule axis; margin = distance from
-    the decision boundary, so only clear-cut cases are compared."""
-    p, radii = ROBOT.link_positions(q), manager.link_radii
+    """(in collision?, margin): dense sampling of every capsule axis (the chain, then the joint
+    housings); margin = distance from the decision boundary, so only clear-cut cases are compared."""
+    starts, ends = ROBOT.capsule_segments(q)
+    radii = np.concatenate((manager.link_radii, manager._housing_radii))
     margin = np.inf
     for k, radius in enumerate(radii):
-        samples = _sampled_points(p[k], p[k + 1], n)
-        spacing = np.linalg.norm(p[k + 1] - p[k]) / (n - 1)
+        samples = _sampled_points(starts[k], ends[k], n)
+        spacing = np.linalg.norm(ends[k] - starts[k]) / (n - 1)
         for shape in manager.shapes:
             gap = shape.distance_to_points(samples).min() - radius
             if gap <= 0:
                 return True, -gap
             margin = min(margin, gap - spacing / 2)
-        if manager.floor_z is not None and k >= 2:
-            gap = min(p[k][2], p[k + 1][2]) - radius - manager.floor_z
+        if manager.floor_z is not None and k in manager._floor_capsules:
+            gap = min(starts[k][2], ends[k][2]) - radius - manager.floor_z
             if gap < 0:
                 return True, -gap
             margin = min(margin, gap)
     if manager.self_collision:
-        for a, b in manager._self_pairs_list:
-            gap = segment_segment_distance(p[a].tolist(), p[a + 1].tolist(),
-                                           p[b].tolist(), p[b + 1].tolist()) - radii[a] - radii[b]
+        for a, b in manager._self_pairs_list + manager._housing_pairs:
+            gap = segment_segment_distance(starts[a].tolist(), ends[a].tolist(),
+                                           starts[b].tolist(), ends[b].tolist()) - radii[a] - radii[b]
             if gap <= 0:
                 return True, -gap
             margin = min(margin, gap)

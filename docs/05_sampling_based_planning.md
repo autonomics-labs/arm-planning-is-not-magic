@@ -305,7 +305,7 @@ thin obstacle.
 <edge-tunnel data-edge-step="0.5"><em>Interactive edge-check widget: open this chapter on the course website to use it.</em></edge-tunnel>
 
 > [!TIP]
-> **Break it.** Change ONE planner knob at a time on a UR5 with a `6 cm` slab `Box([0.24, 0.22, 0.4], [0.4, 0.06, 0.3])` blocking the straight path between `q0 = [0, -pi/2, pi/2, -pi/2, -pi/2, 0]` and `q1 = [pi/2, -pi/2, pi/2, -pi/2, -pi/2, 0]`.
+> **Break it.** Change ONE planner knob at a time on a UR5 with a `6 cm` slab `Box([0.24, 0.27, 0.4], [0.4, 0.06, 0.3])` blocking the straight path between `q0 = [0, -pi/2, pi/2, -pi/2, -pi/2, 0]` and `q1 = [pi/2, -pi/2, pi/2, -pi/2, -pi/2, 0]`.
 >
 > 1. **Change:** Set `goal_bias=1.0` instead of the snippet's `0.1` (`rrt`'s default is `0.2`) in `planners.scratch.rrt(..., max_iters=500, seed=1)`. **Predict:** What happens when every single sample aims straight at `q_goal`? **Then run:**
 >    ```bash
@@ -316,7 +316,7 @@ thin obstacle.
 >    from core.state_space import JointStateSpace
 >    from planners.scratch import rrt
 >    robot = UR5RobotModel()
->    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3]))]))
+>    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3]))]))
 >    space = JointStateSpace(robot)
 >    q0 = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 >    q1 = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
@@ -335,7 +335,7 @@ thin obstacle.
 >    from core.state_space import JointStateSpace
 >    from planners import ScratchPlanner
 >    robot = UR5RobotModel()
->    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3]))]))
+>    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3]))]))
 >    space = JointStateSpace(robot)
 >    q0 = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 >    q1 = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])

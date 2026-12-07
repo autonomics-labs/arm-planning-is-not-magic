@@ -162,7 +162,7 @@ for n in [100, 1_000, 10_000, 100_000]:
 # Part 2: a real scratch RRT among demo 00's obstacles. How much of its time is nearest()?
 robot = UR5RobotModel(collision_manager=None)
 robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[
-    Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3])),
+    Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3])),
     Box(np.array([0.15, 0.38, 0.38]), np.array([0.06, 0.08, 0.55])),
     Sphere(np.array([0.3, 0.3, 0.42]), 0.07)]))
 space = JointStateSpace(robot)

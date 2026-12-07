@@ -86,7 +86,7 @@ def test_same_seed_produces_identical_paths():
             "from core.state_space import JointStateSpace; "
             "from planners import OMPLPlanner; "
             "robot = UR5RobotModel(); "
-            "obs = Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3])); "
+            "obs = Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3])); "
             "robot.set_collision_manager(ShapeCollisionManager(robot, [obs])); "
             "space = JointStateSpace(robot); "
             "q0 = np.array([0.0, -np.pi/2, np.pi/2, -np.pi/2, -np.pi/2, 0.0]); "

@@ -2,7 +2,7 @@
 """
 Demo 00 (start here): Meshcat Collision-Aware Planning.
 
-Plans a collision-free trajectory around real obstacles using RRT-Connect.
+Plans a collision-free trajectory around three obstacles using RRT-Connect.
 Obstacles are defined once in ``SCENE`` and shared between the collision manager
 (so the planner avoids them) and Meshcat (so you can see them in the browser).
 
@@ -44,7 +44,7 @@ Q_GOAL = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0
 SCENE = Scene(
     obstacles=[
         SceneObstacle(
-            shape=Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3])),
+            shape=Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3])),
             color=(0.9, 0.2, 0.2, 0.75),
             label="diagonal slab",
         ),

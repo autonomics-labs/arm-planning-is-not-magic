@@ -105,14 +105,16 @@ Common representations:
 
 ![UR5 arm modeled as link capsules around workspace obstacles with per-capsule clearance values](figures/04_collision_capsules.png)
 
-*What to notice: each UR5 link is inflated from its bone segment by its URDF cylinder radius; negative clearance signals overlap, and the smallest clearance across all capsules measures proximity to collision.*
+*What to notice: each UR5 link is inflated from its bone segment by a radius that encloses Universal Robots' collision mesh for that link; negative clearance signals overlap, and the smallest clearance across all capsules measures proximity to collision.*
 
 ### 4.3 How this repo does it: capsules and distances
 
 Open [`core/collision_manager.py`](../core/collision_manager.py). One idea runs the whole file:
 
 > The robot is a chain of **capsules** (a line segment with a radius, like a sausage): 8 capsules spanning
-> the 9 points of the UR5's collision skeleton.
+> the 9 points of the UR5's collision skeleton, plus 6 short capsules over the joint housings, where the real
+> arm bulges out past the chain (the elbow and the wrists). Together they enclose Universal Robots' own collision
+> mesh of every link, and a test checks every vertex (`tests/test_ur5_meshes.py`).
 > A configuration collides when some capsule's axis gets closer to something than its radius.
 
 So every check is the same question, `distance(segment, thing) <= radius`, asked about four kinds of "thing":
@@ -186,7 +188,7 @@ $$
 Done exactly, or conservatively with bounds on how far any point of the robot can move per radian (Schwarzer, Saha
 & Latombe 2005), it:
 
-* Cannot miss a collision
+* Cannot miss a collision *of the model* (it is only as safe as the shapes it checks: see the quiz on capsules below)
 * Costs more per edge
 
 Most planners, including MoveIt's OMPL pipeline and this repo, still check edges discretely at a fixed resolution.
@@ -260,8 +262,9 @@ Tradeoffs:
 * More interpolation → safer → slower
 * Less interpolation → faster → riskier
 
-This leads to false negatives: an edge reported free that actually clips an obstacle between two samples. (False
-positives come from somewhere else: capsules that are fatter than the real links.)
+This leads to false negatives: an edge reported free that actually clips an obstacle between two samples. (The
+other sources are the model's shape: a capsule thinner than the real link causes false negatives, and one fatter
+causes false positives. This repo's capsules enclose the real links, so they only cause the second kind.)
 
 > Resolution is a tradeoff you choose, not a guarantee: a returned path is only as safe as the edge step it was
 > checked at. The answer is deterministic: the same edge at the same step gets the same verdict every time.
@@ -336,11 +339,11 @@ python demos/04_collision_checking.py --headless
 >    robot = UR5RobotModel()
 >    q = np.array([0.0, -1.2, 1.2, -1.57, -1.57, 0.0])
 >    sphere = Sphere(robot.fk(q)[:3, 3] + np.array([0.03, 0.0, 0.0]), radius=0.01)
->    print("real radii:", ShapeCollisionManager(robot, [sphere]).in_collision(q))
+>    print("model radii:", ShapeCollisionManager(robot, [sphere]).in_collision(q))
 >    print("zero radii:", ShapeCollisionManager(robot, [sphere], link_radii=np.zeros(8)).in_collision(q))
 >    '
 >    ```
->    **You should see:** `real radii: True` and `zero radii: False` — shrinking the capsules to zero lets objects thinner than the physical wrist clip the robot undetected.
+>    **You should see:** `model radii: True` and `zero radii: False` — shrinking the capsules to zero lets objects thinner than the physical wrist clip the robot undetected.
 >
 > 2. **Change:** Pass `floor_z=None` when testing `q_low = [0.0, 0.6, 0.3, -1.57, -1.57, 0.0]`, where FK puts the end-effector at `z ≈ -0.583 m`. **Predict:** Does disabling `floor_z` turn an illegal underground pose valid? **Then run:**
 >    ```bash
@@ -399,7 +402,7 @@ from its axis segment to the shape's surface drops to the capsule radius, long b
 <details>
 <summary><strong>Are capsules an exact model of the links?</strong></summary>
 
-**No, an approximation.** Capsules that enclose the real links are conservative: they can report a collision the real arm would not have, but they don't miss one. A capsule that is too thin can miss.
+**No, an approximation, and a deliberately conservative one.** Every capsule is sized so that, together, they enclose Universal Robots' own collision mesh of each link, and a test checks every mesh vertex. So the checker can report a collision the real arm would not have (207 of 10,000 random poses in demo 00's scene), but it does not miss one (0 of 10,000, checked against the meshes with FCL). A capsule that is too thin *can* miss: this chapter used to have exactly that bug ([#86](https://github.com/autonomics-labs/arm-planning-is-not-magic/issues/86)).
 
 </details>
 
@@ -434,7 +437,8 @@ from its axis segment to the shape's surface drops to the capsule radius, long b
    live?
 
 3. **Margins on the radii.** Break it 1 shows a zero radius letting a thin obstacle through. Real links also differ
-   a little from their model (calibration, cables, a gripper). What would you add to `link_radii` to stay safe despite
+   from their model. This repo's capsules enclose UR's meshes, but a real cell adds a gripper, cables and calibration
+   error. What would you add to `link_radii` to stay safe despite
    small modelling errors, and what does a bigger margin cost the planner in a narrow passage?
 
 ---

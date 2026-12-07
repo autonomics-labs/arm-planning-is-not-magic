@@ -331,10 +331,10 @@ def self_collision_pairs(link_lengths: Sequence[float], radii: Sequence[float]) 
     return np.array([(i, j) for i in range(n) for j in range(i + 1, n) if not always_touch(i, j)])
 
 
-def _capsule_boxes(points, radii):
-    """Axis-aligned box (lo, hi) around each capsule points[k] -> points[k + 1], radius radii[k]."""
+def _capsule_boxes(starts, ends, radii):
+    """Axis-aligned box (lo, hi) around each capsule starts[k] -> ends[k], radius radii[k]."""
     boxes = []
-    for (ax, ay, az), (bx, by, bz), r in zip(points, points[1:], radii):
+    for (ax, ay, az), (bx, by, bz), r in zip(starts, ends, radii):
         boxes.append(((min(ax, bx) - r, min(ay, by) - r, min(az, bz) - r),
                       (max(ax, bx) + r, max(ay, by) + r, max(az, bz) + r)))
     return boxes
@@ -377,7 +377,11 @@ class ShapeCollisionManager(CollisionManager):
         floor_z: height of the floor, or None for no floor. The base and shoulder capsules
             are never checked against it: joint 1 only spins them about the vertical axis, so
             their height never changes; they sit on the table by design.
-        link_radii: override the robot's capsule radii.
+
+    A robot may also have joint-housing capsules (``capsule_segments`` and ``housings``, as the
+    UR5 does): short capsules fixed to a link where the real arm bulges out past the chain
+    capsules, e.g. the elbow. They are checked like any other capsule.
+        link_radii: override the robot's chain-capsule radii (the joint housings keep theirs).
         log_size: how many recent collisions to remember (older ones drop off).
     """
 
@@ -394,6 +398,18 @@ class ShapeCollisionManager(CollisionManager):
         lengths = np.linalg.norm(np.diff(home, axis=0), axis=1)
         self._self_pairs = self_collision_pairs(lengths, self.link_radii)
         self._self_pairs_list = self._self_pairs.tolist()      # Python ints: fast to loop over
+
+        # Joint housings (#86). A housing sits on a joint, so it touches the capsules of its own
+        # link and of the next link by design: check it only against links 2 or more joints away.
+        n = len(lengths)
+        self._housing_radii, self._housing_pairs = np.zeros(0), []
+        self._floor_capsules = list(range(2, n))
+        if hasattr(robot_model, "capsule_segments"):
+            housing_links, self._housing_radii = robot_model.housings
+            links = list(robot_model.CAPSULE_LINKS) + list(housing_links)
+            self._housing_pairs = [(a, b) for b in range(n, len(links)) for a in range(b)
+                                   if abs(links[a] - links[b]) >= 2]
+            self._floor_capsules += [n + h for h, link in enumerate(housing_links) if link >= 2]
         self.collision_log = deque(maxlen=log_size)
 
     @property
@@ -411,8 +427,12 @@ class ShapeCollisionManager(CollisionManager):
         self.collision_log.clear()
 
     def in_collision(self, q: np.ndarray) -> bool:
-        points = np.asarray(self.robot.link_positions(q), dtype=float)
-        p1, p2, radii = points[:-1], points[1:], self.link_radii   # capsule k: p1[k] -> p2[k]
+        if len(self._housing_radii):                               # chain capsules, then housings
+            p1, p2 = self.robot.capsule_segments(q)
+            radii = np.concatenate((self.link_radii, self._housing_radii))
+        else:
+            points = np.asarray(self.robot.link_positions(q), dtype=float)
+            p1, p2, radii = points[:-1], points[1:], self.link_radii   # capsule k: p1[k] -> p2[k]
 
         # Every check below is two-phase, like real collision libraries (FCL, Bullet):
         #   broadphase  - compare cheap axis-aligned bounding boxes, drop pairs that are far apart;
@@ -421,13 +441,13 @@ class ShapeCollisionManager(CollisionManager):
         # broadphase does nearly all the work. It compares a handful of tiny boxes, and for
         # that little arithmetic NumPy's per-call overhead costs more than the math itself,
         # so the boxes are plain Python floats; the narrowphase stays vectorized.
-        corners, r = points.tolist(), radii.tolist()
-        caps = _capsule_boxes(corners, r)                          # caps[k] = (lo, hi)
+        starts, ends, r = p1.tolist(), p2.tolist(), radii.tolist()
+        caps = _capsule_boxes(starts, ends, r)                     # caps[k] = (lo, hi)
 
         # Floor: a capsule's lowest point is its lower endpoint minus its radius. Skip the
         # base and shoulder capsules (0 and 1): their height is fixed, they sit on the table.
         if self.floor_z is not None:
-            for k in range(2, len(caps)):
+            for k in self._floor_capsules:
                 if caps[k][0][2] < self.floor_z:
                     return self._hit(q, p1[k], p2[k], radii[k], "floor")
 
@@ -452,9 +472,9 @@ class ShapeCollisionManager(CollisionManager):
 
         # Self: capsule pairs that are not neighbours. Same broadphase, then exact distance.
         if self.self_collision:
-            for a, b in self._self_pairs_list:
+            for a, b in self._self_pairs_list + self._housing_pairs:
                 if _boxes_overlap(*caps[a], *caps[b]) and segment_segment_distance(
-                        corners[a], corners[a + 1], corners[b], corners[b + 1]) <= r[a] + r[b]:
+                        starts[a], ends[a], starts[b], ends[b]) <= r[a] + r[b]:
                     return self._hit(q, p1[a], p2[a], radii[a], "self")
 
         return False

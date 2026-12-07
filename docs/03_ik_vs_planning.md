@@ -220,6 +220,7 @@ Two shoulder sides × two wrist bends × two elbow sides gives **up to eight** b
 *Try it:* predict how many arms can put the tool on the axes, then press **Show IK ghosts**. Each translucent arm is one branch that `URKinematics` returned (exported from Python, not recomputed in the browser). Click a branch and the tool-to-target readout drops to 0.0 mm.
 **What you're looking at:** Universal Robots' own UR5 meshes ([robots/ur5/meshes/NOTICE](../robots/ur5/meshes/NOTICE)), for display only.
 Planning never sees them: collision checking uses the simple capsule model of [Chapter 4](04_collision_checking.md).
+Those capsules are sized to enclose these meshes, so a planned path keeps the drawn arm clear of every obstacle.
 
 The guarantee is numerical agreement with **this URDF model**, not calibration accuracy for a physical arm. Regression tests sample 1,000 in-limit configurations and require every returned branch's FK to agree with the target position and rotation matrix within `1e-9`.
 

@@ -25,7 +25,7 @@ from core.state_space import JointStateSpace
 Q_START = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 Q_GOAL = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 OBSTACLES = [
-    Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3])),
+    Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3])),
     Box(np.array([0.15, 0.38, 0.38]), np.array([0.06, 0.08, 0.55])),
     Sphere(np.array([0.3, 0.3, 0.42]), 0.07),
 ]
