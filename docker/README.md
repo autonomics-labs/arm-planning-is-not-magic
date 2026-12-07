@@ -78,7 +78,7 @@ docker compose build
 - **Base Image**: Ubuntu 22.04
 - **Python**: 3.10+
 - **System Packages**: OMPL (libompl-dev), Eigen3, build tools
-- **Python Packages**: numpy, scipy, toppra, ruckig, matplotlib, ompl (pip wheel), meshcat, yourdfpy, pybullet, pytest
+- **Python Packages**: numpy, scipy, toppra, ruckig, matplotlib, ompl (pip wheel), meshcat, yourdfpy, pytest
 
 ## Troubleshooting
 

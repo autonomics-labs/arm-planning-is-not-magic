@@ -8,5 +8,3 @@ scipy>=1.7
 
 # OMPL ships pip wheels for Linux and macOS 15+ (Python 3.10-3.13). Windows: use WSL2 or Docker.
 ompl>=2.0.1
-
-# Optional, only for demos 06/07: pip install pybullet

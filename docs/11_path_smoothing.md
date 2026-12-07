@@ -62,7 +62,7 @@ After shortcutting, you have fewer waypoints — but the path is still **piecewi
 
 These corners matter because:
 
-* The **velocity at a corner is mathematically zero** if you want to respect acceleration limits — the robot must stop, reverse direction, restart.
+* To follow a corner **exactly**, the velocity there must be zero if you want to respect acceleration limits: the robot must stop, turn, and restart. `ToppraTimeParameterizer(mode="stop_at_waypoints")` does precisely this at every waypoint.
 * In practice, controllers either ignore corners (causing constraint violations) or interpolate through them (creating trajectories that don't follow the planned geometry).
 
 Shortcutting reduces waypoint count; it does not remove the angular nature of the path.
@@ -73,7 +73,7 @@ Shortcutting reduces waypoint count; it does not remove the angular nature of th
 
 Spline fitting converts the piecewise-linear path into a **smooth curve** that passes through (or near) the waypoints.
 
-In `core/path_smoothing.py`, `spline_smoothing()` uses `scipy.interpolate` B-splines per joint axis. The output is a dense, smooth array of configurations that can be re-sampled at any resolution.
+In `core/path_smoothing.py`, `spline_smoothing()` fits `scipy.interpolate` B-splines per joint axis: cubic when there are 4 or more waypoints, and quadratic for the common 3-waypoint shortcut, so even a single corner gets rounded. The output is a dense, smooth array of configurations (100 by default) that can be re-sampled at any resolution.
 
 ### Why This Matters for Time Parameterization
 
@@ -98,7 +98,7 @@ Spline fitting pulls the path away from the waypoints. A spline through a tight 
 * Overshoot into regions that were not checked for collisions (dangerous)
 * Create a longer arc when the original waypoints already formed a near-direct line (wasteful)
 
-This is why `path_smoothing.py` includes `_fix_collisions()`: after spline fitting, every point on the smoothed path is re-checked. If the spline introduced collisions, the code falls back to a linear interpolation of the original path at the same density.
+This is why `path_smoothing.py` includes `_fix_collisions()`: after spline fitting, every edge of the smoothed path is re-checked at `step_size` resolution, against the collision checker **and**, if you pass `joint_limits=robot.joint_limits()`, against the joint limits (a rounded corner can bulge past a limit just as easily as into an obstacle). If anything fails, the code falls back to the shortcut polyline, densely resampled, which was already valid.
 
 Post-processing can create curves where a direct path existed. Smoothing is not free.
 
@@ -106,7 +106,7 @@ Post-processing can create curves where a direct path existed. Smoothing is not 
 
 ## 6. Key Insight: Path Smoothing Never Replans
 
-Shortcutting and spline fitting operate **only within C_free**. Every segment tested by `is_collision_free_segment()` is verified before accepting the shortcut. The spline output is re-validated before use.
+Shortcutting and spline fitting operate **only within C_free**. Every shortcut segment is checked by `_is_path_clear()` before it is accepted, and the spline output is re-validated before use.
 
 This means:
 
@@ -120,7 +120,18 @@ Path smoothing is geometry refinement. **It is not replanning.**
 
 ## 7. What Comes Next
 
-A smooth, shortcut path is ready for time parameterization. The sharp-corner problem is gone, TOPP-RA gets clean derivatives, and the resulting trajectory respects velocity and acceleration limits with minimal artificial slowdowns.
+A smooth, shortcut path is ready for time parameterization. The whole default pipeline is three calls:
+
+```python
+from core.path_smoothing import smooth_path
+from parameterization import ToppraTimeParameterizer
+
+curve = smooth_path(raw_path, collision_check=robot.in_collision,
+                    joint_limits=robot.joint_limits())       # shortcut + checked curve
+t, q = ToppraTimeParameterizer(v_max, a_max).compute(curve)  # one TOPP-RA solve, no stops
+```
+
+TOPP-RA times the curve as **one** curve (its default `mode="smooth"`), so the robot sweeps through the rounded corners instead of stopping at each of the 100 samples. If `smooth_path` had to fall back to the polyline, the sharp corners are still there. TOPP-RA then slows right down at each one, which is exactly what physics requires. See [TOPP-RA, section 12](06_toppra.md) for a side-by-side timing of both modes.
 
 Continue with:
 

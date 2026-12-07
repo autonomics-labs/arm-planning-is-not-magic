@@ -34,19 +34,8 @@ Meshcat browser visualizer. OMPL installs from a prebuilt `pip` wheel, so nothin
 | `planning` | `ompl` | the OMPL planners (`planners/`) and every demo that plans |
 | `meshcat` | `meshcat`, `yourdfpy` | browser 3D visualization (demos 08–10) |
 | `all` | `planning` + `meshcat` | everything above, which is the recommended install |
-| `pybullet` | `pybullet` | demos 06–07 only (see below) |
 | `notebooks` | `ipykernel`, `nbmake`, pinned matplotlib | running and testing the Jupyter notebooks |
 | `test` / `dev` | pytest, coverage / test + all + notebooks + lint tools | contributing (see [CONTRIBUTING.md](../CONTRIBUTING.md)) |
-
-### PyBullet (optional)
-
-Only demos `06_pybullet_visualization.py` and `07_multi_planner_visualization.py` use PyBullet. It is left out
-of `all` because PyBullet only ships wheels for some platforms and Python versions; elsewhere `pip` compiles it
-from source, which needs a C++ compiler and takes several minutes. To install it:
-
-```bash
-pip install -e ".[pybullet]"
-```
 
 ---
 
@@ -62,7 +51,7 @@ OMPL publishes no Windows wheels. Use one of these:
 
 ## Docker (fallback)
 
-The image includes OMPL, Meshcat and PyBullet. From the repo root:
+The image includes OMPL and Meshcat. From the repo root:
 
 ```bash
 cd docker
@@ -118,8 +107,6 @@ python demos/02_toppra_vs_ruckig.py
 python demos/03_compare_planners.py
 python demos/04_collision_demo.py
 python demos/05_visualization_demo.py
-python demos/06_pybullet_visualization.py      # requires [pybullet]
-python demos/07_multi_planner_visualization.py # requires [pybullet]
 python demos/08_meshcat_visualization.py       # opens a browser tab (Meshcat)
 python demos/09_meshcat_collision_planning.py
 python demos/10_meshcat_multi_planner.py
