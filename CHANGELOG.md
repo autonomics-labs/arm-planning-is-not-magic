@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [0.8.0] - 2026-12-07
+
+- Releases travel inside the pull request: `python .github/scripts/release.py bump <patch|minor|major>` sets the version and moves the [Unreleased] entries into a version section, the `release-check` job verifies the PR's release box against them, and Post-Merge only tags and publishes a GitHub Release, never pushing to master (#26)
+
+
 ## [0.7.0] - 2026-12-07
 
 - Replace mismatched OPW IK with exact UR-specific closed-form IK, verified singular/unreachable handling, and executed teaching examples (#33).

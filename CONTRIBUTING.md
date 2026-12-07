@@ -26,6 +26,27 @@ Full suite, including OMPL tests (`[dev]` already includes OMPL through `[all]`;
 pytest tests/
 ```
 
+## Changelog and Releases
+
+Every pull request adds one bullet per change under `## [Unreleased]` in `CHANGELOG.md`.
+
+A release is part of a pull request too: CI never pushes to `master`.
+
+1. Tick exactly one box under **Release** in the PR description: `none`, `patch`, `minor` or `major`.
+2. For `patch`, `minor` or `major`, run this in your branch and commit the two changed files:
+
+   ```bash
+   python .github/scripts/release.py bump minor   # or patch / major
+   ```
+
+   It sets the version in `pyproject.toml` and moves the `[Unreleased]` entries into a new `## [X.Y.Z] - date` section.
+3. The `release-check` job fails if the box, the version and the changelog section disagree.
+4. After the merge, when CI passes on `master`, the Post-Merge workflow creates the tag `vX.Y.Z` and a GitHub Release
+   (sdist, wheel, and that changelog section as notes).
+
+If two PRs bump the version at the same time, the second gets a merge conflict on the version line. Rebase it and run
+`bump` again.
+
 ## How to Add a New Planner
 
 1. Add one entry mapping a display name to the OMPL class in `PLANNERS` in `planners/ompl.py`.
