@@ -78,6 +78,7 @@ class OMPLPlanner:
         algorithm: str = "RRT-Connect",
         step_size: Optional[float] = None,
         seed: Optional[int] = None,
+        edge_step: float = 0.05,
     ):
         """
         Initialize an OMPL planner.
@@ -86,6 +87,10 @@ class OMPLPlanner:
             state_space: JointStateSpace instance
             algorithm: Key in PLANNERS (e.g. "RRT", "RRT-Connect", "RRT*", "PRM", "KPIECE1", "BKPIECE1")
             step_size: Optional max extension step size in radians
+            edge_step: Check every edge for collisions at least every ``edge_step`` radians,
+                the same resolution ``smooth_path`` re-checks a path at. OMPL's own default
+                is 1 % of the space's extent (about 0.3 rad for the UR5's ±2π joints), which lets
+                an edge clip a thin obstacle between two checks.
             seed: Optional process-wide seed for ``ompl.util.RNG.setSeed``.
                 OMPL only honours ``setSeed`` before the first planner/RNG runs in
                 a process; subsequent seeded calls in the same process warn and run
@@ -95,6 +100,8 @@ class OMPLPlanner:
             raise ValueError(
                 f"Unknown planner {algorithm!r}. Available: {list(PLANNERS)}"
             )
+        if not np.isfinite(edge_step) or edge_step <= 0:
+            raise ValueError("edge_step must be finite and > 0")
         if seed is not None and seed < 1:
             raise ValueError("seed must be >= 1 (OMPL ignores seed 0)")
         self.state_space = state_space
@@ -103,6 +110,7 @@ class OMPLPlanner:
         self.algorithm = algorithm
         self.step_size = step_size
         self.seed = seed
+        self.edge_step = float(edge_step)
         self._planner = None
 
     @property
@@ -124,6 +132,8 @@ class OMPLPlanner:
         # Keep a Python reference so the C++ pointer stays alive for si's lifetime.
         self._validity_checker = _StateValidityChecker(si, self.state_space, self.dim)
         si.setStateValidityChecker(self._validity_checker)
+        # OMPL checks an edge every (resolution * maximum extent) radians.
+        si.setStateValidityCheckingResolution(self.edge_step / si.getMaximumExtent())
         si.setup()
         return si
 

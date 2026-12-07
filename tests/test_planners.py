@@ -254,3 +254,34 @@ def test_plan_rejects_approximate_solution():
         assert np.allclose(result[-1], q1, atol=0.1), (
             f"plan() returned a path ending at {result[-1]}, not the goal {q1}"
         )
+
+
+@pytest.mark.ompl
+def test_ompl_paths_are_collision_free_at_the_course_edge_resolution():
+    """OMPL must check its edges as finely as smooth_path re-checks them (every 0.05 rad).
+
+    With OMPL's default resolution (1 % of the extent, about 0.3 rad here), 3 of 20 demo 00 paths
+    clipped the slab between two checks, and smooth_path then refused them (#86 follow-up)."""
+    import importlib.util
+    from pathlib import Path
+
+    demo = Path(__file__).resolve().parents[1] / "demos" / "00_start_here.py"
+    spec = importlib.util.spec_from_file_location("demo_00", demo)
+    d0 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(d0)
+    robot = UR5RobotModel()
+    d0.SCENE.apply_collision(robot)
+    space = JointStateSpace(robot)
+    planner = OMPLPlanner(space, "RRT-Connect")
+    assert planner.edge_step == 0.05
+    for _ in range(20):            # each default-resolution path tunnels ~15 % of the time
+        path = planner.plan(d0.Q_START, d0.Q_GOAL, timeout=10.0)
+        assert path is not None
+        for a, b in zip(path[:-1], path[1:]):
+            steps = max(1, int(np.ceil(np.linalg.norm(b - a) / 0.05)))
+            assert not any(robot.in_collision(a + (b - a) * t) for t in np.linspace(0, 1, steps + 1))
+
+
+def test_ompl_edge_step_must_be_positive():
+    with pytest.raises(ValueError, match="edge_step"):
+        OMPLPlanner(JointStateSpace(UR5RobotModel()), "RRT-Connect", edge_step=0.0)
