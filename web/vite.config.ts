@@ -13,7 +13,7 @@ function gzipMeshes(): Plugin {
     name: "gzip-meshes",
     apply: "build",
     closeBundle() {
-      const dir = resolve(__dirname, "dist/ur5/meshes/collision");
+      const dir = resolve(import.meta.dirname, "dist/ur5/meshes/collision");
       for (const name of readdirSync(dir).filter((f) => f.endsWith(".stl"))) {
         writeFileSync(`${dir}/${name}.gz`, gzipSync(readFileSync(`${dir}/${name}`), { level: 9 }));
       }
@@ -26,14 +26,13 @@ export default defineConfig({
   build: {
     // dist/widgets.js is the small lazy loader; each widget becomes its own chunk next to it (see src/loader.ts).
     lib: {
-      entry: resolve(__dirname, "src/loader.ts"),
+      entry: resolve(import.meta.dirname, "src/loader.ts"),
       formats: ["es"],
       fileName: () => "widgets.js",
     },
     outDir: "dist",
     emptyOutDir: true,
     sourcemap: false,
-    minify: "esbuild",
   },
   // <ur5-viewer> imports ../robots/ur5/ur5.urdf?raw (one URDF for Python and the browser); the build
   // allows that already, the dev server and vitest need permission to read outside web/.
