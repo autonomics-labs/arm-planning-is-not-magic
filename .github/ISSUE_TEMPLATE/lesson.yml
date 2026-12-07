@@ -1,0 +1,30 @@
+name: Lesson / docs feedback
+description: Stuck on a chapter, notebook or demo, found something confusing, or spotted a mistake in the explanations.
+labels: [documentation]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Which lesson?
+      description: Chapter, notebook or demo, plus the section if you can.
+      placeholder: "docs/04_sampling_based_planning.md, section 3"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of feedback?
+      options:
+        - I'm stuck / I don't understand this part
+        - The explanation is wrong or misleading
+        - Typo, broken link or formatting
+        - Something is missing
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Quote the confusing part and tell us what you expected or what you tried.
+    validations:
+      required: true
