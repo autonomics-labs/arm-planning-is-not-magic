@@ -7,6 +7,11 @@ pip install -e ".[dev]"
 pre-commit install
 ```
 
+`[dev]` installs the test tools, OMPL, Meshcat, the notebook tooling and the linters. CI runs the same
+pre-commit hooks on every file, so a clean `pre-commit run --all-files` means lint will pass.
+
+By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Running Tests
 
 Quick run (no OMPL required):
@@ -15,7 +20,7 @@ Quick run (no OMPL required):
 pytest tests/ -m "not ompl"
 ```
 
-Full suite (requires OMPL Python bindings — see `docs/00_setup.md`):
+Full suite, including OMPL tests (`[dev]` already includes OMPL through `[all]`; see `docs/00_setup.md`):
 
 ```bash
 pytest tests/
@@ -23,17 +28,15 @@ pytest tests/
 
 ## How to Add a New Planner
 
-1. Subclass `BaseOMPLPlanner`, implement `_create_planner()`, and optionally `_configure_planner()`.
-2. Add the new class to `planners/__init__.py`.
-3. See any existing planner for a ~20-line example.
+1. Add one entry mapping a display name to the OMPL class in `PLANNERS` in `planners/ompl.py`.
+2. Optionally add tuning (`goal_bias`, `default_range`, `objective`) under the same name in `_PLANNER_TUNING`.
+3. That's it: `OMPLPlanner(state_space, "BIT*")` and `demos/03_compare_planners.py` pick it up automatically.
 
 ```python
-class MyPlanner(BaseOMPLPlanner):
-    def _create_planner(self):
-        return og.MyAlgorithm(self.si)
-
-    def _configure_planner(self):
-        self.planner.setRange(0.1)
+PLANNERS: Dict[str, Any] = {
+    ...
+    "BIT*": og.BITstar,
+}
 ```
 
 ## How to Add a New Collision Shape

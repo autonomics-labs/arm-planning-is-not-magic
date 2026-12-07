@@ -18,7 +18,7 @@ IMAGE="arm-planning-is-not-magic:ci"
 # Build image if it doesn't exist
 if ! docker image inspect "$IMAGE" &>/dev/null; then
     echo "Image $IMAGE not found — building (this takes a few minutes)..."
-    DOCKER_BUILDKIT=0 docker build -t "$IMAGE" -f "$SCRIPT_DIR/Dockerfile" "$(cd "$SCRIPT_DIR/.." && pwd)"
+    docker build -t "$IMAGE" -f "$SCRIPT_DIR/Dockerfile" "$(cd "$SCRIPT_DIR/.." && pwd)"
 fi
 
 MODE="${1:-sweep}"

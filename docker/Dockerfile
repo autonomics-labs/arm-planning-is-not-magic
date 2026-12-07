@@ -50,8 +50,8 @@ RUN python3 -c "import ompl" 2>/dev/null || pip install --no-cache-dir ompl || e
 # pip test matrix in .github/workflows/ci.yml gets numpy 2.x. Both are supported (numpy>=1.20).
 RUN pip install --no-cache-dir "numpy<2"
 
-# Install meshcat visualization dependencies
-RUN pip install --no-cache-dir meshcat yourdfpy
+# Install visualization dependencies (Meshcat for demos 08-10, PyBullet for demos 06-07)
+RUN pip install --no-cache-dir meshcat yourdfpy pybullet
 
 # Test tools, so CI can run pytest in the image without installing anything at runtime
 RUN pip install --no-cache-dir pytest pytest-timeout
