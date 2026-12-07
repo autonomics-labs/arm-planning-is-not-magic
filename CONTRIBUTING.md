@@ -31,6 +31,8 @@ If no mentor is named, ask the commenting maintainer who will review your first 
 
 By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+Maintainers: the weekly, monthly and per-release routine is in [MAINTAINING.md](MAINTAINING.md).
+
 ## Running Tests
 
 While working, run the tests named in the issue and the demo you changed. For example, for demo 00:
