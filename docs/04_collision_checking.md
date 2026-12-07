@@ -3,11 +3,11 @@
 > Planning is easy.
 > **Collision checking is the hard part.**
 
-This document explains what collision checking *actually* is, why it dominates planning time, and how real systems (MoveIt, OMPL, and this repo's capsule checker) reason about collisions in configuration space.
+This document explains what collision checking *actually* is, why it is usually the largest cost of planning, and how real systems (MoveIt, OMPL, and this repo's capsule checker) reason about collisions in configuration space.
 
 ## At a glance
 
-- You will explain why collision checking runs in configuration space and dominates planning runtime (~90%+).
+- You will explain why collision checking runs in configuration space and is usually the largest single cost of planning.
 - You will compare discrete point-and-edge sampling vs. continuous checking and capsule-based distance queries.
 - You will compute capsule-to-sphere clearance in [`exercises/ch04_collision_checking.py`](../exercises/ch04_collision_checking.py) and predict false negatives caused by missing radii or disabled checks.
 - **Time:** ~25 min reading. **Prerequisites:** [03 IK vs Planning](03_ik_vs_planning.md).
@@ -134,7 +134,8 @@ Common representations:
 
 Open [`core/collision_manager.py`](../core/collision_manager.py). One idea runs the whole file:
 
-> The robot is a chain of **capsules** (a line segment with a radius, like a sausage).
+> The robot is a chain of **capsules** (a line segment with a radius, like a sausage): 8 capsules spanning
+> the 9 points of the UR5's collision skeleton.
 > A configuration collides when some capsule's axis gets closer to something than its radius.
 
 So every check is the same question, `distance(segment, thing) <= radius`, asked about four kinds of "thing":
@@ -149,7 +150,7 @@ So every check is the same question, `distance(segment, thing) <= radius`, asked
 
 Two ideas from real libraries (FCL, Bullet) keep this fast:
 
-* **Broadphase, then narrowphase.** First compare cheap axis-aligned bounding boxes and drop every
+* **Broadphase, then narrowphase.** First compare cheap axis-aligned bounding boxes (AABBs) and drop every
   (capsule, shape) pair that is obviously far apart. Exact distances are computed only for the survivors.
   Most configurations a planner tries are nowhere near most obstacles, so the broadphase does most of the work.
 * **Vectorize.** One NumPy call measures every capsule against every shape of a type at once.
@@ -199,18 +200,19 @@ q1 ●────────● q2   (collision missed)
 
 ### Continuous Collision Checking (CCD)
 
-Check the **swept volume** between configurations:
+Reason about the **whole motion** between configurations, not samples of it:
 
 $$
-q(t) = (1 - t) q_1 + t q_2, \quad t \in [0, 1]
+q(s) = (1 - s) q_1 + s q_2, \quad s \in [0, 1]
 $$
 
-This guarantees:
+Done exactly, or conservatively with bounds on how far any point of the robot can move per radian (Schwarzer, Saha
+& Latombe 2005), it:
 
-* No missed collisions
-* Higher computational cost
+* Cannot miss a collision
+* Costs more per edge
 
-> Industrial systems increasingly rely on CCD.
+Most planners, including MoveIt's OMPL pipeline and this repo, still check edges discretely at a fixed resolution.
 
 ---
 
@@ -224,10 +226,10 @@ $$
 \text{isValid}(q)
 $$
 
-Used for:
+Is this one configuration allowed? Used for:
 
-* Sampling
-* Tree expansion
+* Samples and PRM milestones
+* The start and the goal
 
 ### Edge validity
 
@@ -235,10 +237,11 @@ $$
 \text{isValid}(q_1 \rightarrow q_2)
 $$
 
-Used for:
+Is the straight motion between two configurations allowed? Used for:
 
-* Connecting nodes
-* Path smoothing
+* Every tree extension (checking only the new node is exactly the tunnelling bug above)
+* Roadmap connections
+* Shortcuts during path smoothing
 
 This distinction matters later for trajectory generation.
 
@@ -280,12 +283,14 @@ Tradeoffs:
 * More interpolation → safer → slower
 * Less interpolation → faster → riskier
 
-This leads to:
+This leads to false negatives: an edge reported free that actually clips an obstacle between two samples. (False
+positives come from somewhere else: capsules that are fatter than the real links.)
 
-* False negatives (missed collisions)
-* Rarely, false positives
+> Resolution is a tradeoff you choose, not a guarantee: a returned path is only as safe as the edge step it was
+> checked at. The answer is deterministic: the same edge at the same step gets the same verdict every time.
 
-> Planning is probabilistically correct, not perfect.
+<edge-tunnel data-preset="chapter04" data-edge-step="0.50"><em>Interactive widget: on the course website, drag <code>edge_step</code> from 0.05 to 0.50 rad and watch a coarse check step right over a thin wall. Without JavaScript, the thin-wall experiment in <a href="../notebooks/04_collision_checking.ipynb">notebook 04</a> shows the same thing.</em></edge-tunnel>
+*What to notice: at `edge_step = 0.50` rad all 5 samples are free, so the check passes an edge that cuts through the wall; at 0.40 rad a sample already lands inside it. Which order finds the hit first depends on where the wall sits along the edge: at 0.05 rad Bisection needs 7 checks against Sequential's 11, at 0.20 rad it needs 7 against 4.*
 
 ---
 
@@ -302,10 +307,9 @@ Planners are designed to:
 * Minimize collision checks
 * Reuse validity results
 
-This is why:
-
-* Sampling-based planners win
-* Exact planners lose
+This is also why sampling-based planners beat exact planners in high dimensions. Exact planners must build an
+explicit model of $\mathcal{C}_{obs}$, whose complexity grows exponentially with the number of joints. Sampling-based
+planners need nothing more than the yes-or-no collision checker, and try to ask it as few questions as possible.
 
 ---
 
@@ -350,6 +354,11 @@ The next question is inevitable:
 ---
 
 ## Run it
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/04_collision_checking.ipynb)
+
+Notebook 04 builds the UR5's 8 capsules from the URDF, measures segment-to-shape distances, checks self-collision
+pairs and the floor, then breaks it: zero capsule radii and a coarse edge check that tunnels through a thin wall.
 
 Inspect [`core/collision_manager.py`](../core/collision_manager.py) alongside the collision demo [`demos/04_collision_checking.py`](../demos/04_collision_checking.py), which places boxes, spheres, and cylinders around start, goal, and path waypoints and logs every capsule intersection:
 
@@ -401,28 +410,55 @@ Complete [`exercises/ch04_collision_checking.py`](../exercises/ch04_collision_ch
 python -m exercises check 04
 ```
 
-<details>
-<summary>1. Why does collision checking usually account for ~90% of a sampling-based planner's runtime?</summary>
+## Check your understanding
 
-Tree lookup and interpolation are cheap vector math, while every sampled state and every discretized sample along every candidate edge must run forward kinematics and test all arm link capsules against all scene obstacles plus non-adjacent link pairs.
+Answer each question in your head first, then open it.
+
+<details>
+<summary><strong>Why is collision checking usually the largest single cost of a sampling-based planner?</strong></summary>
+
+**Because every sample and every edge needs it, and each check is real geometry.** Tree lookup and interpolation are
+cheap vector math, while every sampled state and every discretized point along every candidate edge runs forward
+kinematics and tests all link capsules against all obstacles, the floor and non-adjacent link pairs. On demo 00's scene
+it takes about 75–93 % of the time for this repo's RRT and RRT-Connect, but only a quarter to a third for Lazy PRM, which
+checks few edges; in very big trees nearest-neighbour search can overtake it ([appendix A3](A3_nearest_neighbours.md)).
+
 </details>
 
 <details>
-<summary>2. Why can an obstacle still collide with the real arm even when every capsule centerline is clear of the obstacle's center?</summary>
+<summary><strong>Can the arm hit an obstacle even when every capsule's centre line is clear of it?</strong></summary>
 
-Because links have nonzero physical thickness (`link_radii` in `ShapeCollisionManager`): overlap happens whenever segment-to-obstacle distance drops below `capsule_radius + obstacle_margin`, not only when the centerline itself pierces the shape.
+**Yes.** Links have thickness (`link_radii` in `ShapeCollisionManager`): a capsule touches a shape as soon as the distance
+from its axis segment to the shape's surface drops to the capsule radius, long before the centre line itself pierces it.
+
 </details>
 
 <details>
-<summary>3. If `is_valid(q1)` and `is_valid(q2)` are both `True`, does that mean the straight edge `q1 -> q2` is safe?</summary>
+<summary><strong>If every sampled point on an edge is collision-free, is the edge collision-free?</strong></summary>
 
-No. A thin obstacle or joint-swept region can sit between `q1` and `q2`; edge validity requires checking interpolated points finely enough (or using continuous collision checking) so nothing slips between consecutive samples.
+**No.** The arm can tunnel through a thin obstacle between two samples. A joint step of 0.1 rad moves the tool up to about 8.5 cm at the UR5's full reach, so an edge is only as safe as its check resolution. Check finely enough that nothing fits between two samples, or use continuous collision checking.
+
 </details>
 
 <details>
-<summary>4. Why does MoveIt prefer hierarchical/broad-phase checks before exact geometry tests?</summary>
+<summary><strong>Are capsules an exact model of the links?</strong></summary>
 
-Bounding volumes (AABBs/spheres) reject obvious non-collisions in nanoseconds so exact mesh or capsule math only runs on link-obstacle pairs that are close enough to possibly touch.
+**No, an approximation.** Capsules that enclose the real links are conservative: they can report a collision the real arm would not have, but they don't miss one. A capsule that is too thin can miss.
+
+</details>
+
+<details>
+<summary><strong>Why check the floor and self-collision, not just obstacles?</strong></summary>
+
+**Because they forbid most of joint space.** On this UR5, about 70 % of uniformly sampled configurations are invalid with no obstacles at all, from the floor and self-collision alone (chapter 05).
+
+</details>
+
+<details>
+<summary><strong>Can the broadphase (bounding boxes) change the answer?</strong></summary>
+
+**No.** It only skips pairs whose boxes don't overlap, which can't touch. The exact distance still decides every pair that is left, so it saves time without changing the result. That is why MoveIt, like this repo, runs a cheap broadphase before any exact test.
+
 </details>
 
 ---

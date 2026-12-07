@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "timestamp": "2026-12-07T06:13:22+00:00",
+  "git": {
+    "commit": "75df27d",
+    "branch": "master",
+    "dirty": true
+  },
+  "machine": {
+    "python": "3.12.4",
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "arm",
+    "cpu_count": 11,
+    "numpy": "2.5.5"
+  },
+  "ompl_available": true,
+  "runs": 15,
+  "benchmarks": {
+    "urdf_fk": {
+      "median_ms": 0.026049584848806262,
+      "p95_ms": 0.051151415682397776,
+      "min_ms": 0.010829580714926124,
+      "max_ms": 0.056072709849104285,
+      "runs": 15,
+      "batch": 200,
+      "note": "UR5RobotModel.fk(q)"
+    },
+    "urdf_link_positions": {
+      "median_ms": 0.018731249729171395,
+      "p95_ms": 0.03435439348686486,
+      "min_ms": 0.012066459748893976,
+      "max_ms": 0.03738291561603546,
+      "runs": 15,
+      "batch": 200,
+      "note": "9 skeleton points"
+    },
+    "exact_ur_ik": {
+      "median_ms": 0.871642092242837,
+      "p95_ms": 1.6213469184003764,
+      "min_ms": 0.5493524996563792,
+      "max_ms": 2.054924580734223,
+      "runs": 15,
+      "batch": 100,
+      "note": "8 closed-form branches"
+    },
+    "collision_demo00_free": {
+      "median_ms": 0.04901666892692447,
+      "p95_ms": 0.08417395479045806,
+      "min_ms": 0.030355839990079403,
+      "max_ms": 0.10087332921102643,
+      "runs": 15,
+      "batch": 100,
+      "note": "3 shapes + floor + self (free)"
+    },
+    "collision_demo00_colliding": {
+      "median_ms": 0.15201708069071174,
+      "p95_ms": 0.2484242860227823,
+      "min_ms": 0.07835000054910779,
+      "max_ms": 0.27196208015084267,
+      "runs": 15,
+      "batch": 100,
+      "note": "3 shapes + floor + self (hit)"
+    },
+    "scratch_rrt_connect": {
+      "median_ms": 21.437332965433598,
+      "p95_ms": 29.512137710116797,
+      "min_ms": 9.86466696485877,
+      "max_ms": 35.30729212798178,
+      "runs": 15,
+      "batch": 1,
+      "note": "seeded RRT-Connect on demo-00"
+    },
+    "ompl_rrt_connect": {
+      "median_ms": 23.89562502503395,
+      "p95_ms": 57.52010422293095,
+      "min_ms": 6.5865840297192335,
+      "max_ms": 72.2610829398036,
+      "runs": 15,
+      "batch": 1,
+      "note": "OMPL RRT-Connect (seeds once per process on first call)"
+    },
+    "smooth_path": {
+      "median_ms": 446.5591670013964,
+      "p95_ms": 572.9886670364067,
+      "min_ms": 314.4771249499172,
+      "max_ms": 594.922584015876,
+      "runs": 15,
+      "batch": 1,
+      "note": "150 shortcut iters + spline + re-check"
+    },
+    "toppra_smooth": {
+      "median_ms": 29.804833931848407,
+      "p95_ms": 49.009974789805696,
+      "min_ms": 24.561916012316942,
+      "max_ms": 56.0501660220325,
+      "runs": 15,
+      "batch": 1,
+      "note": "ToppraTimeParameterizer(mode='smooth')"
+    }
+  }
+}
