@@ -1,6 +1,6 @@
 import { Planar2LinkArm, type Vec2 } from "../core/planar2link";
 import { UR5_ELBOW_PLANE, dlsJointVelocity, jacobian2, manipulability, velocityEllipse } from "../core/jacobian";
-import { Announcer, SR_ONLY_CSS, themeColors, WIDGET_PALETTE } from "./page-theme";
+import { Announcer, RANGE_TARGET_CSS, SR_ONLY_CSS, themeColors, WIDGET_PALETTE } from "./page-theme";
 import { define, Widget } from "./widget";
 
 /**
@@ -39,9 +39,9 @@ const STYLES = `
   .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin-top: 12px; }
   label { display: flex; justify-content: space-between; font-size: 0.85rem; }
   label b { font-variant-numeric: tabular-nums; }
-  input[type="range"] { width: 100%; min-height: 24px; accent-color: var(--w-accent); }
+  input[type="range"] { width: 100%; accent-color: var(--w-accent); }
   input[type="range"]:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 3px; }
-  @media (pointer: coarse) { input[type="range"] { min-height: 32px; } }
+  ${RANGE_TARGET_CSS}
   .readout { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--w-surface);
              border: 1px solid var(--w-border); font-size: 0.86rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
   .near { color: var(--w-hit-text); font-weight: 600; }

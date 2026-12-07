@@ -8,7 +8,11 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
   * the browser logs a console error or an uncaught exception, or any request (script, image,
     stylesheet) fails, e.g. a 404 for the widgets bundle or a figure;
   * a widget element on the page (<cspace-twin>, <planner-stepper>, <toppra-phase-plane>) is not
-    upgraded, has no shadow root, or draws nothing (every canvas blank or zero-sized).
+    upgraded, has no shadow root, or draws nothing (every canvas blank or zero-sized);
+  * accessibility regressions that axe-core reported on the live site (WCAG 2.2):
+    - a link standing in a table cell is less than 24 px tall, or overlaps another link in its cell (#92);
+    - a widget's slider is less than 24 px tall (#93);
+    - two navigation landmarks share a name, e.g. Material's unnamed code-block <nav>s (#92).
 
 Exit code 0 means the site is healthy; the report lists each problem with its page.
 """
@@ -44,9 +48,45 @@ async (tag) => {
       for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 0) return true;
       return false;
     });
-    results.push({ defined: !!customElements.get(tag), shadow: !!root, canvases: canvases.length, drawn });
+    // WCAG 2.5.8 (#93): every slider at least 24 px tall.
+    const sliders = root ? [...root.querySelectorAll('input[type="range"]')].map((s) => s.getBoundingClientRect().height) : [];
+    results.push({ defined: !!customElements.get(tag), shadow: !!root, canvases: canvases.length, drawn,
+                   shortSliders: sliders.filter((h) => h < 24).map((h) => Math.round(h * 10) / 10) });
   }
   return results;
+}
+"""
+
+
+# Runs inside the page: the two page-level regressions behind #92 (axe-core's target-size and landmark-unique rules).
+CHECK_PAGE_A11Y = """
+() => {
+  const problems = [];
+  // Links that stand in a table cell (not the home page's figure grid, whose links sit inside caption sentences).
+  for (const td of document.querySelectorAll(".md-typeset td")) {
+    if (td.querySelector(":scope > a > img[width]")) continue;
+    const boxes = [...td.querySelectorAll(":scope > a")].flatMap((a) => [...a.getClientRects()].map((r) => [a, r]));
+    for (const [a, r] of boxes) {
+      if (r.width > 0 && r.height < 24) problems.push(`table link "${a.textContent.trim()}" is ${r.height.toFixed(1)} px tall (< 24)`);
+    }
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const [a, p] = boxes[i], [b, q] = boxes[j];
+      if (a !== b && p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5)
+        problems.push(`table links "${a.textContent.trim()}" and "${b.textContent.trim()}" overlap`);
+    }
+  }
+  // Navigation landmarks that are rendered (Material repeats some, hidden, in its phone drawer): each needs its own
+  // name (aria-label or aria-labelledby).
+  const names = {};
+  for (const el of document.querySelectorAll("nav:not([role]), [role=navigation]")) {
+    if (!el.checkVisibility()) continue;
+    const by = el.getAttribute("aria-labelledby");
+    const name = el.getAttribute("aria-label") || (by && document.getElementById(by)?.textContent.trim()) || "";
+    names[name] = (names[name] || 0) + 1;
+  }
+  for (const [name, n] of Object.entries(names))
+    if (n > 1) problems.push(`${n} navigation landmarks named "${name}" (each needs its own name)`);
+  return problems;
 }
 """
 
@@ -76,6 +116,7 @@ def check_site(site_dir: Path, expect_widgets: bool = False) -> list:
                 page.on("response", lambda r: r.status >= 400 and r.url.startswith(base)
                         and errors.append(f"HTTP {r.status}: {r.url}"))
                 page.goto(url, wait_until="networkidle")
+                errors += [f"a11y: {problem}" for problem in page.evaluate(CHECK_PAGE_A11Y)]
                 for tag in WIDGETS:
                     for i, widget in enumerate(page.evaluate(CHECK_WIDGET, tag)):
                         widgets_seen[tag] += 1
@@ -84,6 +125,8 @@ def check_site(site_dir: Path, expect_widgets: bool = False) -> list:
                         elif not widget["drawn"]:
                             errors.append(f"<{tag}> #{i} upgraded but drew nothing on its "
                                           f"{widget['canvases']} canvas(es)")
+                        if widget.get("shortSliders"):
+                            errors.append(f"a11y: <{tag}> #{i} has sliders {widget['shortSliders']} px tall (< 24)")
                 problems += [f"{url}: {e}" for e in errors]
                 page.close()
             browser.close()

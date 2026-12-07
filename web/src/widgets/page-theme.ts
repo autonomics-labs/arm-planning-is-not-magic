@@ -128,6 +128,13 @@ export function sliderRow(id: string, label: string, ariaLabel: string, min: str
  * status badge (`.badge.safe` / `.hit` / `.ok`), two square plot panels, slider rows, buttons, focus rings, readout,
  * "Predict, then try" prompt, keyboard hint, touch and reduced-motion rules. Rules after it override.
  */
+/** WCAG 2.5.8 target size for every slider: at least 24 CSS px tall (32 px on touch screens). Every widget with a
+ *  range input includes this, so none can fall back to the browser's 16 px track (#93). */
+export const RANGE_TARGET_CSS = `
+  input[type="range"] { min-height: 24px; }
+  @media (pointer: coarse) { input[type="range"] { min-height: 32px; } }
+`;
+
 export const WIDGET_CSS = `
   ${WIDGET_PALETTE}
   .card {
@@ -226,16 +233,15 @@ export const WIDGET_CSS = `
   }
   input[type="range"] {
     width: 100%;
-    min-height: 24px;   /* WCAG 2.5.8 target size */
     accent-color: var(--w-accent);
     cursor: pointer;
   }
+  ${RANGE_TARGET_CSS}
   /* Touch screens: vertical swipes over a plot scroll the page instead of trapping it, until the reader taps the
      plot (tapToEdit): then it takes every drag, with an outline and an "Editing" chip, until a tap elsewhere. */
   @media (pointer: coarse) {
     canvas { touch-action: pan-y; }
     canvas[data-editing] { touch-action: none; outline: 2px solid var(--w-accent); outline-offset: 2px; }
-    input[type="range"] { min-height: 32px; }
   }
   .edit-chip {
     position: absolute; left: 14px; top: 2.3em; z-index: 1; pointer-events: none;

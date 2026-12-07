@@ -18,6 +18,16 @@
 [data-md-color-scheme="slate"] .md-typeset a code { color: #6493ea; }
 .md-footer-meta .md-copyright { color: #828282; }
 
+/* WCAG 2.5.8 target size (#92): a link that stands in a table cell (the home page's "notebook" and "Open in Colab")
+   is a target, not a word in a sentence, so it needs 24 px of height. Vertical padding grows an inline link's hit
+   area without moving its text: a line of text is about 1.17em tall, so the padding makes it at least 25 px (0.4em
+   each side at the tables' 12.8 px font; more for a smaller font, like the glossary's on phones). The cell's lines
+   are at least as far apart as that, so when two links wrap onto two lines of a narrow cell their targets touch but
+   don't overlap. tools/site_smoke.py measures it. Not in the home page's figure grid (cells with a sized image),
+   whose links sit inside caption sentences, which 2.5.8 exempts. */
+.md-typeset td:has(> a):not(:has(> a > img[width])) { line-height: max(2em, 25.5px); }
+.md-typeset td:not(:has(> a > img[width])) > a { padding-block: max(0.4em, calc(12.5px - 0.586em)); }
+
 /* Mobile (360 px): wide display math scrolls inside its own box instead of widening the page. */
 .md-typeset .katex-display { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
 
