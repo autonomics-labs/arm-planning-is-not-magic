@@ -5,7 +5,7 @@
 > controller tracks a little off.
 
 **This page is optional.** The course is complete without it. It is a 2–3 hour project for after
-[Chapter 10](10_controllers_and_execution.md), scored automatically like the [challenges](exercises.md).
+[Chapter 10](10_controllers_and_execution.md), scored automatically like the [challenges](../exercises/README.md).
 
 ## At a glance
 
@@ -159,6 +159,6 @@ So the badge is reachable with the course's own tools. Keeping a constraint all 
 
 ---
 
-**Previous:** [10 Controllers and execution](10_controllers_and_execution.md) · **Next:** the appendices,
-starting with [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md). Or go back to the
+**Previous:** [11 Constrained and Cartesian motion](11_constrained_motion.md) · **Next:** the appendices,
+starting with [A1 Trajectory optimization: CHOMP on the UR5](A1_ceres_and_trajectory_optimization.md). Or go back to the
 [course map](../README.md#course-map).

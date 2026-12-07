@@ -50,7 +50,7 @@ In this repo's UR5 the gripper approaches along the tool **x**-axis. In a side g
 
 Like MoveIt, it does not raise. It returns the **fraction** of the line it achieved, and why it stopped: `reason` is
 `"ok"`, `"no IK"`, `"joint jump"` or `"collision"`, and `status` says the same in words, with the step. Knowing *why*
-matters more than the fraction: each reason has a different fix. Demo 11 runs three lines, all with the tool pointing
+matters more than the fraction: each reason has a different fix. Demo 11 runs four lines, all with the tool pointing
 straight down:
 
 | Line | Result |
@@ -163,7 +163,7 @@ straight line.
 ## Run it
 
 ```bash
-python demos/11_constrained_motion.py                # three straight lines, the upright cup, the tray (about 10 s)
+python demos/11_constrained_motion.py                # four straight lines, the upright cup, the tray (about 10 s)
 python demos/11_constrained_motion.py --projection   # also OMPL's projection space (slow: about a minute)
 ```
 
@@ -264,4 +264,4 @@ the straight line. Which constraint you check decides whether a shortcut is allo
 
 ---
 
-**Previous:** [10 Controllers and execution](10_controllers_and_execution.md) · **Next:** [Back to the course map](../README.md#course-map)
+**Previous:** [10 Controllers and execution](10_controllers_and_execution.md) · **Next:** [Capstone: pick a cup off a shelf](capstone.md)

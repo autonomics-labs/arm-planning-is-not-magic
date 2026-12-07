@@ -37,7 +37,7 @@ Pick the one that fits your next ten minutes. They go deeper in this order, and 
 1. **Read and play, nothing to install.** Open
    [chapter 01 on the course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/01_configuration_space/)
    and drag the arm in its configuration-space widget: a round obstacle becomes a curved band in joint space.
-   Chapters 01–06 and 08 have widgets like it. *The widget is ready in under a second (about 2.5 s on a slow mobile
+   Chapters 01–06, 08 and 10 have widgets like it. *The widget is ready in under a second (about 2.5 s on a slow mobile
    connection).*
 2. **Run the notebooks, nothing to install.**
    [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
@@ -192,7 +192,7 @@ Everything before the trajectory lives in **configuration space** (chapter 01): 
 ## Course map
 
 Read the chapters in order. Files that belong to a chapter start with its number: `docs/NN_*.md`, and where the
-chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 7½ hours. Times
+chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 6½ hours. Times
 include running the notebook or demo. Click a chapter to read it. **Run** is the notebook (the badge opens it in Colab),
 **See it** the demos, and **Write** the function you implement in `exercises/chNN_*.py`.
 
@@ -212,7 +212,7 @@ include running the notebook or demo. Click a chapter to read it. **Run** is the
 
 ### Optional: go further
 
-None of these is needed for the path above, and none is counted in its 7½ hours. Take them in any order, when a
+None of these is needed for the path above, and none is counted in its 6½ hours. Take them in any order, when a
 topic comes up in your own work.
 
 | # | Topic | Time | Run | See it | Write |

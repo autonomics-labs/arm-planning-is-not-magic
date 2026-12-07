@@ -378,4 +378,4 @@ pretty and gives longer paths, but it keeps trying. The best of both is often to
 
 ---
 
-**Previous:** [10 Controllers and Execution](10_controllers_and_execution.md) · **Next:** [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md)
+**Previous:** [Capstone: pick a cup off a shelf](capstone.md) · **Next:** [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md)

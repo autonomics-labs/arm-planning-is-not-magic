@@ -21,8 +21,8 @@ exercises in your own course; please keep the attribution (see [How to cite](#ho
 
     No ROS, no robot hardware and no C++ are needed.
 
-- **Self-study time:** about 6.5 hours for chapters 00–10 (the sum of each chapter's "At a glance"), plus about
-  1 hour of optional appendices. Chapters 04, 06, 07 and 10 also have notebooks that their "At a glance" times leave
+- **Self-study time:** about 6.5 hours for chapters 00–10 (the sum of each chapter's "At a glance"), plus the optional
+  material: chapter 11 (about 1 hour), the capstone (2–3 hours) and appendices A1–A4 (about 2 hours). Chapters 04, 06, 07 and 10 also have notebooks that their "At a glance" times leave
   out: add about 15–20 minutes for each. In a class, plan on two to three times the total once exercises, challenges
   and discussion are included.
 - **Everything is checkable:**
@@ -229,7 +229,7 @@ and embeds interactive widgets in several chapters, with no install. It makes a 
 
 ```bash
 python demos/00_start_here.py --headless     # plans, smooths and times a UR5 motion; exits 0
-python -m exercises list                     # lists chapters 01-11 (11 is optional)
+python -m exercises list                     # lists chapters 01-11 (11 is optional), A1 and the capstone
 python -m exercises check 05 --solutions     # "All 6 checks pass"
 ```
 
