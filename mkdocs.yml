@@ -110,6 +110,7 @@ nav:
       - A1 Ceres and trajectory optimization: A1_ceres_and_trajectory_optimization.md
       - A2 Seidel and linear programming: A2_seidel_and_linear_programming.md
       - A3 Nearest neighbours: A3_nearest_neighbours.md
+      - A4 From this course to MoveIt 2: A4_moveit_bridge.md
   - Glossary: glossary.md
   - Teaching guide: teaching_guide.md
   - Privacy: privacy.md
