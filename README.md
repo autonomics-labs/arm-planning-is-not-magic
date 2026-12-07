@@ -255,7 +255,9 @@ challenges with `python -m exercises challenge`. The rules are in [exercises/REA
 
 Found a confusing explanation, a wrong claim, or a bug? Please [open an issue](https://github.com/autonomics-labs/arm-planning-is-not-magic/issues/new/choose).
 Teaching fixes are as welcome as code. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, running the tests, style,
-and how to add a planner, a collision shape or a chapter. Look for [`good first issue`](https://github.com/autonomics-labs/arm-planning-is-not-magic/labels/good%20first%20issue).
+and how to add a planner, a collision shape or a chapter, and check the
+[Wiki](https://github.com/autonomics-labs/arm-planning-is-not-magic/wiki) for FAQ, troubleshooting and roadmap pages.
+Look for [`good first issue`](https://github.com/autonomics-labs/arm-planning-is-not-magic/labels/good%20first%20issue).
 Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Further reading
