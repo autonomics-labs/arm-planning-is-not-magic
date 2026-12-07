@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Add a Sponsor button (`.github/FUNDING.yml`) for the autonomics-labs and sshaizkhan GitHub Sponsors listings
 - Issue chooser sends questions to Discussions Q&A (blank issues off); release-check is covered by a test showing Dependabot PRs (no box, no version change) pass as `none`; the 0.7.0 section now lists all of that round's changes (#36, #41, #42, #43); Dependabot no longer proposes Ubuntu base-image bumps (upgraded by hand, LTS to LTS)
 
 
