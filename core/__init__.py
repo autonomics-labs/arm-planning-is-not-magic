@@ -5,7 +5,7 @@ This module provides the fundamental building blocks:
 - UR5RobotModel: Concrete implementation for UR5
 - JointStateSpace: Configuration space operations
 - CollisionManager: Collision checking abstractions
-- OPWKinematics: Closed-form inverse kinematics
+- URKinematics: UR-family closed-form inverse kinematics (core.kinematics)
 """
 
 from core.collision_manager import (

@@ -217,7 +217,40 @@ Thus it is best suited for:
 
 ---
 
-## 12. Takeaway
+## 12. In This Repo: One Curve, or a Stop at Every Waypoint
+
+A planner hands you waypoints, not a curve. `ToppraTimeParameterizer` can time them in two ways (`mode=`):
+
+* **`"smooth"` (the default).** The waypoints are treated as samples of **one** curve, a cubic spline `q(s)`, and TOPP-RA times the whole thing in a single solve. The robot keeps moving through the waypoints. It slows down only where the path bends, because the `q''(s)·ṡ²` term in section 2 grows with curvature. The spline must not wander away from the path the collision checker approved, so wherever it strays more than `max_deviation` (0.01 rad) from the straight line between two waypoints, an extra waypoint is added there and the spline is refitted. A smooth input passes unchanged. A sharp corner becomes a tight curve that the robot takes slowly.
+* **`"stop_at_waypoints"` (explicit fallback).** Every straight segment is timed on its own, from rest to rest. The robot follows the polyline *exactly*, which is why it is the safe choice when corners must not be cut by even a milliradian. It is also slow: every waypoint costs a full deceleration and acceleration.
+
+Here is the same geometry timed both ways:
+
+```python
+import numpy as np
+from parameterization import ToppraTimeParameterizer
+
+# 40 waypoints on a quarter circle: a dense, smooth path like the ones smooth_path returns
+s = np.linspace(0, np.pi / 2, 40)
+arc = np.column_stack([np.cos(s), np.sin(s)])
+
+for mode in ["stop_at_waypoints", "smooth"]:
+    t, q = ToppraTimeParameterizer(v_max=np.ones(2), a_max=np.ones(2), mode=mode).compute(arc)
+    print(f"{mode:18s} {t[-1]:5.2f} s")
+```
+
+```text
+stop_at_waypoints  14.83 s
+smooth              2.55 s
+```
+
+The geometry is the same, but the timing is almost 6× faster. Forty stops are pure waste when the waypoints only *sample* a curve. This is why the default pipeline is **shortcut → `smooth_path` (a curve checked against collisions and joint limits) → TOPP-RA in `"smooth"` mode**. See [Path Smoothing](11_path_smoothing.md).
+
+(`tests/test_parameterization.py` runs this snippet and checks the printed numbers, so they stay true.)
+
+---
+
+## 13. Takeaway
 
 > TOPP-RA is optimal because it looks **ahead**.
 
@@ -225,7 +258,7 @@ It treats time parameterization as a global feasibility problem, not a local con
 
 ---
 
-## 13. What Comes Next
+## 14. What Comes Next
 
 TOPP-RA is mathematically elegant.
 
@@ -239,7 +272,7 @@ Why?
 
 2. **What `n_samples` controls.** In `parameterization/toppra_parameterization.py`, the `ToppraTimeParameterizer` takes an `n_samples` parameter. The docstring explains what it does. Verify this experimentally: run the same path with `n_samples=10` and `n_samples=1000`. Does the trajectory duration change? Does the motion of the robot change? What does change, and why does it matter for a real controller running at a fixed rate?
 
-3. **Number of TOPP-RA stages.** TOPP-RA discretizes the path into stages (section 7). What determines how many stages are used? Find the relevant parameter in `ToppraTimeParameterizer.compute()`. If you double the number of stages on a fixed path, what happens to: (a) solver runtime, (b) constraint satisfaction accuracy, (c) the computed trajectory duration?
+3. **Number of TOPP-RA stages.** TOPP-RA discretizes the path into stages (section 7). What determines how many stages are used? Find `GRID_STEP` in `parameterization/toppra_parameterization.py` and see how `_compute_smooth()` turns it into gridpoints. If you double the number of stages on a fixed path, what happens to: (a) solver runtime, (b) constraint satisfaction accuracy, (c) the computed trajectory duration?
 
 4. **Forward pass failure.** Section 5 explains why greedy forward integration fails. Construct a 2D example (on paper) with a path that has a tight curve near the end. Draw the velocity limit curve and show a forward-greedy trajectory that violates the braking constraint. Then show how the backward pass from the TOPP-RA algorithm would have caught this before it happened.
 

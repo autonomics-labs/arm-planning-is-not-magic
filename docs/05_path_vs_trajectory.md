@@ -136,6 +136,8 @@ Increasing speed does **not**:
 
 > Waypoints are not a timing mechanism.
 
+The converse trap is just as real: a time parameterizer that treats every waypoint as a place to **stop** turns waypoint count straight into execution time. In this repo, `ToppraTimeParameterizer` therefore times the waypoints as one continuous curve by default and stops at each waypoint only if you ask for `mode="stop_at_waypoints"` (see [TOPP-RA, section 12](06_toppra.md)).
+
 ---
 
 ## 7. Path Derivatives and Constraints
@@ -233,7 +235,7 @@ The next question:
 
 2. **Why linear interpolation fails.** Suppose you have `q_start` and `q_goal` and you naively compute velocity as `v = (q_goal - q_start) / T` for some chosen duration `T`. Give a concrete counterexample with numbers: choose a `q_start`, `q_goal`, and `T` such that this velocity violates the UR5's acceleration limits at the start of motion, even though the average velocity is within bounds.
 
-3. **Can time-parameterization make a safe path unsafe?** Section 10 states that path parameterization does not fix collisions. But could it introduce a new collision? Describe the conditions under which a path that is collision-free at the planner's check resolution becomes unsafe after time parameterization is applied and a real controller executes it. (Hint: think about controller interpolation between sparse waypoints.)
+3. **Can time-parameterization make a safe path unsafe?** Section 10 states that path parameterization does not fix collisions. But could it introduce a new collision? Describe the conditions under which a path that is collision-free at the planner's check resolution becomes unsafe after time parameterization is applied and a real controller executes it. (Hint: think about controller interpolation between sparse waypoints, and about the curve the default TOPP-RA mode fits through them. How far may it stray? Look up `max_deviation`.)
 
 4. **Path parameter vs time.** Write a short Python snippet that takes a 10-waypoint path and computes `s` (arc-length parameterization, normalized to [0,1]) for each waypoint. Then plot `q[joint_0]` against `s` and against waypoint index. Why do these two plots look different, and which one is more meaningful as input to TOPP-RA?
 

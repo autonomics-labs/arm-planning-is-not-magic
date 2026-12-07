@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arm-planning-is-not-magic"
-version = "0.7.0"
+version = "0.8.0"
 description = "A from-first-principles walkthrough of robot arm motion planning"
 readme = "README.md"
 license = { text = "MIT" }
@@ -24,8 +24,6 @@ meshcat = [
     "meshcat>=0.3.2",
     "yourdfpy>=0.0.53",
 ]
-# Only demos 06/07 need PyBullet; it builds from source where no wheel exists, so it is not in [all].
-pybullet = ["pybullet>=3.2.0"]
 all = ["arm-planning-is-not-magic[planning,meshcat]"]
 notebooks = [
     "nbmake==1.5.5",
@@ -49,7 +47,11 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["core*", "planners*", "parameterization*", "visualization*", "demos*"]
+include = ["core*", "planners*", "parameterization*", "visualization*", "demos*", "robots*"]
+
+# The URDF is the single geometry source for kinematics and collision; ship it in wheels.
+[tool.setuptools.package-data]
+"robots.ur5" = ["*.urdf"]
 
 [tool.ruff]
 line-length = 100

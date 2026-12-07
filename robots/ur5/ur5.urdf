@@ -2,16 +2,10 @@
 <!--
   UR5 Robot URDF Description
 
-  Based on official Universal Robots UR5 kinematics.
-  Uses simple visual geometry but with correct DH parameters.
-
-  DH Parameters (modified convention):
-    d1 = 0.089159 m  (base to shoulder)
-    a2 = 0.425 m     (shoulder to elbow)
-    a3 = 0.39225 m   (elbow to wrist1)
-    d4 = 0.10915 m   (wrist1 length)
-    d5 = 0.09465 m   (wrist2 length)
-    d6 = 0.0823 m    (wrist3 to tool flange)
+  A simplified UR5 teaching model. The joint origins, axes and limits below
+  are the authority for FK, analytic IK, collision proxies and visualization.
+  Do not substitute a second DH table: these frames have a net lateral offset
+  of 0.1108 m, and their literal RPY precision is part of this model.
 -->
 <robot name="ur5">
 
