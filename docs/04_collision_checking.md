@@ -105,7 +105,7 @@ Common representations:
 
 ![UR5 arm modeled as link capsules around workspace obstacles with per-capsule clearance values](figures/04_collision_capsules.png)
 
-*What to notice: each UR5 link is inflated from its bone segment by a radius that encloses Universal Robots' collision mesh for that link; negative clearance signals overlap, and the smallest clearance across all capsules measures proximity to collision.*
+*What to notice: each UR5 link is a capsule around its bone segment, plus short capsules over the joint housings (orange); together they enclose Universal Robots' collision mesh; negative clearance signals overlap, and the smallest clearance across all capsules measures proximity to collision.*
 
 ### 4.3 How this repo does it: capsules and distances
 

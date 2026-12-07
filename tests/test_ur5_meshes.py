@@ -264,6 +264,18 @@ def _segment_distances(points, start, end):
     return np.linalg.norm(points - (start + t[:, None] * direction), axis=1)
 
 
+def test_checker_capsules_are_the_chain_that_link_positions_reports():
+    """The checker reads capsules from capsule_segments(q), the coverage test below from
+    link_positions(q): pin them together, so the test can't pass on different geometry."""
+    robot = UR5RobotModel()
+    for q in np.random.default_rng(86).uniform(*robot.joint_limits(), size=(50, 6)):
+        points = robot.link_positions(q)
+        starts, ends = robot.capsule_segments(q)
+        np.testing.assert_array_equal(starts[: len(points) - 1], points[:-1])
+        np.testing.assert_array_equal(ends[: len(points) - 1], points[1:])
+        assert len(starts) == len(points) - 1 + len(robot.housings[1])
+
+
 def test_every_collision_mesh_point_lies_inside_its_links_capsules():
     """Each link's collision STL (every vertex, face centre and edge midpoint) is inside the
     capsules rigidly attached to that link: its chain capsules, the end balls its neighbours'

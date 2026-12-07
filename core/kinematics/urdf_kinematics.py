@@ -170,7 +170,11 @@ class URDFKinematics:
         The extra upper-arm end separates the long arm from the lateral elbow
         offset. Its length comes from the elbow origin, not another dimension.
         """
-        frames = self._chain_transforms(q)
+        return self._chain_points(self._chain_transforms(q))
+
+    def _chain_points(self, frames):
+        """The nine chain points from the chain's frames: the one place they are built, so the
+        collision checker (capsule_segments) and everything else always agree."""
         arm_end = frames[2] @ self._upper_arm_end
         # Insert the extra upper-arm end between upper_arm and forearm.
         return np.concatenate((frames[:3, :3, 3], arm_end[None, :3], frames[3:, :3, 3]))
@@ -205,8 +209,7 @@ class URDFKinematics:
         """``(starts, ends)`` of every capsule, the 8 along the chain then the housings, from one
         forward-kinematics pass (the collision checker calls this for every configuration)."""
         frames = self._chain_transforms(q)
-        arm_end = frames[2] @ self._upper_arm_end
-        points = np.concatenate((frames[:3, :3, 3], arm_end[None, :3], frames[3:, :3, 3]))
+        points = self._chain_points(frames)
         h_starts, h_ends = self._housing_ends(frames)
         return np.concatenate((points[:-1], h_starts)), np.concatenate((points[1:], h_ends))
 
