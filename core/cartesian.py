@@ -46,8 +46,10 @@ def cartesian_line(robot, start, end, q_seed, rotation=TOOL_Z_DOWN, step=0.005, 
     than ``max_joint_step`` rad in one step (a branch flip, or joints racing near a singularity), or is in collision.
     ``max_joint_step`` is absolute, so scale it with ``step`` (MoveIt uses a threshold relative to the mean step).
 
-    Collisions are checked only at the poses. That is safe because no joint moves more than ``max_joint_step``
-    between two poses, the course's edge resolution (chapter 04): raise it and you lose that guarantee.
+    Collisions are checked only at the poses, so the gap between two checks is the step between two poses: no joint
+    moves more than ``max_joint_step`` in it. That limit is per joint, while the course's edge resolution (chapter
+    04) is the Euclidean step through all six joints, so with the defaults one pose step can reach
+    sqrt(6) x 0.05 = 0.12 rad. Lower ``max_joint_step`` for a tighter check; raise it and the gaps grow.
     ``q_seed`` only picks the branch: ``path[0]`` is the solution nearest to it, and the robot must first move there.
     """
     start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
