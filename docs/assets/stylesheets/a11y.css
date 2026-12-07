@@ -24,10 +24,17 @@
   --md-code-hl-number-color: #e76f62;
 }
 /* The theme draws an outlined .md-button (the notebooks' "Download this notebook") in the primary indigo, which is
-   2.3:1 on the dark page. In dark mode it takes the link colour, which the theme already makes readable there. */
-[data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary) { color: var(--md-typeset-a-color); }
+   2.3:1 on the dark page. In dark mode it takes the blue of the course's dark code links (#6493ea, 5.0:1 on the
+   modern variant's #252629; the theme's link blue is 4.4:1 there). */
+[data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary) { color: #6493ea; }
 [data-md-color-scheme="slate"] .md-typeset a code { color: #6493ea; }
-.md-footer-meta .md-copyright { color: #828282; }
+/* Zensical's modern variant: its footer is light in light mode and the theme's own grey sits at the 4.5:1 line, and
+   the active page in the side navigation is the deep-orange accent (#ff6e42) on a tint of itself (2.5:1). Same hues,
+   darker or lighter shades: copyright #666666 (5.1:1) / #a0a0a0 (5.8:1); active link deep orange 900 #bf360c
+   (5.1:1). tools/site_smoke.py's axe pass checks every page, both schemes, phone and desktop. */
+[data-md-color-scheme="default"] .md-footer-meta .md-copyright { color: #666666; }
+[data-md-color-scheme="slate"] .md-footer-meta .md-copyright { color: #a0a0a0; }
+[data-md-color-scheme="default"] .md-nav--primary .md-nav__item .md-nav__link--active { color: #bf360c; }
 
 /* WCAG 2.5.8 target size (#92): a link that stands in a table cell (the home page's "notebook" and "Open in Colab")
    is a target, not a word in a sentence, so it needs 24 px of height. Vertical padding grows an inline link's hit
