@@ -1,6 +1,6 @@
 name: Bug report
 description: Code, a demo, a test or the install doesn't work as described.
-labels: [bug]
+labels: [bug, needs-triage]
 body:
   - type: markdown
     attributes:

@@ -187,6 +187,59 @@ labelled `good first issue` (#68–#77) as templates:
 - **How to test:** copy-pasteable commands.
 - **Labels:** `good first issue` plus one area (`education`, `documentation`, `tests`, `enhancement` or `web-ui`).
 
+## Triage and replies (maintainers)
+
+Every issue form adds `needs-triage`, so the daily queue is short:
+
+```bash
+gh issue list --label needs-triage                       # new issues nobody has looked at
+gh issue list --label "good first issue" --search "comments:>0 no:assignee"   # someone may have asked to take one
+                                                       # (maintainer comments count too: open each)
+```
+
+Then open Discussions → **Q&A** and **Lessons** and look for posts with no reply.
+
+**Labels:**
+
+| Label | Means | Next step |
+|---|---|---|
+| `needs-triage` | New; nobody has looked yet | Replace it with one of the three below, and add a type/area label |
+| `needs-info` | Waiting on the reporter (command, output, setup) | Use the "Bug" reply below |
+| `confirmed` | Reproduced or agreed; ready to work on | Fix it, or label it `good first issue` with context and a test command |
+| `mentor-available` | A named maintainer has said, in a comment, that they'll guide a first-time contributor to a merged PR | Assign the contributor within a day of their asking |
+
+**Mentored good first issues:**
+- A comment claims the issue. Assign the claimer, and the mentor posts "I'll mentor this".
+- Check in after 14 quiet days. Unassign, with thanks, after 21.
+- Keep about 10 good first issues open: replace each merged one from the backlog.
+- At most 3 claimed issues per mentor.
+
+**Replies.** Answers to learners come from a person. Tools can draft, but a maintainer reads, edits and posts. Save
+these four as GitHub saved replies (Settings → Saved replies; they're per account), then adapt each one to the post
+and replace every `<...>` before posting:
+
+- **Bug:**
+
+  > Thanks! Can you add the exact command, its full output, and the output of
+  > `python -c "import sys, numpy; print(sys.version, numpy.__version__)"` (and OMPL's version, if the problem is
+  > with a planner)? I've labelled it `needs-info`; we'll pick it up when you reply.
+- **Chapter question:**
+
+  > Good question. It's chapter NN, section X. Short answer: … If that doesn't settle it, tell us which sentence lost
+  > you; that tells us what to rewrite.
+
+  Then mark the answer.
+- **"This explanation is wrong":**
+
+  > Thank you, this is the most useful kind of report a course gets. We'll check it against the code and the source.
+  > If you're right, the fix credits you in the CHANGELOG.
+
+  Then re-run the claim, as the fact-check rounds did, and reply with what you measured.
+- **First PR:**
+
+  > Welcome, and thanks! CI runs the same checks as `pre-commit run --files <your files>` and `pytest`. A draft PR
+  > early is fine. @<mentor> will review.
+
 ## How to Add a New Planner
 
 1. Add one entry mapping a display name to the OMPL class in `PLANNERS` in `planners/ompl.py`.
