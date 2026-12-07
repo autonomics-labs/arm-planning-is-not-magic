@@ -32,9 +32,9 @@ export abstract class Widget extends BaseElement {
   disconnectedCallback(): void {
     this.stopTheme();
     this.stopTapToEdit();
+    this.stop();     // first: stopping may redraw once (a paused player), and that frame is cancelled just below
     if (this.frameId !== null) cancelAnimationFrame(this.frameId);
     this.frameId = null;
-    this.stop();
   }
 
   attributeChangedCallback(): void {

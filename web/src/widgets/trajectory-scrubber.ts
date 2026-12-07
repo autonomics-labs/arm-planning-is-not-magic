@@ -90,7 +90,7 @@ export class TrajectoryScrubberElement extends Widget {
     const timing = this.getAttribute("data-timing");
     this.timing = TIMINGS.some((x) => x.key === timing) ? (timing as Timing) : "one";
     this.t = 0;
-    this.update(false);
+    this.update();
   }
 
   protected themeChanged(): void {
@@ -169,8 +169,11 @@ export class TrajectoryScrubberElement extends Widget {
     this.shown = this.root.getElementById("t-value") as HTMLElement;
     this.slider.addEventListener("input", () => {
       this.pause();
-      this.t = Number(this.slider.value);
-      this.update(false);
+      // The slider moves in 0.01 s steps but ends at the exact duration, so a browser snaps its last stop just below
+      // it (2.20 of 2.2013 s): that last stop is the end, or Play would stop again at once instead of starting over.
+      const value = Number(this.slider.value), end = this.durations()[this.timing];
+      this.t = value > end - 0.01 ? end : value;
+      this.update();
     });
     this.play = this.root.getElementById("play") as HTMLButtonElement;
     this.play.addEventListener("click", () => (this.playing ? this.pause() : this.start()));
@@ -180,7 +183,7 @@ export class TrajectoryScrubberElement extends Widget {
         if (button.dataset.group === "waypoints") this.waypoints = Number(button.dataset.value);
         else this.timing = button.dataset.value as Timing;
         this.t = Math.min(this.t, this.durations()[this.timing]);
-        this.update(true);
+        this.update();
       });
     }
     this.arm = this.root.getElementById("arm") as HTMLCanvasElement;
@@ -199,12 +202,12 @@ export class TrajectoryScrubberElement extends Widget {
       const duration = this.durations()[this.timing];   // read every frame: a timing or waypoint click may change it
       this.t = Math.min(this.t + (last === null ? 0 : (now - last) / 1000), duration);
       last = now;
-      this.update(false);
+      this.update();
       if (this.t >= duration) this.pause();
       else this.playFrame = requestAnimationFrame(step);
     };
     this.playFrame = requestAnimationFrame(step);
-    this.update(false);
+    this.update();
   }
 
   private pause(): void {
@@ -212,11 +215,11 @@ export class TrajectoryScrubberElement extends Widget {
     this.playFrame = null;
     if (this.playing) {
       this.playing = false;
-      this.update(false);
+      this.update();
     }
   }
 
-  private update(announce: boolean): void {
+  private update(): void {
     const st = this.getState();
     for (const [id, button] of this.buttons) {
       const [group, value] = id.split(":");
@@ -235,11 +238,11 @@ export class TrajectoryScrubberElement extends Widget {
       ${cell("stop", `stop at each ${d.stop.toFixed(2)} s`)} · ${cell("uniform", `uniform scaling ${d.uniform.toFixed(2)} s`)}
       <br>Same limits as <code>python demos/07_plan_and_time.py</code> (v_max ${fixture.v_max} rad/s,
       a_max ${fixture.a_max} rad/s²)${st.timing === "stop" ? "; on the UR5: <code>--mode stop_at_waypoints</code>" : ""}`;
-    if (announce) {
-      const label = TIMINGS.find((x) => x.key === st.timing)!.label.toLowerCase();
-      this.announcer.sayOnChange(`${st.waypoints}:${st.timing}`,
-        `${st.waypoints} waypoints, ${label}: ${st.duration.toFixed(2)} seconds`);
-    }
+    // Every update: the kind changes only when the choice does, so the state at load is primed, every choice after it is
+    // announced (the first one included), and scrubbing or playing says nothing.
+    const label = TIMINGS.find((x) => x.key === st.timing)!.label.toLowerCase();
+    this.announcer.sayOnChange(`${st.waypoints}:${st.timing}`,
+      `${st.waypoints} waypoints, ${label}: ${st.duration.toFixed(2)} seconds`);
     this.requestFrame(() => this.draw());
   }
 

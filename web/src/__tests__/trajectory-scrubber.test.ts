@@ -154,3 +154,50 @@ describe("<trajectory-scrubber> playback (review)", () => {
     }
   });
 });
+
+describe("v1.4 bug hunt: the first choice, Play at the end, and leaving the page", () => {
+  const frameQueue = () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.set(++id, cb); return id; });
+    vi.stubGlobal("cancelAnimationFrame", (i: number) => { frames.delete(i); });
+    const run = (now: number) => { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(now)); };
+    return { frames, run };
+  };
+
+  it("announces the very first waypoint or timing choice, not only the second", () => {
+    vi.useFakeTimers();
+    const el = mount();
+    const announce = el.shadowRoot!.getElementById("announce")!;
+    (el.shadowRoot!.querySelector('button[data-group="waypoints"][data-value="80"]') as HTMLButtonElement).click();
+    vi.advanceTimersByTime(3000);
+    expect(announce.textContent).toMatch(/^80 waypoints, .*seconds$/);
+    vi.useRealTimers();
+  });
+
+  it("Play after scrubbing to the slider's last stop starts over, as at the end", () => {
+    const { run } = frameQueue();
+    const el = mount();
+    const slider = el.shadowRoot!.getElementById("t-slider") as HTMLInputElement;
+    const end = el.getState().duration;
+    slider.value = String(Math.floor(end * 100) / 100);   // where a browser's End key or drag snaps: 2.20 of 2.2013 s
+    slider.dispatchEvent(new Event("input"));
+    (el.shadowRoot!.getElementById("play") as HTMLButtonElement).click();
+    run(0); run(100); run(200);
+    expect(el.getState().playing).toBe(true);
+    expect(el.getState().t).toBeLessThan(0.5);
+    el.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves no animation frame behind when it is removed while playing", () => {
+    const { frames, run } = frameQueue();
+    const el = mount();
+    run(0);
+    (el.shadowRoot!.getElementById("play") as HTMLButtonElement).click();
+    run(10); run(30);
+    el.remove();
+    expect(frames.size).toBe(0);
+    vi.unstubAllGlobals();
+  });
+});
