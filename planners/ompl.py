@@ -10,6 +10,7 @@ planner shares the exact same setup:
 """
 
 import time
+import warnings
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 import numpy as np
@@ -239,6 +240,7 @@ def benchmark(
                     "duration": 0.0,
                     "trajectory": None,
                     "timestamps": None,
+                    "error": None,
                 })
                 continue
 
@@ -248,11 +250,18 @@ def benchmark(
             length = compute_path_length(path)
             timestamps = trajectory = None
             duration = 0.0
+            error = None
             if parameterizer is not None:
                 try:
                     timestamps, trajectory = parameterizer.compute(path)
                     duration = float(timestamps[-1]) if len(timestamps) > 0 else 0.0
-                except Exception:
+                except Exception as exc:
+                    error = f"{type(exc).__name__}: {exc}"
+                    warnings.warn(
+                        f"Time parameterization failed for planner {name!r}: {error}",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
                     timestamps = trajectory = None
                     duration = 0.0
 
@@ -265,6 +274,7 @@ def benchmark(
                 "duration": duration,
                 "trajectory": trajectory,
                 "timestamps": timestamps,
+                "error": error,
             })
 
         ok = [r for r in runs if r["success"]]
