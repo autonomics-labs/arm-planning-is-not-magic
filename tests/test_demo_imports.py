@@ -51,6 +51,7 @@ def _make_ruckig_mock():
 # ---------------------------------------------------------------------------
 
 _EVICT_PREFIXES = ("demos", "visualization")
+_REPO_PACKAGES = {"core", "parameterization", "planners", "demos", "visualization", "exercises", "tools"}
 
 
 def _evict_modules(prefixes=_EVICT_PREFIXES):
@@ -88,6 +89,7 @@ def _import_demo(module_name: str):
         evict_after.append("planners")
 
     saved = {k: sys.modules[k] for k in mocks if k in sys.modules}
+    imported_before = set(sys.modules)
     sys.modules.update(mocks)
     try:
         mod = importlib.import_module(module_name)
@@ -98,6 +100,11 @@ def _import_demo(module_name: str):
             else:
                 sys.modules.pop(k, None)
         _evict_modules(tuple(evict_after))
+        # A repo module first imported under the mocks (say parameterization.ruckig_parameterization) keeps
+        # a reference to them; drop it too, so later tests import it again with the real dependencies.
+        for key in set(sys.modules) - imported_before:
+            if key.split(".")[0] in _REPO_PACKAGES:
+                del sys.modules[key]
     return mod
 
 
