@@ -21,13 +21,16 @@ import { define, Widget } from "./widget";
  * Bottom: one joint moving 1.2 rad, timed by TOPP (a trapezoid, instant acceleration changes) and by a
  * jerk-limited S-curve (the Ruckig idea), to show what a jerk limit costs.
  *
- * Embed: <toppra-phase-plane data-preset="chapter08" data-v-max="1" data-a-max="2" data-j-max="5">
+ * Embed: <toppra-phase-plane data-preset="chapter08" data-v-max="1" data-a-max="2" data-j-max="5">  (or "appendixA2")
  *          <img src="figures/08_toppra_phase_profile.png" alt="...">  (fallback, hidden once upgraded)
  *        </toppra-phase-plane>
  */
 
 const PRESETS: Record<string, { vMax: number; aMax: number; jMax: number }> = {
   chapter08: { vMax: 1, aMax: 2, jMax: 5 },
+  // Appendix A2: the velocity limit out of the way (from about 1.2 rad/s up it costs nothing on this path), so the
+  // timing is the acceleration LPs' alone: the forward pass's largest s̈ until it meets the backward pass's bound.
+  appendixA2: { vMax: 3, aMax: 2, jMax: 5 },
 };
 const GRID_INTERVALS = 200;
 const SCURVE_DISTANCE = 1.2; // rad: joint 1's travel along this path
