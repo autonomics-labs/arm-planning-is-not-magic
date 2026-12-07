@@ -152,6 +152,34 @@ def test_every_image_after_the_first_is_lazy_and_widget_fallbacks_always_are():
     assert out.count('loading="lazy"') == 2
 
 
+def test_lazy_png_reserves_its_aspect_ratio_without_overriding_author_sizes(tmp_path):
+    import struct
+
+    (tmp_path / "plot.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + struct.pack(">II", 800, 600))
+    out = post.image_dimensions('<img loading="lazy" src="plot.png" width="400">', tmp_path)
+    assert 'width="400"' in out and 'height="300"' in out
+    assert post.image_dimensions(out, tmp_path) == out
+    out = post.image_dimensions('<img src="plot.png">', tmp_path)
+    assert 'width="800"' in out and 'height="600"' in out
+    for tag in ('<img src="missing.png">', '<img src="https://example.org/plot.png">',
+                '<img src="plot.png" width="50%">', '<img src="plot.png" width="30" height="40">'):
+        assert post.image_dimensions(tag, tmp_path) == tag
+
+
+def test_math_assets_stay_for_equations_and_instant_navigation():
+    assets = ('<link rel="stylesheet" href="../../assets/katex/katex.min.css">'
+              '<script src="../../assets/katex/katex.min.js"></script>'
+              '<script src="../../assets/katex/contrib/auto-render.min.js"></script>'
+              '<script src="../../assets/javascripts/katex.js"></script>')
+    ordinary = '<script src="assets/javascripts/hero.js"></script>'
+    assert post.math_assets('<article>No equations</article>' + assets + ordinary) == (
+        '<article>No equations</article>' + ordinary)
+    for content in ('<article><span class="arithmatex">x</span></article>',
+                    "<article><span class='arithmatex inline'>x</span></article>",
+                    '<script type="application/json">{"features":["navigation.instant"]}</script>'):
+        assert post.math_assets(content + assets) == content + assets
+
+
 def test_an_unpinned_third_party_script_fails_the_build():
     with pytest.raises(SystemExit, match="no integrity hash"):
         post.pin_third_party('<script src="https://cdn.example.org/x.js"></script>', "page.html")

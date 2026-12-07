@@ -27,6 +27,19 @@ afterEach(() => {
 });
 
 describe("lazy widget loader", () => {
+  it("reads all widget positions before changing placeholder sizes", async () => {
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    const { loadWidgetsNearViewport } = await import("../loader");
+    document.body.innerHTML = `<ur5-viewer></ur5-viewer><jacobian-ellipse></jacobian-ellipse>`;
+    const positions = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => {
+      expect(document.querySelector("[data-widget-pending]")).toBeNull();
+      return { top: 5000 } as DOMRect;
+    });
+    loadWidgetsNearViewport();
+    expect(positions).toHaveBeenCalledTimes(2);
+    expect(document.querySelectorAll("[data-widget-pending]")).toHaveLength(2);
+  });
+
   it("watches only widget elements and loads a widget when it comes near the viewport", async () => {
     vi.stubGlobal("IntersectionObserver", FakeObserver);
     // Both widgets sit below the first screen (jsdom has no layout, so say where they are).

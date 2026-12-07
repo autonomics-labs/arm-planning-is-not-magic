@@ -15,6 +15,9 @@
    site_prep writes the home page, the exercises page and the notebook pages from README.md, exercises/README.md and
    notebooks/*.ipynb (site_prep._repo_path), so their button is re-pointed there. A notebook page loses it: GitHub's
    editor shows a notebook as raw JSON, and the page has its own "Download this notebook" button.
+6. Pages without maths omit KaTeX's scripts and stylesheet. Instant navigation keeps them on every page, since
+   it can replace the article without reloading the page's scripts.
+7. Local PNG figures reserve their space before downloading, including lazy notebook plots and gallery images.
 
 Used after `zensical build --strict`; the live `zensical serve` preview omits this finishing step.
 
@@ -26,6 +29,7 @@ import re
 import struct
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 # Every file the site loads from another server, pinned to one exact version, with the Subresource Integrity hash
 # of those bytes: if the server ever sent something else, the browser would refuse to run it. Empty today (KaTeX is
@@ -40,6 +44,58 @@ WIDGET_TAGS = ("cspace-twin|planner-stepper|edge-tunnel|path-smoothing|toppra-ph
 _WIDGET_IMG = re.compile(rf"(<(?:{WIDGET_TAGS})\b[^>]*>\s*)<img(?![^>]*\bloading=)")
 _IMG = re.compile(r"<img(?![^>]*\bloading=)")
 _ARTICLE = re.compile(r"<article\b.*?</article>", re.DOTALL)
+
+
+def image_dimensions(html: str, page_dir: Path) -> str:
+    """Reserve a local PNG's aspect ratio, respecting any size the author already chose."""
+    def size(match):
+        tag = match.group(0)
+        attrs = dict(re.findall(r'\b(src|width|height)="([^"]*)"', tag))
+        if "width" in attrs and "height" in attrs:
+            return tag
+        url = urlsplit(attrs.get("src", ""))
+        if url.scheme or url.netloc or not url.path.lower().endswith(".png") or url.path.startswith("/"):
+            return tag
+        try:
+            with (page_dir / unquote(url.path)).open("rb") as image:
+                header = image.read(24)
+            if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+                return tag
+            width, height = struct.unpack(">II", header[16:24])
+            if not width or not height:
+                return tag
+            if "width" in attrs:
+                extra = f' height="{round(int(attrs["width"]) * height / width)}"'
+            elif "height" in attrs:
+                extra = f' width="{round(int(attrs["height"]) * width / height)}"'
+            else:
+                extra = f' width="{width}" height="{height}"'
+        except (OSError, ValueError):
+            return tag
+        return tag[:4] + extra + tag[4:]
+    return re.sub(r"<img\b[^>]*>", size, html)
+
+
+_MATH_ASSETS = {
+    "assets/javascripts/katex.js", "assets/katex/katex.min.js",
+    "assets/katex/contrib/auto-render.min.js", "assets/katex/katex.min.css",
+}
+
+
+def math_assets(html: str) -> str:
+    """Avoid downloading and parsing the maths renderer on a page that has no maths."""
+    if "arithmatex" in html or "navigation.instant" in html:
+        return html
+
+    def omit(match):
+        tag = match.group(0)
+        asset = re.search(r'\b(?:src|href)="([^"]+)"', tag)
+        if asset:
+            url = urlsplit(asset.group(1))
+            if not url.scheme and not url.netloc and any(url.path.endswith(path) for path in _MATH_ASSETS):
+                return ""
+        return tag
+    return re.sub(r'<script\b[^>]*>.*?</script>|<link\b[^>]*>', omit, html, flags=re.DOTALL)
 
 
 def lazy_images(html: str) -> str:
@@ -121,7 +177,8 @@ def finish(site: Path) -> int:
     changed = 0
     for page in sorted(site.rglob("*.html")):
         html = page.read_text(encoding="utf-8")
-        new = _ARTICLE.sub(lambda m: gifs_to_videos(lazy_images(m.group(0)), page.parent), html)
+        new = _ARTICLE.sub(lambda m: image_dimensions(gifs_to_videos(lazy_images(m.group(0)), page.parent), page.parent), html)
+        new = math_assets(new)
         new = pin_third_party(new, page.relative_to(site).as_posix())
         new = quiet_decorations(new)
         new = edit_links(new)

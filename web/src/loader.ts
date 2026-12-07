@@ -56,13 +56,16 @@ export function loadWidget(tag: string): Promise<void> {
 export function loadWidgetsNearViewport(root: ParentNode = document): IntersectionObserver | null {
   const elements = Object.keys(WIDGETS).flatMap((tag) => [...root.querySelectorAll(tag)]);
   if (elements.length === 0) return null;
+  // Read every position before changing any placeholder's size. Interleaving those reads with DOM writes
+  // forces the browser to lay out a long, maths-heavy chapter again for each widget.
+  const belowFold = new Set(elements.filter((el) => el.getBoundingClientRect().top > innerHeight));
   if (!document.getElementById("widget-pending-css")) {
     const style = document.head.appendChild(document.createElement("style"));
     style.id = "widget-pending-css";
     style.textContent = PENDING_CSS;
   }
   for (const el of elements) {
-    if (el.getBoundingClientRect().top > innerHeight) el.setAttribute(PENDING, "");
+    if (belowFold.has(el)) el.setAttribute(PENDING, "");
     else void loadWidget(el.localName); // on screen already: don't wait for the observer's first callback
   }
   if (typeof IntersectionObserver === "undefined") {
