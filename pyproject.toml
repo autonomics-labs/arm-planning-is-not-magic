@@ -14,13 +14,25 @@ dependencies = [
     "toppra>=0.2.0",
     "ruckig>=0.11.0",
     "matplotlib>=3.5.0",
+    "scipy>=1.7",
 ]
 
 [project.optional-dependencies]
-pybullet = ["pybullet>=3.2.0"]
+# OMPL wheels: Linux (x86_64/aarch64) and macOS 15+, Python 3.10-3.13. Windows: use WSL2 or Docker.
+planning = ["ompl>=2.0.1"]
 meshcat = [
     "meshcat>=0.3.2",
     "yourdfpy>=0.0.53",
+]
+# Only demos 06/07 need PyBullet; it builds from source where no wheel exists, so it is not in [all].
+pybullet = ["pybullet>=3.2.0"]
+all = ["arm-planning-is-not-magic[planning,meshcat]"]
+notebooks = [
+    "nbmake==1.5.5",
+    "pytest-timeout",
+    "ipykernel>=6",
+    "matplotlib>=3.10,<3.12",
+    "matplotlib-inline==0.2.2",
 ]
 test = [
     "pytest>=7.0",
@@ -28,13 +40,11 @@ test = [
     "pytest-cov",
 ]
 dev = [
-    "arm-planning-is-not-magic[test]",
+    "arm-planning-is-not-magic[test,all,notebooks]",
     "pre-commit",
     "ruff==0.17.6",  # keep in sync with .pre-commit-config.yaml
     "mypy>=1.0",
     "jupyter",
-    "ipykernel",
-    "pybullet>=3.2.0",
 ]
 
 [tool.setuptools.packages.find]
