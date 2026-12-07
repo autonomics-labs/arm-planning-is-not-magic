@@ -5,12 +5,16 @@ name: Post-Merge
 # this workflow only publishes: if the version in pyproject.toml has no tag yet, it builds the
 # sdist and wheel and creates the tag + GitHub Release on the merged commit.
 # It never pushes to master, so master can be protected by a ruleset.
+#
+# No manual trigger, on purpose: a workflow_dispatch run gets write access to master's Actions cache, so any code it
+# runs could poison caches that other workflows restore (CodeQL actions/cache-poisoning). To retry a failed release,
+# open the failed "Post-Merge" run and use "Re-run jobs": it replays the same workflow_run event, so it builds the
+# same commit, and it has only read access to master's cache.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [master]
-  workflow_dispatch:  # retry publishing the current master version
 
 concurrency:
   group: post-merge
@@ -24,18 +28,15 @@ jobs:
   # (build, setuptools) with a read-only token; `release` runs no repo or PyPI code and is the only job that can write.
   build:
     name: build release files
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
-    env:
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
+      # The exact master commit CI just tested.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.SHA }}
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -87,7 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
-          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "v$VERSION" \
             --notes-file release-notes.md
