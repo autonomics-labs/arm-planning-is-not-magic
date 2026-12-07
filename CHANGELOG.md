@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [0.9.0] - 2026-12-07
+
 - One numbered course: chapter N is `docs/NN_*` plus its notebook and demos. Docs, notebooks and demos are renamed to match (`demos/00_start_here.py` is the entry point; appendices `A1`/`A2`, with the `seidel` typo fixed), and every link, Colab badge, test path and the README course map follow the new names (#38)
 - New chapter 02, forward kinematics: homogeneous transforms along the real URDF chain, the geometric Jacobian, manipulability and singularities, with a notebook and tests (#38)
 - Course figures in `docs/figures/` are regenerated deterministically from the real code by `tools/make_figures.py`; a CI `figures` job runs `--check` so they can't drift (#38)
