@@ -152,3 +152,115 @@ export function cObstacleBitmap(
   ctx.putImageData(image, 0, 0);
   return bitmap;
 }
+
+export interface Canvas2d {
+  ctx: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+}
+
+/** Size `canvas` for high-DPI screens (capped at `maxDpr`), clear it, and return the scaled 2D context. */
+export function hiDpi2d(
+  canvas: HTMLCanvasElement, defaultHeight: number, defaultWidth = 300, maxDpr = 2,
+): Canvas2d | null {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, maxDpr) : 1;
+  const w = canvas.clientWidth || defaultWidth;
+  const h = canvas.clientHeight || defaultHeight;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+export interface LineSeries {
+  xs: ArrayLike<number>;
+  ys: ArrayLike<number>;
+  color: string;
+  width?: number;
+  dash?: number[];
+}
+
+export interface LinePlotOptions {
+  xRange: [number, number];
+  yRange: [number, number];
+  gridColor: string;
+  textColor: string;
+  series: LineSeries[];
+  yStep?: number;
+  xStep?: number;
+  xLabel?: string;
+  yLabel?: string;
+  defaultHeight?: number;
+  defaultWidth?: number;
+  pad?: { l: number; r: number; t: number; b: number };
+  font?: string;
+}
+
+/** Minimal 2D line plot with horizontal grid lines, tick labels, optional corner axis labels and clipped series. */
+export function linePlot(canvas: HTMLCanvasElement, opts: LinePlotOptions): void {
+  const g = hiDpi2d(canvas, opts.defaultHeight ?? 190, opts.defaultWidth ?? 300);
+  if (!g) return;
+  const { ctx, w, h } = g;
+  const { xRange, yRange, pad = { l: 34, r: 8, t: 6, b: 22 } } = opts;
+  const X = (x: number) => pad.l + ((x - xRange[0]) / (xRange[1] - xRange[0])) * (w - pad.l - pad.r);
+  const Y = (y: number) => h - pad.b - ((y - yRange[0]) / (yRange[1] - yRange[0])) * (h - pad.t - pad.b);
+
+  ctx.strokeStyle = opts.gridColor;
+  ctx.fillStyle = opts.textColor;
+  ctx.font = opts.font ?? "10px system-ui, sans-serif";
+  ctx.lineWidth = 1;
+
+  if (opts.yStep !== undefined) {
+    const digits = Math.max(0, -Math.floor(Math.log10(opts.yStep) + 1e-9));
+    for (let i = 0; i <= Math.round((yRange[1] - yRange[0]) / opts.yStep); i++) {
+      const y = yRange[0] + i * opts.yStep;
+      ctx.beginPath();
+      ctx.moveTo(pad.l, Y(y));
+      ctx.lineTo(w - pad.r, Y(y));
+      ctx.stroke();
+      ctx.fillText(y.toFixed(digits), 4, Y(y) + 4);
+    }
+  } else {
+    for (let k = 0; k <= 4; k++) {
+      const y = yRange[0] + ((yRange[1] - yRange[0]) * k) / 4;
+      ctx.beginPath();
+      ctx.moveTo(pad.l, Y(y));
+      ctx.lineTo(w - pad.r, Y(y));
+      ctx.stroke();
+      ctx.fillText(y.toFixed(1), 2, Y(y) + 3);
+    }
+  }
+
+  if (opts.xStep !== undefined) {
+    for (let x = xRange[0]; x <= xRange[1]; x += opts.xStep) ctx.fillText(String(x), X(x) - 6, h - 6);
+  } else {
+    for (let k = 0; k <= 4; k++) {
+      const x = xRange[0] + ((xRange[1] - xRange[0]) * k) / 4;
+      ctx.fillText(x.toFixed(x < 10 ? 1 : 0), X(x) - 6, h - 6);
+    }
+  }
+
+  if (opts.xLabel) ctx.fillText(opts.xLabel, w - pad.r - ctx.measureText(opts.xLabel).width - 2, h - pad.b - 4);
+  if (opts.yLabel) ctx.fillText(opts.yLabel, pad.l + 4, pad.t + 10);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b);
+  ctx.clip();
+  for (const s of opts.series) {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = s.width ?? 1.5;
+    ctx.setLineDash(s.dash ?? []);
+    ctx.beginPath();
+    for (let i = 0; i < s.ys.length; i++) {
+      const x = X(s.xs[i]), y = Y(s.ys[i]);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}

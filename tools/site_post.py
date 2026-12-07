@@ -35,7 +35,8 @@ THIRD_PARTY: dict = {}
 _THIRD_PARTY_TAG = re.compile(r'<(?:script|link)\b[^>]*\b(?:src|href)="(https?://[^"]+)"[^>]*>')
 _STYLESHEET_OR_SCRIPT = re.compile(r'^<script\b|rel="(?:stylesheet|modulepreload|preload)"')
 
-WIDGET_TAGS = "cspace-twin|planner-stepper|edge-tunnel|path-smoothing|toppra-phase-plane|ur5-viewer"
+WIDGET_TAGS = ("cspace-twin|planner-stepper|edge-tunnel|path-smoothing|toppra-phase-plane|ur5-viewer|"
+               "tracking-controller")
 _WIDGET_IMG = re.compile(rf"(<(?:{WIDGET_TAGS})\b[^>]*>\s*)<img(?![^>]*\bloading=)")
 _IMG = re.compile(r"<img(?![^>]*\bloading=)")
 _ARTICLE = re.compile(r"<article\b.*?</article>", re.DOTALL)

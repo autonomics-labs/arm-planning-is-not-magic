@@ -198,6 +198,12 @@ forward a full dynamics model (computed torque, Lynch & Park 2017, §11.4) inste
 > Bonus: `--model-error 0` (a perfect model) brings feedforward down to **0.01°**. That is why the model behind
 > feedforward is identified on the real hardware (measuring inertia and friction), not taken from a datasheet.
 
+<tracking-controller><img src="assets/tracking_controller.png" alt="Two plots of joint tracking error over time from demos/10_tracking_controller.py: about 0.03 degrees with feedforward, up to 0.56 degrees without"></tracking-controller>
+
+*Try it:* the same simulation as the demo, for the base joint (the one with the largest error in every run above).
+The feedforward, waypoint, latency and model-error flags are controls here, plus the feedback gains the demo hard-codes. The dashed line is the exercise's
+`delay_error()`: peak speed × latency.
+
 ## Check yourself
 
 ```bash

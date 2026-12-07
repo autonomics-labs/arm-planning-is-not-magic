@@ -13,6 +13,7 @@ Usage:
 """
 
 import argparse
+import importlib.util
 import json
 import math
 import sys
@@ -1135,6 +1136,105 @@ def build_jacobian_2link_fixture() -> Dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# <tracking-controller>: demos/10_tracking_controller.py, joint 1
+# ---------------------------------------------------------------------------
+
+TRACKING_KNOT_EVERY = 10  # reference samples between Hermite knots (10 ms): the widget ships knots, not 2050 samples
+
+
+def hermite_resample(knot_index: np.ndarray, q: np.ndarray, qd: np.ndarray, h: float, n: int) -> np.ndarray:
+    """Cubic Hermite through (q, qd) at sample indices `knot_index`, evaluated at samples 0..n-1 spaced `h` s.
+
+    web/src/core/tracking.ts does the same, operation for operation, so both sides simulate the same reference.
+    """
+    out = np.empty(n)
+    for k in range(len(knot_index) - 1):
+        i0, i1 = int(knot_index[k]), int(knot_index[k + 1])
+        span = (i1 - i0) * h
+        for i in range(i0, i1 + 1):
+            u = (i - i0) / (i1 - i0)
+            u2, u3 = u * u, u * u * u
+            out[i] = ((2 * u3 - 3 * u2 + 1) * q[k] + (u3 - 2 * u2 + u) * span * qd[k]
+                      + (-2 * u3 + 3 * u2) * q[k + 1] + (u3 - u2) * span * qd[k + 1])
+    return out
+
+
+def build_tracking_controller_fixture() -> Dict[str, Any]:
+    """Golden runs of demo 10's controller for joint 1, the joint with the largest error in every case.
+
+    The widget can't run TOPP-RA's spline, so it rebuilds demo 10's planned joint-1 motion from Hermite knots
+    every 10 ms. The golden runs use the demo's own `what_the_controller_receives` and `simulate` on that rebuilt
+    reference. Each case also records what the demo prints on its exact reference; the builder checks that they agree.
+    """
+    spec = importlib.util.spec_from_file_location("demo10", ROOT / "demos" / "10_tracking_controller.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    t, q_plan = demo.planned_trajectory()
+    n, duration = len(t), float(t[-1])
+    assert np.array_equal(t, np.linspace(0.0, duration, n)), "the widget rebuilds t as linspace(0, duration, n)"
+    h = duration / (n - 1)
+    q_exact = q_plan[:, 0]
+    knots = np.unique(np.append(np.arange(0, n, TRACKING_KNOT_EVERY), n - 1))
+    q_knot, qd_knot = q_exact[knots], np.gradient(q_exact, t)[knots]
+    q_ref = hermite_resample(knots, q_knot, qd_knot, h, n)
+    gap = float(np.abs(q_ref - q_exact).max())
+    assert gap < 2e-5, f"Hermite reference is {gap:.2g} rad off demo 10's plan"  # 0.001 deg
+
+    def run(q_joint, case):
+        omega, damping = demo.OMEGA, demo.DAMPING
+        demo.OMEGA, demo.DAMPING = case["omega"], case["damping"]  # simulate() reads them for its gains
+        try:
+            q6 = np.repeat(q_joint[:, None], 6, axis=1)  # demo code is per joint; column 0 is joint 1
+            received = demo.what_the_controller_receives(t, q6, case["waypoint_dt"], case["latency"])
+            actual = demo.simulate(*received, case["feedforward"], case["model_error"])[:, 0]
+        finally:
+            demo.OMEGA, demo.DAMPING = omega, damping
+        return np.degrees(np.abs(actual - q_joint))
+
+    base = dict(feedforward=True, model_error=0.1, waypoint_dt=0.0, latency=0.0, omega=demo.OMEGA,
+                damping=demo.DAMPING)
+    cases = []
+    for name, changes in [
+        ("baseline", {}),
+        ("no_feedforward", {"feedforward": False}),
+        ("waypoint_dt_0.2", {"waypoint_dt": 0.2}),
+        ("waypoint_dt_0.05", {"waypoint_dt": 0.05}),
+        ("latency_0.03", {"latency": 0.03}),
+        ("perfect_model", {"model_error": 0.0}),
+        ("soft_gains_heavier_model", {"omega": 8.0, "damping": 0.4, "model_error": -0.25, "latency": 0.015,
+                                      "waypoint_dt": 0.1}),
+    ]:
+        case = {**base, **changes}
+        error = run(q_ref, case)
+        demo_error = run(q_exact, case)
+        assert abs(error.max() - demo_error.max()) < 2e-3, (name, error.max(), demo_error.max())
+        cases.append({
+            "name": name, **case,
+            "max_error_deg": float(error.max()),
+            "rms_error_deg": float(np.sqrt(np.mean(error**2))),
+            "demo_max_error_deg": float(demo_error.max()),
+            "error_deg_at_knots": [float(e) for e in error[knots]],
+        })
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "source": "demos/10_tracking_controller.py, joint 1 (inertia 2.0 kg m^2, friction 1.0 N m s/rad)",
+        "dt": demo.DT,
+        "inertia": float(demo.INERTIA[0]),
+        "friction": float(demo.FRICTION[0]),
+        "reference": {
+            "duration": duration,
+            "samples": n,
+            "knot_index": [int(i) for i in knots],
+            "q": [float(v) for v in q_knot],
+            "qd": [float(v) for v in qd_knot],
+            "peak_velocity": float(np.abs(np.gradient(q_exact, t)).max()),
+            "max_gap_to_demo_rad": gap,
+        },
+        "cases": cases,
+    }
+
+
 FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("prng.json", build_prng_fixture),
     ("kinematics_2link.json", build_kinematics_2link_fixture),
@@ -1145,6 +1245,7 @@ FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("ur5_ik.json", build_ur5_ik_fixture),
     ("smoothing.json", build_smoothing_fixture),
     ("jacobian_2link.json", build_jacobian_2link_fixture),
+    ("tracking_controller.json", build_tracking_controller_fixture),
 ]
 
 

@@ -406,3 +406,39 @@ export class Announcer {
     this.timer = null;
   }
 }
+
+/** Shared card, grid, legend, range-control, readout, prompt and phone-order CSS for multi-plot widgets. */
+export function plotCardCss(primaryPanel: string, canvasHeight: number): string {
+  return `
+  .card { background: var(--w-bg); border: 1px solid var(--w-border); border-radius: 10px; padding: 14px 16px; }
+  .title { font-weight: 700; font-size: 0.98rem; margin-bottom: 10px; }
+  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .panel { background: var(--w-surface); border: 1px solid var(--w-border); border-radius: 8px; padding: 6px; }
+  .panel-title { margin: 2px 4px 4px; font-size: 0.8rem; font-weight: 600; color: var(--w-muted); }
+  canvas { width: 100%; height: ${canvasHeight}px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.78rem; color: var(--w-muted); margin: 0 4px 4px; }
+  .key { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin-top: 12px; }
+  label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
+  label b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  input[type="range"] { width: 100%; accent-color: var(--w-accent); }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 3px; }
+  ${RANGE_TARGET_CSS}
+  .readout { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--w-surface);
+             border: 1px solid var(--w-border); font-size: 0.86rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .prompt { margin-top: 10px; padding: 8px 10px; border-left: 4px solid var(--w-accent);
+            background: var(--w-surface); font-size: 0.86rem; }
+  /* Phones: keep the controls and readout right under the primary plot (visual order only). */
+  @media (max-width: 640px) {
+    .card { display: flex; flex-direction: column; }
+    .panels { display: contents; }
+    .title { order: 0; }
+    .panel.${primaryPanel} { order: 1; }
+    .controls { order: 2; }
+    .readout { order: 3; }
+    .panel { order: 4; margin-top: 10px; }
+    .prompt { order: 5; }
+  }
+  ${SR_ONLY_CSS}
+`;
+}
