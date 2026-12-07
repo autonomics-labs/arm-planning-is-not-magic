@@ -1,0 +1,22 @@
+name: Feature or content suggestion
+description: Suggest a new planner, demo, chapter, exercise or tool improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to see?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help learners?
+      description: Which concept would it make clearer, or which gap would it fill?
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Papers, libraries or examples, if any.

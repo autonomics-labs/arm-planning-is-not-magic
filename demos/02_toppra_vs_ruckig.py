@@ -13,7 +13,7 @@ from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners.ompl_rrt import OMPLRRTPlanner
+from planners import OMPLPlanner
 
 
 def main():
@@ -31,7 +31,7 @@ def main():
     dof = robot.dof()
     q_start = np.zeros(dof)
     q_goal = np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])
-    planner = OMPLRRTPlanner(state_space, step_size=0.1)
+    planner = OMPLPlanner(state_space, "RRT", step_size=0.1)
     path = planner.plan(q_start, q_goal, timeout=2.0)
     if path is None:
         print("No path found!")

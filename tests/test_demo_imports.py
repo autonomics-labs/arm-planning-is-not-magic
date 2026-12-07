@@ -20,7 +20,7 @@ Implementation note on ruckig:
 import importlib
 import sys
 import types
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -60,17 +60,17 @@ def _make_ruckig_mock():
 # Module eviction and demo import helper
 # ---------------------------------------------------------------------------
 
-# Only evict demo modules between tests. Never evict parameterization/core —
-# those link against the real ruckig C extension at import time, and evicting
-# them forces a re-import that picks up the mock and corrupts later real tests.
-_EVICT_PREFIXES = ("demos.",)
+# Evict local pure-Python demo/visualization modules so mocks don't leak into
+# later tests, while never evicting C-extension-backed packages (numpy, scipy,
+# toppra, ruckig, ompl).
+_EVICT_PREFIXES = ("demos", "visualization")
 
 
-def _evict_demo_modules():
-    """Remove demo modules from sys.modules so each test gets a fresh import."""
+def _evict_modules(prefixes=_EVICT_PREFIXES):
+    """Remove matching local modules from sys.modules so mocks don't persist."""
     to_remove = [
         key for key in list(sys.modules)
-        if any(key == p or key.startswith(p + ".") for p in _EVICT_PREFIXES)
+        if any(key == p or key.startswith(p + ".") for p in prefixes)
     ]
     for key in to_remove:
         del sys.modules[key]
@@ -79,16 +79,13 @@ def _evict_demo_modules():
 def _import_demo(module_name: str):
     """Import a demo module with heavy deps mocked. Returns the module.
 
-    ruckig is only mocked within the patch.dict context — patch.dict restores
-    the real module on exit, so subsequent real tests are unaffected.
+    Only the mocked module keys are swapped in sys.modules (not patch.dict over
+    all of sys.modules), so transitive C extensions like scipy/numpy.fft/toppra
+    are never evicted and reloaded.
     """
-    _evict_demo_modules()
+    _evict_modules()
 
     mocks = {
-        "ompl": _make_ompl_mock(),
-        "ompl.base": MagicMock(),
-        "ompl.geometric": MagicMock(),
-        "ompl.util": MagicMock(),
         "meshcat": _make_meshcat_mock(),
         "meshcat.geometry": MagicMock(),
         "meshcat.transformations": MagicMock(),
@@ -97,8 +94,29 @@ def _import_demo(module_name: str):
         "pybullet_data": MagicMock(),
         "ruckig": _make_ruckig_mock(),
     }
-    with patch.dict(sys.modules, mocks):
+    evict_after = list(_EVICT_PREFIXES)
+    try:
+        import ompl  # noqa: F401
+    except ImportError:
+        mocks.update({
+            "ompl": _make_ompl_mock(),
+            "ompl.base": MagicMock(),
+            "ompl.geometric": MagicMock(),
+            "ompl.util": MagicMock(),
+        })
+        evict_after.append("planners")
+
+    saved = {k: sys.modules[k] for k in mocks if k in sys.modules}
+    sys.modules.update(mocks)
+    try:
         mod = importlib.import_module(module_name)
+    finally:
+        for k in mocks:
+            if k in saved:
+                sys.modules[k] = saved[k]
+            else:
+                sys.modules.pop(k, None)
+        _evict_modules(tuple(evict_after))
     return mod
 
 
@@ -137,3 +155,57 @@ def test_demo_has_main(demo):
     mod = _import_demo(demo)
     assert hasattr(mod, "main"), f"{demo} must define main()"
     assert callable(mod.main), f"{demo}.main must be callable"
+
+
+@pytest.mark.ompl
+def test_demo08_obstacles_wired_and_collision_free():
+    """Demo 08 drawn obstacles must match its collision shapes and yield a valid path."""
+    import numpy as np
+
+    from core.collision_manager import Box, ShapeCollisionManager, Sphere
+    from core.path_smoothing import smooth_path
+    from core.pose_utils import IKSolver
+    from core.robot_model import UR5RobotModel
+    from core.state_space import JointStateSpace
+    from planners import OMPLPlanner
+
+    mod = _import_demo("demos.08_meshcat_visualization")
+    assert hasattr(mod, "OBSTACLES") and len(mod.OBSTACLES) == 2
+
+    shapes = [obs["collision"] for obs in mod.OBSTACLES]
+    assert any(isinstance(s, Box) for s in shapes)
+    assert any(isinstance(s, Sphere) for s in shapes)
+
+    robot = UR5RobotModel(use_opw=True)
+    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=shapes))
+    space = JointStateSpace(robot)
+
+    q_start = next(q for q in mod.SAFE_START_CONFIGS if not robot.in_collision(q))
+    T_goal = np.eye(4)
+    T_goal[:3, 3] = np.array([0.4, 0.3, 0.5])
+    q_goal = IKSolver(robot, robot._opw_kinematics).solve(
+        T_goal, reference_q=q_start, collision_check=robot.in_collision
+    )
+    assert q_goal is not None and not robot.in_collision(q_goal)
+
+    path = OMPLPlanner(space, "RRT-Connect", seed=42).plan(q_start, q_goal, timeout=10.0)
+    assert path is not None and len(path) >= 2
+    smoothed = smooth_path(path, collision_check=robot.in_collision, shortcut_iterations=50)
+    assert not any(robot.in_collision(q) for q in smoothed)
+
+
+@pytest.mark.parametrize(
+    "module_name",
+    [
+        "demos.09_meshcat_collision_planning",
+        "demos.10_meshcat_multi_planner",
+    ],
+)
+def test_meshcat_demos_use_dynamic_visualizer_url(module_name):
+    """Demos 09 and 10 must print viz.url rather than a hard-coded localhost:7000 URL."""
+    import inspect
+
+    mod = _import_demo(module_name)
+    src = inspect.getsource(mod.main)
+    assert "viz.url" in src
+    assert "localhost:7000" not in src

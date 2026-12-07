@@ -81,3 +81,9 @@ def test_insert_changelog_goes_above_latest_release():
     out = post_merge.insert_changelog(changelog, "0.3.0", "2026-06-03", "- New")
     assert out.index("## [0.3.0] - 2026-06-03\n\n- New") < out.index("## [0.2.2]")
     assert out.startswith("# Changelog\n\nIntro.\n\n")
+
+
+def test_insert_changelog_keeps_unreleased_on_top():
+    changelog = "# Changelog\n\n## [Unreleased]\n\n## [0.4.0] - 2026-12-07\n\n- Old\n"
+    out = post_merge.insert_changelog(changelog, "0.5.0", "2026-12-08", "- New")
+    assert out.index("## [Unreleased]") < out.index("## [0.5.0]") < out.index("## [0.4.0]")
