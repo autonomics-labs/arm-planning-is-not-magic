@@ -49,12 +49,18 @@ BUDGET_KB = {
     "widget_js_2d": 30,          # every 2D widget a page holds, with their shared code (largest today: ch05, 23 kB)
     "widget_js_3d": 260,         # a page with <ur5-viewer> (three.js is most of it; 236 kB today)
     "own_js": 150,               # all of the site's own JavaScript on a 2D page: Material ~35, KaTeX ~75, widgets
-    "third_party": 10,           # everything from other servers (today only GitHub's repo stats, ~4 kB)
+    "third_party": 10,           # everything else from other servers (today the Colab badge, 1.5 kB)
     "total": 650,                # everything a page without <ur5-viewer> downloads (largest today: ch04, ~560 kB)
     "total_3d": 1000,            # everything a page with <ur5-viewer> downloads, meshes included (908 kB today)
 }
 # The home page shows the README's gallery of screenshots under the hero, and its status badges (shields.io, Colab).
 PAGE_BUDGET_KB = {"": {"total": 900, "third_party": 20}}
+# Responses whose size is set by someone else's live API, not by what we ship, are listed but not budgeted.
+# Material's repository widget asks the GitHub API for the repo's stars and latest release on every page: the
+# answer is the release notes when the API serves us, or a 1 kB error when this IP is rate-limited (shared CI
+# runners often are), so the same build measured 3.9 kB or 10.4 kB "from other servers". The badges and the
+# Colab badge we embed are fixed files and stay counted.
+UNBUDGETED = ("https://api.github.com/",)
 WIDGET_JS = "assets/widgets/"
 WIDGET_TAGS = ["cspace-twin", "planner-stepper", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "ur5-viewer"]
 # Fallback figures of widgets below the first screen (one on screen at load is fetched before any script runs).
@@ -120,6 +126,9 @@ def measure(browser, url: str, base: str, profile: dict) -> dict:
         for req in requests:
             size = req.sizes()["responseBodySize"]  # encoded, i.e. gzipped when the server gzipped it
             own = req.url.startswith(base)
+            if req.url.startswith(UNBUDGETED):
+                out["files"].append((req.url, _kb(size)))
+                continue
             out["total"] += size
             if not own:
                 out["third_party"] += size
