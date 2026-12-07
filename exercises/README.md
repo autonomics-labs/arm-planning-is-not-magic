@@ -61,6 +61,9 @@ fastest-trajectory   duration [s]               5.90       2.25
 - `--scene-seed 0` runs only the public demo 00 scene, for practice. A leaderboard picks fresh seeds on the day, so a
   path recorded in advance can't win.
 - Scores are counts and lengths (checks, rad, seconds of *trajectory*), never how long your computer took.
+- Your paths and trajectories are re-checked outside your code, but your check count can only be measured while it
+  runs. So an entry that does more with the collision checker or the scorer than call `robot.in_collision()` or
+  `state_space.is_valid()` is read by a maintainer before it ranks on fewest-checks (#94).
 - NumPy's global random generator and Python's `random` are seeded before each run. Use them, or seed your own, and
   you get the same score every time.
 - On Linux, scores are bit-for-bit the same on every machine. On macOS, the BLAS library rounds a few last bits

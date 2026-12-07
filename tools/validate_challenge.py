@@ -8,9 +8,14 @@
 
 Reads raw JSON or the ```json fenced block inside a GitHub Discussion comment, checks the
 ``arm-planning-is-not-magic/challenge-result/1`` schema and version, and deterministically re-scores
-from the submitted ``scene_seeds`` (always re-scoring ``par``, and re-scoring ``my_challenges.py`` in an
-isolated subprocess when ``--entry`` is given). Run untrusted entries inside Docker (``--network none``),
-never directly on a maintainer's machine.
+from the submitted ``scene_seeds`` (always re-scoring ``par``, and ``my_challenges.py`` when ``--entry``
+is given). Run untrusted entries inside Docker (``--network none``), never directly on a maintainer's machine.
+
+What is verified (#94): the entry runs in its own subprocess, which only returns its paths, trajectories and
+check counts as data; this process, which never imports the entry, re-checks every path and trajectory and
+computes the length and duration itself. The check count is measured inside the entry's process, so the report's
+``checks_trusted`` is False, with a warning, when the entry's source touches the scorer or the collision checker
+(``entry_flags``): a maintainer reads such an entry before ranking it on fewest-checks.
 """
 
 import argparse
@@ -18,6 +23,7 @@ import hashlib
 import json
 import math
 import os
+import platform
 import re
 import statistics
 import subprocess
@@ -42,37 +48,86 @@ VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:[.\-+][A-Za-z0-9.\-]+)?$")
 HANDLE_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 FENCE_RE = re.compile(r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL | re.IGNORECASE)
 
-_RUNNER = textwrap.dedent("""
+# Par runs in its own process, with no entry loaded. The entry runs in another one that only RETURNS what plan() and
+# time_path() gave back; this process, which never imports the entry, verifies and scores it (#94). An entry can
+# rewrite anything in its own process, so nothing it computes about itself is trusted, except the check count,
+# which only that process can measure: see entry_flags().
+_PAR_RUNNER = textwrap.dedent("""
     import importlib
-    import importlib.util
     import json
-    import platform
     import sys
     from pathlib import Path
 
+    from exercises import challenges
+
     seeds = tuple(json.loads(sys.argv[1]))
-    entry_arg = sys.argv[2]
-    out_file = Path(sys.argv[3])
+    reference = importlib.import_module("exercises.solutions.my_challenges")
+    Path(sys.argv[2]).write_text(json.dumps(challenges.score(reference, seeds)), encoding="utf-8")
+""")
+
+_ENTRY_RUNNER = textwrap.dedent("""
+    import importlib.util
+    import json
+    import sys
+    from pathlib import Path
 
     from exercises import challenges
 
-    reference = importlib.import_module("exercises.solutions.my_challenges")
-    par = challenges.score(reference, seeds)
-    entry_scores = None
-    if entry_arg:
-        spec = importlib.util.spec_from_file_location("submitted_entry", entry_arg)
-        if spec is None or spec.loader is None:
-            raise RuntimeError(f"cannot load entry module: {entry_arg}")
-        entry = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(entry)
-        entry_scores = challenges.score(entry, seeds)
-
-    out_file.write_text(json.dumps({
-        "par": par,
-        "entry": entry_scores,
-        "scored_system": platform.system(),
-    }), encoding="utf-8")
+    seeds = tuple(json.loads(sys.argv[1]))
+    spec = importlib.util.spec_from_file_location("submitted_entry", sys.argv[2])
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load entry module: {sys.argv[2]}")
+    entry = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(entry)
+    Path(sys.argv[3]).write_text(json.dumps(challenges.run_entry(entry, seeds)), encoding="utf-8")
 """)
+
+# What an entry has no reason to do, but would need to fake its check count from inside its own process.
+_SUSPECT_NAMES = frozenset({
+    "setattr", "getattr", "delattr", "globals", "vars", "exec", "eval", "compile", "__import__", "__dict__", "__globals__",
+    "__code__", "__builtins__", "CHECKS", "counting_collision_checks", "in_collision",
+})
+_SUSPECT_MODULES = ("exercises", "sys", "importlib", "inspect", "gc", "ctypes", "builtins", "unittest.mock")
+
+
+def entry_flags(source: str) -> list[str]:
+    """Places where an entry's source touches the scorer or the collision checker in ways a planner never needs.
+
+    The fewest-checks count is measured inside the entry's own process, so an entry could fake it. Paths and
+    trajectories are re-verified outside it, but the count can't be: a flagged entry needs a maintainer's reading
+    before it is ranked on fewest-checks. Calling ``robot.in_collision(q)`` or ``space.is_valid(q)`` is fine.
+    """
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        return [f"line {exc.lineno}: the entry does not parse"]
+    flags, imported = [], set()
+    called = {id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            modules = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+            for module in modules:
+                if module.startswith(_SUSPECT_MODULES):
+                    flags.append(f"line {node.lineno}: imports {module}")
+            imported.update((alias.asname or alias.name).split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.Name) and node.id in _SUSPECT_NAMES:
+            flags.append(f"line {node.lineno}: uses {node.id}")
+        elif isinstance(node, ast.Attribute) and node.attr in _SUSPECT_NAMES:
+            # robot.in_collision(q) is a normal call; taking the method off the class, or any other use, is not.
+            if node.attr != "in_collision" or id(node) not in called or (isinstance(node.value, ast.Name)
+                                                                   and node.value.id == "ShapeCollisionManager"):
+                flags.append(f"line {node.lineno}: uses .{node.attr}")
+        elif isinstance(node, (ast.Assign, ast.AugAssign, ast.Delete)):
+            targets = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target]
+            for target in targets:
+                base = target
+                while isinstance(base, ast.Attribute):
+                    base = base.value
+                if isinstance(target, ast.Attribute) and isinstance(base, ast.Name) and base.id in imported:
+                    flags.append(f"line {node.lineno}: assigns to {ast.unparse(target)}, part of an imported module")
+    return sorted(set(flags), key=lambda f: int(f.split()[1].rstrip(":")))
 
 
 def _is_number(value, *, integer_only: bool = False) -> bool:
@@ -223,13 +278,8 @@ def validate_schema(
     return errors
 
 
-def _score_in_subprocess(
-    seeds: list[int],
-    entry_path: Path | None = None,
-    course_root: Path = ROOT,
-    timeout: int = 120,
-) -> dict:
-    """Run challenges.score() for reference (and optional entry) in a clean subprocess."""
+def _run_python(code: str, args: list[str], course_root: Path, timeout: int, what: str) -> dict:
+    """Run ``code`` in a clean Python subprocess; it writes JSON to the file passed as its last argument."""
     env = {k: v for k, v in os.environ.items() if k not in ("EXERCISES_SOLUTIONS", "PYTHONPATH", "PYTHONSTARTUP")}
     env.update(
         PYTHONPATH=str(course_root),
@@ -239,23 +289,33 @@ def _score_in_subprocess(
         MPLCONFIGDIR=tempfile.gettempdir(),
     )
     with tempfile.TemporaryDirectory(prefix="validate-challenge-") as tmp:
-        out_file = Path(tmp) / "scored.json"
-        cmd = [
-            sys.executable,
-            "-c",
-            _RUNNER,
-            json.dumps(seeds),
-            str(entry_path.resolve()) if entry_path is not None else "",
-            str(out_file),
-        ]
+        out_file = Path(tmp) / "out.json"
+        cmd = [sys.executable, "-c", code, *args, str(out_file)]
         try:
             run = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(f"re-score timed out after {timeout} s") from exc
+            raise RuntimeError(f"{what} timed out after {timeout} s") from exc
         if run.returncode != 0 or not out_file.exists():
             detail = (run.stderr or run.stdout or f"exit code {run.returncode}").strip()
-            raise RuntimeError(f"re-score failed: {detail.splitlines()[-1] if detail else 'unknown error'}")
+            raise RuntimeError(f"{what} failed: {detail.splitlines()[-1] if detail else 'unknown error'}")
         return json.loads(out_file.read_text(encoding="utf-8"))
+
+
+def _score_in_subprocess(
+    seeds: list[int],
+    entry_path: Path | None = None,
+    course_root: Path = ROOT,
+    timeout: int = 120,
+) -> dict:
+    """Re-score par (in a subprocess with no entry) and the entry (#94): its plans and trajectories come back from a
+    subprocess as plain data, and are verified and scored here, where the entry's code never ran."""
+    par = _run_python(_PAR_RUNNER, [json.dumps(seeds)], course_root, timeout, "re-scoring par")
+    entry = None
+    if entry_path is not None:
+        runs = _run_python(_ENTRY_RUNNER, [json.dumps(seeds), str(entry_path.resolve())], course_root, timeout,
+                           "re-score")
+        entry = challenges.score_runs(runs, tuple(seeds))
+    return {"par": par, "entry": entry, "scored_system": platform.system()}
 
 
 def _check_tolerance(actual: int, same_os: bool, cross_os_tolerance: int | None) -> int:
@@ -286,6 +346,10 @@ def rescore_submission(
                 f"entry_sha256 mismatch: file sha256 {actual_sha} != submitted {data['entry_sha256']}"
             ], warnings, {}
 
+    flags = entry_flags(entry_path.read_text(encoding="utf-8", errors="replace")) if entry_path is not None else []
+    if flags:
+        warnings.append("fewest-checks can't be trusted without a maintainer reading the entry, which touches the "
+                        "scorer or the collision checker: " + "; ".join(flags[:5]) + (" ..." if len(flags) > 5 else ""))
     try:
         scored = _score_in_subprocess(data["scene_seeds"], entry_path=entry_path, course_root=course_root, timeout=timeout)
     except RuntimeError as exc:
@@ -362,7 +426,8 @@ def rescore_submission(
         verified["unit"] = unit
         verified_challenges[name] = verified
 
-    return errors, warnings, {"scored_system": scored_os, "challenges": verified_challenges}
+    return errors, warnings, {"scored_system": scored_os, "challenges": verified_challenges,
+                              "checks_trusted": entry_path is not None and not flags, "check_flags": flags}
 
 
 def validate(
@@ -412,6 +477,19 @@ def validate(
         errors.extend(r_errors)
         warnings.extend(r_warnings)
 
+    entry_verified = bool(entry_path is not None and not errors and not schema_only)
+    checks_trusted = bool(rescore_info.get("checks_trusted")) and not errors
+    challenges_out = rescore_info.get("challenges") or (data.get("challenges") if isinstance(data, dict) else None)
+    held = {}
+    if challenges_out:
+        # A score is verified only if this machine re-scored the entry itself; fewest-checks also needs an entry
+        # whose source can't have faked its count (#94). A held score must never be ranked unread.
+        challenges_out = {name: {**item, "verified": entry_verified and (name != "fewest-checks" or checks_trusted)}
+                          for name, item in challenges_out.items()}
+        if entry_verified and not checks_trusted:
+            flags = rescore_info.get("check_flags") or []
+            held["fewest-checks"] = ("the entry touches the scorer or the collision checker: " + "; ".join(flags[:5])
+                                     + (" ..." if len(flags) > 5 else ""))
     return {
         "valid": not errors,
         "errors": errors,
@@ -421,10 +499,13 @@ def validate(
         "course_version": data.get("course_version") if isinstance(data, dict) else None,
         "scene_seeds": data.get("scene_seeds") if isinstance(data, dict) else None,
         "entry_sha256": data.get("entry_sha256") if isinstance(data, dict) else None,
-        "entry_verified": bool(entry_path is not None and not errors and not schema_only),
+        "entry_verified": entry_verified,
+        # Paths and trajectories are verified outside the entry's process; its check count can't be (#94).
+        "checks_trusted": checks_trusted,
+        "held": held,                                  # {challenge: why}: for a maintainer to read, not to rank
         "submitted_system": data.get("environment", {}).get("system") if isinstance(data, dict) else None,
         "scored_system": rescore_info.get("scored_system"),
-        "challenges": rescore_info.get("challenges") or (data.get("challenges") if isinstance(data, dict) else None),
+        "challenges": challenges_out,
     }
 
 
@@ -435,15 +516,24 @@ def _format_report(report: dict) -> str:
         return "\n".join(lines)
     mode = "entry + par re-scored" if report["entry_verified"] else "schema + par re-scored"
     who = f"@{report['handle']} " if report["handle"] else ""
+    held = report.get("held") or {}
+    verdict = "VALID"
+    if held:                                           # never print a bare VALID next to a number nobody verified
+        ok = [name for name in (report["challenges"] or {}) if name not in held]
+        verdict = (f"VALID: {', '.join(ok)}. " + ". ".join(f"{name}: HELD for a maintainer to read ({why})"
+                                                         for name, why in held.items()) + ".\n ")
     lines = [
-        f"VALID {who}({mode}; seeds={report['scene_seeds']}, version={report['course_version']}, "
+        f"{verdict} {who}({mode}; seeds={report['scene_seeds']}, version={report['course_version']}, "
         f"sha256={report['entry_sha256'][:12]}):"
     ]
     for w in report["warnings"]:
         lines.append(f"  ! {w}")
     for name, item in (report["challenges"] or {}).items():
         score_str = "invalid" if item["problem"] else str(item["score"])
-        lines.append(f"  - {name:20s} {score_str} {item['unit']} (par {item['par']})")
+        if name in held:
+            lines.append(f"  - {name:20s} HELD: {score_str} {item['unit']} unverified, not to be ranked (par {item['par']})")
+        else:
+            lines.append(f"  - {name:20s} {score_str} {item['unit']} (par {item['par']})")
     return "\n".join(lines)
 
 

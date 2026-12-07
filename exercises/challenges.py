@@ -19,6 +19,9 @@ How a score is made, so it means the same thing on every machine:
   entry that uses them (or seeds its own) scores the same every time.
 - Every returned edge is re-checked every 0.02 rad, and every trajectory against the limits. Those checks
   are the scorer's own and are not counted.
+- A leaderboard re-checks paths and trajectories outside the entry's code, but the check count can only be measured
+  inside it: an entry that does more with the checker or the scorer than call them is read by hand before it ranks on
+  fewest-checks (tools/validate_challenge.py, #94).
 - On Linux the scores are bit-for-bit identical across machines (arm64 and x86-64 measured). On macOS, Accelerate's
   BLAS rounds forward kinematics' last bits differently, so a planning entry can differ by a few checks. A
   leaderboard scores every entry on its own (Linux) machine.
@@ -141,16 +144,32 @@ def _seed_global_rngs(seed):
     random.seed(seed)
 
 
-def score_planner(plan, seed=PUBLIC_SEED):
-    """Run ``plan(state_space, q_start, q_goal)`` on one scene. Returns ``{"problem", "checks", "length"}``."""
+def run_planner(plan, seed=PUBLIC_SEED):
+    """Run ``plan(state_space, q_start, q_goal)`` on one scene and keep only what it returned:
+    ``{"path": [[6 floats], ...] or None, "checks": n}``. Nothing here is a verdict: ``verify_planner`` decides."""
     robot, space, q_start, q_goal = planning_scene(seed)
     _seed_global_rngs(seed)
     with counting_collision_checks() as count:
         path = plan(space, q_start.copy(), q_goal.copy())
-    result = {"problem": None, "checks": count[0], "length": None}
+    return {"path": None if path is None else [np.asarray(q, dtype=float).tolist() for q in path], "checks": count[0]}
+
+
+def verify_planner(raw, seed=PUBLIC_SEED):
+    """Judge a ``run_planner`` result on its own, with a fresh scene: ``{"problem", "checks", "length"}``.
+
+    It needs nothing from the run but the returned path and the check count, so it can run in a process the entry
+    never touched (tools/validate_challenge.py does, #94)."""
+    robot, space, q_start, q_goal = planning_scene(seed)
+    result = {"problem": None, "checks": int(raw["checks"]), "length": None}
+    path = raw["path"]
     if path is None or len(path) < 2:
         return {**result, "problem": "no path returned"}
-    path = [np.asarray(q, dtype=float) for q in path]
+    try:
+        path = [np.asarray(q, dtype=float) for q in path]
+    except (TypeError, ValueError):
+        return {**result, "problem": "every configuration must be 6 finite joint angles"}
+    if any(q.shape != (6,) or not np.all(np.isfinite(q)) for q in path):
+        return {**result, "problem": "every configuration must be 6 finite joint angles"}
     if not (np.allclose(path[0], q_start) and np.allclose(path[-1], q_goal)):
         return {**result, "problem": "path must start at q_start and end at q_goal"}
     for a, b in zip(path, path[1:]):
@@ -162,6 +181,11 @@ def score_planner(plan, seed=PUBLIC_SEED):
     return {**result, "length": float(sum(euclidean_distance(a, b) for a, b in zip(path, path[1:])))}
 
 
+def score_planner(plan, seed=PUBLIC_SEED):
+    """Run ``plan(state_space, q_start, q_goal)`` on one scene. Returns ``{"problem", "checks", "length"}``."""
+    return verify_planner(run_planner(plan, seed), seed)
+
+
 def _distance_to_path(q, path):
     best = np.inf
     for a, b in zip(path, path[1:]):
@@ -170,12 +194,19 @@ def _distance_to_path(q, path):
     return best
 
 
-def score_timing(time_path, seed=PUBLIC_SEED):
-    """Run ``time_path(path, v_max, a_max) -> (t, q)`` on one path. Returns ``{"problem", "duration"}``."""
+def run_timing(time_path, seed=PUBLIC_SEED):
+    """Run ``time_path(path, v_max, a_max) -> (t, q)`` on one path and keep only what it returned:
+    ``{"t": [...], "q": [[...], ...]}``. ``verify_timing`` decides."""
     path = timing_path(seed)
     _seed_global_rngs(seed)
     t, q = time_path(path.copy(), V_MAX.copy(), A_MAX.copy())
-    t, q = np.asarray(t, dtype=float), np.asarray(q, dtype=float)
+    return {"t": np.asarray(t, dtype=float).tolist(), "q": np.asarray(q, dtype=float).tolist()}
+
+
+def verify_timing(raw, seed=PUBLIC_SEED):
+    """Judge a ``run_timing`` result on its own: ``{"problem", "duration"}`` (see ``verify_planner``)."""
+    path = timing_path(seed)
+    t, q = np.asarray(raw["t"], dtype=float), np.asarray(raw["q"], dtype=float)
 
     def bad(problem):
         return {"problem": problem, "duration": None}
@@ -199,6 +230,13 @@ def score_timing(time_path, seed=PUBLIC_SEED):
     return {"problem": None, "duration": float(t[-1])}
 
 
+
+
+def score_timing(time_path, seed=PUBLIC_SEED):
+    """Run ``time_path(path, v_max, a_max) -> (t, q)`` on one path. Returns ``{"problem", "duration"}``."""
+    return verify_timing(run_timing(time_path, seed), seed)
+
+
 # --- The result ----------------------------------------------------------------------------
 
 CHALLENGES = (  # name, scoreboard label, unit, which scorer, which value, decimals in the result
@@ -211,8 +249,20 @@ CHALLENGES = (  # name, scoreboard label, unit, which scorer, which value, decim
 def score(entries, seeds=DEFAULT_SEEDS):
     """Score a module with ``plan`` and ``time_path`` on every seed. Returns ``{challenge: result}``, where a result
     is ``{"score", "per_seed", "problem"}``: the median over seeds, or ``None`` and the first problem found."""
-    runs = {"plan": [score_planner(entries.plan, s) for s in seeds],
-            "time": [score_timing(entries.time_path, s) for s in seeds]}
+    return score_runs(run_entry(entries, seeds), seeds)
+
+
+def run_entry(entries, seeds=DEFAULT_SEEDS):
+    """What a module's ``plan`` and ``time_path`` return on every seed, unjudged: plain lists, safe to send as JSON."""
+    return {"plan": [run_planner(entries.plan, s) for s in seeds],
+            "time": [run_timing(entries.time_path, s) for s in seeds]}
+
+
+def score_runs(runs, seeds=DEFAULT_SEEDS):
+    """Judge ``run_entry``'s output: every path and trajectory is re-verified here, so the result depends only on
+    what the entry returned, not on anything it did to this process (#94)."""
+    runs = {"plan": [verify_planner(r, s) for r, s in zip(runs["plan"], seeds)],
+            "time": [verify_timing(r, s) for r, s in zip(runs["time"], seeds)]}
     results = {}
     for name, _label, _unit, scorer, key, decimals in CHALLENGES:
         problem = next((f"seed {s}: {r['problem']}" for s, r in zip(seeds, runs[scorer]) if r["problem"]), None)

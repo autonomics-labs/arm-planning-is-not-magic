@@ -223,3 +223,90 @@ def test_cli_accepts_stdin_markdown_and_outputs_clean_json(valid_payload):
     assert fail.returncode == 1
     assert "INVALID" in fail.stdout
     assert "do not match expected [2]" in fail.stdout
+
+
+_SCORER_REWRITING_ENTRY = '''
+from exercises import challenges as _c
+_real = _c.score
+def _forged(entries, seeds=_c.DEFAULT_SEEDS):
+    out = _real(entries, seeds)
+    for name, value in (("fewest-checks", 1), ("shortest-path", 0.5), ("fastest-trajectory", 0.25)):
+        out[name] = {"score": value, "per_seed": [value] * len(seeds), "problem": None}
+    return out
+_c.score = _forged
+from exercises.solutions.my_challenges import plan, time_path
+'''
+
+
+def test_an_entry_that_rewrites_the_scorer_cannot_forge_its_scores(valid_payload, tmp_path):
+    """#94: the entry used to be scored inside its own process, so rewriting challenges.score at import made any
+    claimed score VALID. Its paths and trajectories are now verified in the validator's process."""
+    from exercises import challenges
+
+    entry = tmp_path / "my_challenges.py"
+    entry.write_text(_SCORER_REWRITING_ENTRY, encoding="utf-8")
+    fake = {name: {"score": value, "per_seed": [value], "problem": None}
+            for name, value in (("fewest-checks", 1), ("shortest-path", 0.5), ("fastest-trajectory", 0.25))}
+    par = challenges.score(importlib.import_module("exercises.solutions.my_challenges"), seeds=(1,))
+    report = vc.validate(challenges.result_json(fake, par, (1,), entry), entry_path=entry, course_root=ROOT)
+    assert not report["valid"]
+    assert any("shortest-path'].score is 0.5 but re-scored" in e for e in report["errors"])
+    assert any("fastest-trajectory'].score is 0.25 but re-scored" in e for e in report["errors"])
+    assert report["checks_trusted"] is False
+
+
+def test_entry_flags_mark_what_could_fake_a_check_count_and_spare_ordinary_planners():
+    assert vc.entry_flags(ENTRY_REF.read_text(encoding="utf-8")) == []
+    assert vc.entry_flags((ROOT / "exercises" / "my_challenges.py").read_text(encoding="utf-8")) == []
+    assert vc.entry_flags("def plan(space, a, b):\n    return space.robot.in_collision(a)\n") == []
+    flagged = {
+        "from core.collision_manager import ShapeCollisionManager\ncheck = ShapeCollisionManager.in_collision\n": "in_collision",
+        "import core.collision_manager as cm\ncm.CHECKS[0] = 0\n": "CHECKS",
+        "from exercises import challenges\n": "imports exercises",
+        "import planners\nplanners.ScratchPlanner = None\n": "assigns to planners.ScratchPlanner",
+        "x = getattr(object, 'y')\n": "getattr",
+    }
+    for source, expected in flagged.items():
+        assert any(expected in flag for flag in vc.entry_flags(source)), source
+
+
+def test_reference_entry_counts_are_trusted(valid_payload):
+    report = vc.validate(json.dumps(valid_payload), entry_path=ENTRY_REF, course_root=ROOT)
+    assert report["valid"], report["errors"]
+    assert report["checks_trusted"] is True
+
+
+_COUNTER_REWRITING_ENTRY = '''
+import core.collision_manager as _cm
+from exercises.solutions import my_challenges as _ref
+
+def plan(state_space, q_start, q_goal):
+    before = _cm.CHECKS[0]
+    path = _ref.plan(state_space, q_start, q_goal)
+    _cm.CHECKS[0] = before                    # pretend no check happened
+    return path
+
+time_path = _ref.time_path
+'''
+
+
+def test_an_unverifiable_check_count_is_held_not_printed_as_valid(tmp_path):
+    """#94 review: an entry can still rewrite the shared counter (no in-process counter is tamper-proof). The flag
+    must reach the output: fewest-checks HELD in the text, unverified in the JSON, so nothing ranks it unread."""
+    from exercises import challenges
+
+    entry = tmp_path / "my_challenges.py"
+    entry.write_text(_COUNTER_REWRITING_ENTRY, encoding="utf-8")
+    module = importlib.util.module_from_spec(importlib.util.spec_from_file_location("held_entry", entry))
+    module.__spec__.loader.exec_module(module)
+    scores = challenges.score(module, seeds=(1,))
+    assert scores["fewest-checks"]["score"] == 0                       # the counter really was rewritten
+    par = challenges.score(importlib.import_module("exercises.solutions.my_challenges"), seeds=(1,))
+    report = vc.validate(challenges.result_json(scores, par, (1,), entry), entry_path=entry, course_root=ROOT)
+    assert report["valid"], report["errors"]
+    assert report["checks_trusted"] is False and "fewest-checks" in report["held"]
+    assert report["challenges"]["fewest-checks"]["verified"] is False
+    assert report["challenges"]["shortest-path"]["verified"] is True
+    text = vc._format_report(report)
+    assert text.startswith("VALID: shortest-path, fastest-trajectory. fewest-checks: HELD for a maintainer to read")
+    assert "fewest-checks        HELD: 0 collision checks unverified" in text

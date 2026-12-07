@@ -141,3 +141,10 @@ def test_a_reference_to_the_checker_taken_before_scoring_is_still_counted():
     hidden, honest = challenges.score_planner(hidden_plan, seed=1), challenges.score_planner(honest_plan, seed=1)
     assert hidden["problem"] is None and hidden["checks"] > 0
     assert hidden["checks"] == honest["checks"]
+
+
+def test_scoring_from_raw_runs_matches_scoring_in_place():
+    """#94: score_runs judges only what run_entry returned (plain data), and agrees with score()."""
+    runs = challenges.run_entry(reference, seeds=(1,))
+    assert json.loads(json.dumps(runs)) == runs                     # plain data: it survives a trip through JSON
+    assert challenges.score_runs(json.loads(json.dumps(runs)), seeds=(1,)) == challenges.score(reference, seeds=(1,))
