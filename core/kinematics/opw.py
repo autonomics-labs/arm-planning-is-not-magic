@@ -12,6 +12,7 @@ It only answers:
 "Given a pose, what joint configurations are kinematically valid?"
 """
 
+import math
 from typing import Optional
 
 import numpy as np
@@ -38,6 +39,23 @@ class OPWKinematics:
             params = OPWParameters()
         self.params = params
 
+        # Precompute scalar kinematic constants for zero-overhead calls
+        self._a1 = float(params.a1)
+        self._a2 = float(params.a2)
+        self._b = float(params.b)
+        self._c1 = float(params.c1)
+        self._c2 = float(params.c2)
+        self._c3 = float(params.c3)
+        self._c4 = float(params.c4)
+        self._offsets = tuple(float(v) for v in params.offsets)
+        self._signs = tuple(float(v) for v in params.sign_corrections)
+        self._kappa_2 = self._a2 * self._a2 + self._c3 * self._c3
+        self._c2_2 = self._c2 * self._c2
+        self._k = math.sqrt(self._kappa_2)
+        self._psi3 = math.atan2(self._a2, self._c3)
+        self._two_c2 = 2.0 * self._c2
+        self._two_c2_k = 2.0 * self._c2 * self._k
+
     def inverse_kinematics(self, pose):
         """
         Compute all IK solutions for a desired end-effector pose.
@@ -50,7 +68,6 @@ class OPWKinematics:
             Array of shape (8, 6) with up to 8 solutions. Invalid solutions
             contain NaN values.
         """
-        # Convert pose to transformation matrix
         if isinstance(pose, dict):
             T = self._pose_dict_to_matrix(pose)
         elif isinstance(pose, np.ndarray):
@@ -61,199 +78,173 @@ class OPWKinematics:
         else:
             raise ValueError('Pose must be 4x4 array or dict with translation/rotation')
 
-        # Extract translation and rotation
-        translation = T[:3, 3]
-        rotation = T[:3, :3]
+        r00, r01, r02, px = float(T[0, 0]), float(T[0, 1]), float(T[0, 2]), float(T[0, 3])
+        r10, r11, r12, py = float(T[1, 0]), float(T[1, 1]), float(T[1, 2]), float(T[1, 3])
+        r20, r21, r22, pz = float(T[2, 0]), float(T[2, 1]), float(T[2, 2]), float(T[2, 3])
 
-        # Adjust to wrist center
-        z_axis = rotation @ np.array([0, 0, 1])
-        c = translation - self.params.c4 * z_axis
+        a1, b, c1 = self._a1, self._b, self._c1
+        c4 = self._c4
+        cx = px - c4 * r02
+        cy = py - c4 * r12
+        cz = pz - c4 * r22
 
-        # Compute theta1 solutions
-        nx1 = np.sqrt(c[0] * c[0] + c[1] * c[1] - self.params.b * self.params.b) - self.params.a1
+        d_xy = cx * cx + cy * cy - b * b
+        if d_xy < 0.0:
+            return np.full((8, 6), np.nan)
+        nx1 = math.sqrt(d_xy) - a1
 
-        tmp1 = np.arctan2(c[1], c[0])
-        tmp2 = np.arctan2(self.params.b, nx1 + self.params.a1)
-        theta1_i = tmp1 - tmp2
-        theta1_ii = tmp1 + tmp2 - np.pi
+        tmp1 = math.atan2(cy, cx)
+        tmp2 = math.atan2(b, nx1 + a1)
+        t1_i = tmp1 - tmp2
+        t1_ii = tmp1 + tmp2 - math.pi
 
-        # Compute theta2 and theta3 solutions
-        tmp3 = c[2] - self.params.c1
+        tmp3 = cz - c1
         s1_2 = nx1 * nx1 + tmp3 * tmp3
-        tmp4 = nx1 + 2.0 * self.params.a1
+        tmp4 = nx1 + 2.0 * a1
         s2_2 = tmp4 * tmp4 + tmp3 * tmp3
-        kappa_2 = self.params.a2 * self.params.a2 + self.params.c3 * self.params.c3
-        c2_2 = self.params.c2 * self.params.c2
+        s1 = math.sqrt(s1_2)
+        s2 = math.sqrt(s2_2)
 
-        tmp5 = s1_2 + c2_2 - kappa_2
-        s1 = np.sqrt(s1_2)
-        s2 = np.sqrt(s2_2)
+        nan = float('nan')
+        kappa_2 = self._kappa_2
+        c2_2 = self._c2_2
+        two_c2 = self._two_c2
+        tmp9 = self._two_c2_k
 
-        theta2_i = -np.arccos(tmp5 / (2.0 * s1 * self.params.c2)) + np.arctan2(nx1, tmp3)
-        theta2_ii = np.arccos(tmp5 / (2.0 * s1 * self.params.c2)) + np.arctan2(nx1, tmp3)
+        u1 = (s1_2 + c2_2 - kappa_2) / (two_c2 * s1) if s1 != 0.0 else nan
+        u2 = (s2_2 + c2_2 - kappa_2) / (two_c2 * s2) if s2 != 0.0 else nan
+        v1 = (s1_2 - c2_2 - kappa_2) / tmp9 if tmp9 != 0.0 else nan
+        v2 = (s2_2 - c2_2 - kappa_2) / tmp9 if tmp9 != 0.0 else nan
 
-        tmp6 = s2_2 + c2_2 - kappa_2
-        theta2_iii = -np.arccos(tmp6 / (2.0 * s2 * self.params.c2)) - np.arctan2(tmp4, tmp3)
-        theta2_iv = np.arccos(tmp6 / (2.0 * s2 * self.params.c2)) - np.arctan2(tmp4, tmp3)
+        ac_u1 = math.acos(u1) if -1.0 <= u1 <= 1.0 else nan
+        ac_u2 = math.acos(u2) if -1.0 <= u2 <= 1.0 else nan
+        ac_v1 = math.acos(v1) if -1.0 <= v1 <= 1.0 else nan
+        ac_v2 = math.acos(v2) if -1.0 <= v2 <= 1.0 else nan
 
-        # theta3
-        tmp7 = s1_2 - c2_2 - kappa_2
-        tmp8 = s2_2 - c2_2 - kappa_2
-        tmp9 = 2.0 * self.params.c2 * np.sqrt(kappa_2)
-        theta3_i = np.arccos(tmp7 / tmp9) - np.arctan2(self.params.a2, self.params.c3)
-        theta3_ii = -np.arccos(tmp7 / tmp9) - np.arctan2(self.params.a2, self.params.c3)
-        theta3_iii = np.arccos(tmp8 / tmp9) - np.arctan2(self.params.a2, self.params.c3)
-        theta3_iv = -np.arccos(tmp8 / tmp9) - np.arctan2(self.params.a2, self.params.c3)
+        at1 = math.atan2(nx1, tmp3)
+        at2 = math.atan2(tmp4, tmp3)
+        psi3 = self._psi3
 
-        # Orientation part
-        sin1 = np.array([np.sin(theta1_i), np.sin(theta1_i), np.sin(theta1_ii), np.sin(theta1_ii)])
-        cos1 = np.array([np.cos(theta1_i), np.cos(theta1_i), np.cos(theta1_ii), np.cos(theta1_ii)])
+        t2_0, t2_1 = -ac_u1 + at1, ac_u1 + at1
+        t2_2, t2_3 = -ac_u2 - at2, ac_u2 - at2
+        t3_0, t3_1 = ac_v1 - psi3, -ac_v1 - psi3
+        t3_2, t3_3 = ac_v2 - psi3, -ac_v2 - psi3
 
-        s23 = np.array([
-            np.sin(theta2_i + theta3_i),
-            np.sin(theta2_ii + theta3_ii),
-            np.sin(theta2_iii + theta3_iii),
-            np.sin(theta2_iv + theta3_iv),
-        ])
-        c23 = np.array([
-            np.cos(theta2_i + theta3_i),
-            np.cos(theta2_ii + theta3_ii),
-            np.cos(theta2_iii + theta3_iii),
-            np.cos(theta2_iv + theta3_iv),
-        ])
+        s1_i, c1_i = math.sin(t1_i), math.cos(t1_i)
+        s1_ii, c1_ii = math.sin(t1_ii), math.cos(t1_ii)
 
-        m = np.array([
-            rotation[0, 2] * s23[0] * cos1[0] + rotation[1, 2] * s23[0] * sin1[0] + rotation[2, 2] * c23[0],
-            rotation[0, 2] * s23[1] * cos1[1] + rotation[1, 2] * s23[1] * sin1[1] + rotation[2, 2] * c23[1],
-            rotation[0, 2] * s23[2] * cos1[2] + rotation[1, 2] * s23[2] * sin1[2] + rotation[2, 2] * c23[2],
-            rotation[0, 2] * s23[3] * cos1[3] + rotation[1, 2] * s23[3] * sin1[3] + rotation[2, 2] * c23[3],
-        ])
+        o0, o1, o2, o3, o4, o5 = self._offsets
+        sc0, sc1, sc2, sc3, sc4, sc5 = self._signs
 
-        # theta4
-        theta4_i = np.arctan2(
-            rotation[1, 2] * cos1[0] - rotation[0, 2] * sin1[0],
-            rotation[0, 2] * c23[0] * cos1[0] + rotation[1, 2] * c23[0] * sin1[0] - rotation[2, 2] * s23[0]
+        solutions = np.empty((8, 6), dtype=float)
+        branches = (
+            (t1_i, s1_i, c1_i, t2_0, t3_0),
+            (t1_i, s1_i, c1_i, t2_1, t3_1),
+            (t1_ii, s1_ii, c1_ii, t2_2, t3_2),
+            (t1_ii, s1_ii, c1_ii, t2_3, t3_3),
         )
-        theta4_ii = np.arctan2(
-            rotation[1, 2] * cos1[1] - rotation[0, 2] * sin1[1],
-            rotation[0, 2] * c23[1] * cos1[1] + rotation[1, 2] * c23[1] * sin1[1] - rotation[2, 2] * s23[1]
-        )
-        theta4_iii = np.arctan2(
-            rotation[1, 2] * cos1[2] - rotation[0, 2] * sin1[2],
-            rotation[0, 2] * c23[2] * cos1[2] + rotation[1, 2] * c23[2] * sin1[2] - rotation[2, 2] * s23[2]
-        )
-        theta4_iv = np.arctan2(
-            rotation[1, 2] * cos1[3] - rotation[0, 2] * sin1[3],
-            rotation[0, 2] * c23[3] * cos1[3] + rotation[1, 2] * c23[3] * sin1[3] - rotation[2, 2] * s23[3]
-        )
+        for k, (th1, sn1, cs1, th2, th3) in enumerate(branches):
+            if math.isnan(th2) or math.isnan(th3):
+                solutions[k, :] = nan
+                solutions[k + 4, :] = nan
+                continue
+            a23 = th2 + th3
+            s23 = math.sin(a23)
+            c23 = math.cos(a23)
+            m = r02 * s23 * cs1 + r12 * s23 * sn1 + r22 * c23
+            th4 = math.atan2(
+                r12 * cs1 - r02 * sn1,
+                r02 * c23 * cs1 + r12 * c23 * sn1 - r22 * s23,
+            )
+            clamped = 1.0 - m * m
+            th5 = math.atan2(math.sqrt(clamped) if clamped > 0.0 else 0.0, m)
+            th6 = math.atan2(
+                r01 * s23 * cs1 + r11 * s23 * sn1 + r21 * c23,
+                -r00 * s23 * cs1 - r10 * s23 * sn1 - r20 * c23,
+            )
 
-        theta4_v = theta4_i + np.pi
-        theta4_vi = theta4_ii + np.pi
-        theta4_vii = theta4_iii + np.pi
-        theta4_viii = theta4_iv + np.pi
+            j1 = (th1 + o0) * sc0
+            j2 = (th2 + o1) * sc1
+            j3 = (th3 + o2) * sc2
+            solutions[k, 0] = j1
+            solutions[k, 1] = j2
+            solutions[k, 2] = j3
+            solutions[k, 3] = (th4 + o3) * sc3
+            solutions[k, 4] = (th5 + o4) * sc4
+            solutions[k, 5] = (th6 + o5) * sc5
 
-        # theta5
-        theta5_i = np.arctan2(np.sqrt(np.clip(1 - m[0] * m[0], 0, 1)), m[0])
-        theta5_ii = np.arctan2(np.sqrt(np.clip(1 - m[1] * m[1], 0, 1)), m[1])
-        theta5_iii = np.arctan2(np.sqrt(np.clip(1 - m[2] * m[2], 0, 1)), m[2])
-        theta5_iv = np.arctan2(np.sqrt(np.clip(1 - m[3] * m[3], 0, 1)), m[3])
-
-        theta5_v = -theta5_i
-        theta5_vi = -theta5_ii
-        theta5_vii = -theta5_iii
-        theta5_viii = -theta5_iv
-
-        # theta6
-        theta6_i = np.arctan2(
-            rotation[0, 1] * s23[0] * cos1[0] + rotation[1, 1] * s23[0] * sin1[0] + rotation[2, 1] * c23[0],
-            -rotation[0, 0] * s23[0] * cos1[0] - rotation[1, 0] * s23[0] * sin1[0] - rotation[2, 0] * c23[0]
-        )
-        theta6_ii = np.arctan2(
-            rotation[0, 1] * s23[1] * cos1[1] + rotation[1, 1] * s23[1] * sin1[1] + rotation[2, 1] * c23[1],
-            -rotation[0, 0] * s23[1] * cos1[1] - rotation[1, 0] * s23[1] * sin1[1] - rotation[2, 0] * c23[1]
-        )
-        theta6_iii = np.arctan2(
-            rotation[0, 1] * s23[2] * cos1[2] + rotation[1, 1] * s23[2] * sin1[2] + rotation[2, 1] * c23[2],
-            -rotation[0, 0] * s23[2] * cos1[2] - rotation[1, 0] * s23[2] * sin1[2] - rotation[2, 0] * c23[2]
-        )
-        theta6_iv = np.arctan2(
-            rotation[0, 1] * s23[3] * cos1[3] + rotation[1, 1] * s23[3] * sin1[3] + rotation[2, 1] * c23[3],
-            -rotation[0, 0] * s23[3] * cos1[3] - rotation[1, 0] * s23[3] * sin1[3] - rotation[2, 0] * c23[3]
-        )
-
-        theta6_v = theta6_i - np.pi
-        theta6_vi = theta6_ii - np.pi
-        theta6_vii = theta6_iii - np.pi
-        theta6_viii = theta6_iv - np.pi
-
-        # Build all 8 solutions
-        solutions = np.zeros((8, 6))
-        solutions[0] = np.array([
-            (theta1_i + self.params.offsets[0]) * self.params.sign_corrections[0],
-            (theta2_i + self.params.offsets[1]) * self.params.sign_corrections[1],
-            (theta3_i + self.params.offsets[2]) * self.params.sign_corrections[2],
-            (theta4_i + self.params.offsets[3]) * self.params.sign_corrections[3],
-            (theta5_i + self.params.offsets[4]) * self.params.sign_corrections[4],
-            (theta6_i + self.params.offsets[5]) * self.params.sign_corrections[5],
-        ])
-        solutions[1] = np.array([
-            (theta1_i + self.params.offsets[0]) * self.params.sign_corrections[0],
-            (theta2_ii + self.params.offsets[1]) * self.params.sign_corrections[1],
-            (theta3_ii + self.params.offsets[2]) * self.params.sign_corrections[2],
-            (theta4_ii + self.params.offsets[3]) * self.params.sign_corrections[3],
-            (theta5_ii + self.params.offsets[4]) * self.params.sign_corrections[4],
-            (theta6_ii + self.params.offsets[5]) * self.params.sign_corrections[5],
-        ])
-        solutions[2] = np.array([
-            (theta1_ii + self.params.offsets[0]) * self.params.sign_corrections[0],
-            (theta2_iii + self.params.offsets[1]) * self.params.sign_corrections[1],
-            (theta3_iii + self.params.offsets[2]) * self.params.sign_corrections[2],
-            (theta4_iii + self.params.offsets[3]) * self.params.sign_corrections[3],
-            (theta5_iii + self.params.offsets[4]) * self.params.sign_corrections[4],
-            (theta6_iii + self.params.offsets[5]) * self.params.sign_corrections[5],
-        ])
-        solutions[3] = np.array([
-            (theta1_ii + self.params.offsets[0]) * self.params.sign_corrections[0],
-            (theta2_iv + self.params.offsets[1]) * self.params.sign_corrections[1],
-            (theta3_iv + self.params.offsets[2]) * self.params.sign_corrections[2],
-            (theta4_iv + self.params.offsets[3]) * self.params.sign_corrections[3],
-            (theta5_iv + self.params.offsets[4]) * self.params.sign_corrections[4],
-            (theta6_iv + self.params.offsets[5]) * self.params.sign_corrections[5],
-        ])
-        solutions[4] = np.array([
-            (theta1_i + self.params.offsets[0]) * self.params.sign_corrections[0],
-            (theta2_i + self.params.offsets[1]) * self.params.sign_corrections[1],
-            (theta3_i + self.params.offsets[2]) * self.params.sign_corrections[2],
-            (theta4_v + self.params.offsets[3]) * self.params.sign_corrections[3],
-            (theta5_v + self.params.offsets[4]) * self.params.sign_corrections[4],
-            (theta6_v + self.params.offsets[5]) * self.params.sign_corrections[5],
-        ])
-        solutions[5] = np.array([
-            (theta1_i + self.params.offsets[0]) * self.params.sign_corrections[0],
-            (theta2_ii + self.params.offsets[1]) * self.params.sign_corrections[1],
-            (theta3_ii + self.params.offsets[2]) * self.params.sign_corrections[2],
-            (theta4_vi + self.params.offsets[3]) * self.params.sign_corrections[3],
-            (theta5_vi + self.params.offsets[4]) * self.params.sign_corrections[4],
-            (theta6_vi + self.params.offsets[5]) * self.params.sign_corrections[5],
-        ])
-        solutions[6] = np.array([
-            (theta1_ii + self.params.offsets[0]) * self.params.sign_corrections[0],
-            (theta2_iii + self.params.offsets[1]) * self.params.sign_corrections[1],
-            (theta3_iii + self.params.offsets[2]) * self.params.sign_corrections[2],
-            (theta4_vii + self.params.offsets[3]) * self.params.sign_corrections[3],
-            (theta5_vii + self.params.offsets[4]) * self.params.sign_corrections[4],
-            (theta6_vii + self.params.offsets[5]) * self.params.sign_corrections[5],
-        ])
-        solutions[7] = np.array([
-            (theta1_ii + self.params.offsets[0]) * self.params.sign_corrections[0],
-            (theta2_iv + self.params.offsets[1]) * self.params.sign_corrections[1],
-            (theta3_iv + self.params.offsets[2]) * self.params.sign_corrections[2],
-            (theta4_viii + self.params.offsets[3]) * self.params.sign_corrections[3],
-            (theta5_viii + self.params.offsets[4]) * self.params.sign_corrections[4],
-            (theta6_viii + self.params.offsets[5]) * self.params.sign_corrections[5],
-        ])
+            solutions[k + 4, 0] = j1
+            solutions[k + 4, 1] = j2
+            solutions[k + 4, 2] = j3
+            solutions[k + 4, 3] = (th4 + math.pi + o3) * sc3
+            solutions[k + 4, 4] = (-th5 + o4) * sc4
+            solutions[k + 4, 5] = (th6 - math.pi + o5) * sc5
 
         return solutions
+
+    def _compute_fk_parts(self, q):
+        """Compute scalar FK intermediates shared by forward_kinematics and link_positions."""
+        o0, o1, o2, o3, o4, o5 = self._offsets
+        sc0, sc1, sc2, sc3, sc4, sc5 = self._signs
+        qc0 = float(q[0]) * sc0 - o0
+        qc1 = float(q[1]) * sc1 - o1
+        qc2 = float(q[2]) * sc2 - o2
+        qc3 = float(q[3]) * sc3 - o3
+        qc4 = float(q[4]) * sc4 - o4
+        qc5 = float(q[5]) * sc5 - o5
+
+        c0, s0 = math.cos(qc0), math.sin(qc0)
+        c1, s1 = math.cos(qc1), math.sin(qc1)
+        c2, s2 = math.cos(qc2), math.sin(qc2)
+        c3, s3 = math.cos(qc3), math.sin(qc3)
+        c4, s4 = math.cos(qc4), math.sin(qc4)
+        c5, s5 = math.cos(qc5), math.sin(qc5)
+
+        a12p = qc1 + qc2 + self._psi3
+        cx1 = self._c2 * s1 + self._k * math.sin(a12p) + self._a1
+        cz1 = self._c2 * c1 + self._k * math.cos(a12p)
+        cx0 = cx1 * c0 - self._b * s0
+        cy0 = cx1 * s0 + self._b * c0
+        cz0 = cz1 + self._c1
+
+        c12 = c1 * c2 - s1 * s2
+        s12 = s1 * c2 + c1 * s2
+
+        # r_0c = [[c0*c12, -s0, c0*s12], [s0*c12, c0, s0*s12], [-s12, 0, c12]]
+        # r_ce
+        e00 = c3 * c4 * c5 - s3 * s5
+        e01 = -c3 * c4 * s5 - s3 * c5
+        e02 = c3 * s4
+        e10 = s3 * c4 * c5 + c3 * s5
+        e11 = -s3 * c4 * s5 + c3 * c5
+        e12 = s3 * s4
+        e20 = -s4 * c5
+        e21 = s4 * s5
+        e22 = c4
+
+        a00, a01, a02 = c0 * c12, -s0, c0 * s12
+        a10, a11, a12 = s0 * c12, c0, s0 * s12
+        a20, a22 = -s12, c12
+
+        r00 = a00 * e00 + a01 * e10 + a02 * e20
+        r01 = a00 * e01 + a01 * e11 + a02 * e21
+        r02 = a00 * e02 + a01 * e12 + a02 * e22
+        r10 = a10 * e00 + a11 * e10 + a12 * e20
+        r11 = a10 * e01 + a11 * e11 + a12 * e21
+        r12 = a10 * e02 + a11 * e12 + a12 * e22
+        r20 = a20 * e00 + a22 * e20
+        r21 = a20 * e01 + a22 * e21
+        r22 = a20 * e02 + a22 * e22
+
+        ux = cx0 + self._c4 * r02
+        uy = cy0 + self._c4 * r12
+        uz = cz0 + self._c4 * r22
+
+        return (
+            c0, s0, c1, s1, cx0, cy0, cz0,
+            r00, r01, r02, r10, r11, r12, r20, r21, r22,
+            ux, uy, uz,
+        )
 
     def forward_kinematics(self, q):
         """
@@ -265,87 +256,34 @@ class OPWKinematics:
         Returns:
             4x4 transformation matrix
         """
-        # Apply sign corrections and offsets
-        q_corrected = q.copy()
-        for i in range(6):
-            q_corrected[i] = q[i] * self.params.sign_corrections[i] - self.params.offsets[i]
-
-        psi3 = np.arctan2(self.params.a2, self.params.c3)
-        k = np.sqrt(self.params.a2 * self.params.a2 + self.params.c3 * self.params.c3)
-
-        cx1 = self.params.c2 * np.sin(q_corrected[1]) + k * np.sin(q_corrected[1] + q_corrected[2] + psi3) + self.params.a1
-        cy1 = self.params.b
-        cz1 = self.params.c2 * np.cos(q_corrected[1]) + k * np.cos(q_corrected[1] + q_corrected[2] + psi3)
-
-        cx0 = cx1 * np.cos(q_corrected[0]) - cy1 * np.sin(q_corrected[0])
-        cy0 = cx1 * np.sin(q_corrected[0]) + cy1 * np.cos(q_corrected[0])
-        cz0 = cz1 + self.params.c1
-
-        s = np.sin(q_corrected)
-        c = np.cos(q_corrected)
-
-        # Rotation matrix r_0c
-        r_0c = np.array([
-            [c[0] * c[1] * c[2] - c[0] * s[1] * s[2], -s[0], c[0] * c[1] * s[2] + c[0] * s[1] * c[2]],
-            [s[0] * c[1] * c[2] - s[0] * s[1] * s[2], c[0], s[0] * c[1] * s[2] + s[0] * s[1] * c[2]],
-            [-s[1] * c[2] - c[1] * s[2], 0, -s[1] * s[2] + c[1] * c[2]],
-        ])
-
-        # Rotation matrix r_ce
-        r_ce = np.array([
-            [c[3] * c[4] * c[5] - s[3] * s[5], -c[3] * c[4] * s[5] - s[3] * c[5], c[3] * s[4]],
-            [s[3] * c[4] * c[5] + c[3] * s[5], -s[3] * c[4] * s[5] + c[3] * c[5], s[3] * s[4]],
-            [-s[4] * c[5], s[4] * s[5], c[4]],
-        ])
-
-        r_oe = r_0c @ r_ce
-        u = np.array([cx0, cy0, cz0]) + self.params.c4 * (r_oe @ np.array([0, 0, 1]))
-
-        T = np.eye(4)
-        T[:3, :3] = r_oe
-        T[:3, 3] = u
-
-        return T
+        (
+            _, _, _, _, _, _, _,
+            r00, r01, r02, r10, r11, r12, r20, r21, r22,
+            ux, uy, uz,
+        ) = self._compute_fk_parts(q)
+        return np.array([
+            [r00, r01, r02, ux],
+            [r10, r11, r12, uy],
+            [r20, r21, r22, uz],
+            [0.0, 0.0, 0.0, 1.0],
+        ], dtype=float)
 
     def link_positions(self, q: np.ndarray) -> np.ndarray:
         """Return world-space positions of 5 key link frames: base, shoulder, elbow, wrist, EE."""
-        p = self.params
-        q_c = np.array([q[i] * p.sign_corrections[i] - p.offsets[i] for i in range(6)])
-
-        # Base
-        base = np.zeros(3)
-
-        # Shoulder (joint 2 origin)
-        shoulder = np.array([
-            p.a1 * np.cos(q_c[0]) - p.b * np.sin(q_c[0]),
-            p.a1 * np.sin(q_c[0]) + p.b * np.cos(q_c[0]),
-            p.c1,
-        ])
-
-        # Elbow (joint 3 origin — end of upper arm link)
-        elbow_x1 = p.a1 + p.c2 * np.sin(q_c[1])
-        elbow = np.array([
-            elbow_x1 * np.cos(q_c[0]) - p.b * np.sin(q_c[0]),
-            elbow_x1 * np.sin(q_c[0]) + p.b * np.cos(q_c[0]),
-            p.c1 + p.c2 * np.cos(q_c[1]),
-        ])
-
-        # Wrist center (spherical wrist intersection point)
-        psi3 = np.arctan2(p.a2, p.c3)
-        k = np.sqrt(p.a2 ** 2 + p.c3 ** 2)
-        cx1 = p.c2 * np.sin(q_c[1]) + k * np.sin(q_c[1] + q_c[2] + psi3) + p.a1
-        cy1 = p.b
-        cz1 = p.c2 * np.cos(q_c[1]) + k * np.cos(q_c[1] + q_c[2] + psi3)
-        wrist = np.array([
-            cx1 * np.cos(q_c[0]) - cy1 * np.sin(q_c[0]),
-            cx1 * np.sin(q_c[0]) + cy1 * np.cos(q_c[0]),
-            cz1 + p.c1,
-        ])
-
-        # End-effector
-        ee = self.forward_kinematics(q)[:3, 3]
-
-        return np.array([base, shoulder, elbow, wrist, ee])
+        (
+            c0, s0, c1, s1, cx0, cy0, cz0,
+            _, _, _, _, _, _, _, _, _,
+            ux, uy, uz,
+        ) = self._compute_fk_parts(q)
+        a1, b, c1_len, c2 = self._a1, self._b, self._c1, self._c2
+        elbow_x1 = a1 + c2 * s1
+        return np.array([
+            [0.0, 0.0, 0.0],
+            [a1 * c0 - b * s0, a1 * s0 + b * c0, c1_len],
+            [elbow_x1 * c0 - b * s0, elbow_x1 * s0 + b * c0, c1_len + c2 * c1],
+            [cx0, cy0, cz0],
+            [ux, uy, uz],
+        ], dtype=float)
 
     def _pose_dict_to_matrix(self, pose):
         """Convert pose dict to 4x4 transformation matrix."""

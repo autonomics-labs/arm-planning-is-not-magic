@@ -13,10 +13,9 @@ Planners only talk to JointStateSpace — they don't touch the robot directly.
 import numpy as np
 import pytest
 
+from core.collision_manager import NullCollisionManager
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
-from core.collision_manager import NullCollisionManager
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -169,3 +168,20 @@ def test_discretize_step_size(space, q1, q2):
         d = space.distance(path[i], path[i + 1])
         assert d <= step_size + 1e-9, \
             f"Step {i}->{i+1} has distance {d:.4f} > step_size {step_size}"
+
+
+def test_within_limits_rejects_nan(space):
+    """Configurations containing NaN must fail within_limits()."""
+    q_nan = np.array([0.0, np.nan, 0.0, 0.0, 0.0, 0.0])
+    assert space.within_limits(q_nan) is False
+
+
+def test_discretize_zero_distance_and_types(space, q1, q2):
+    """discretize() returns a list of 1D arrays for both zero and nonzero distances."""
+    same = space.discretize(q1, q1, 0.1)
+    assert isinstance(same, list) and len(same) == 1
+    assert np.allclose(same[0], q1)
+
+    pts = space.discretize(q1, q2, 0.05)
+    assert isinstance(pts, list) and len(pts) > 2
+    assert pts[0].shape == (6,) and pts[-1].shape == (6,)
