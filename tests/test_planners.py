@@ -113,6 +113,31 @@ def test_benchmark_returns_seeded_summary_stats(open_space):
         assert compute_path_length(res_1[alg]["path"]) > 0.0
 
 
+@pytest.mark.ompl
+def test_benchmark_records_and_warns_on_parameterizer_error(open_space):
+    """Parameterizer failures must warn with the planner name and record run['error']."""
+    class _FailingParameterizer:
+        def compute(self, path):
+            raise RuntimeError("boom")
+
+    with pytest.warns(RuntimeWarning, match="RRT"):
+        res = benchmark(
+            open_space,
+            Q_START,
+            Q_GOAL,
+            planners=["RRT"],
+            n_runs=1,
+            timeout=TIMEOUT,
+            seed=1,
+            parameterizer=_FailingParameterizer(),
+        )
+
+    run = res["RRT"]["runs"][0]
+    assert res["RRT"]["success"] is True
+    assert run["duration"] == 0.0
+    assert run["error"] == "RuntimeError: boom"
+
+
 # ---------------------------------------------------------------------------
 # Impossible planning scenario
 # ---------------------------------------------------------------------------
