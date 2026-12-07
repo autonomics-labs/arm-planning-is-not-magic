@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [0.5.0] - 2026-12-07
+
+- Add Code of Conduct, CITATION.cff and issue forms; fill in the LICENSE holder; fix CHANGELOG ordering and add the missing 0.3.0 section (#44)
+- One-line install `pip install -e ".[all]"` with OMPL from pip wheels; new planning/all/notebooks extras, scipy declared, PyBullet optional; setup guide and Docker docs/Makefile fixed; CI runs the full suite with OMPL on Linux (3.10-3.13) and macOS (#34)
+
+
 ## [0.4.0] - 2026-12-07
 
 - Post-merge only bumps for a checked version box, fails on more than one, and pushes the bump commit and tag atomically (#24)
