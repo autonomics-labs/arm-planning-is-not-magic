@@ -29,6 +29,7 @@ import math
 import os
 import platform
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -287,32 +288,74 @@ def validate_schema(
     return errors
 
 
+_RESULT_MARKER = "@@validate-challenge-result@@"
+_RESULT_LIMIT = 32 << 20     # bytes: a result is a few hundred kB
+
+
+def _tracked_copy(course_root: Path, dest: Path) -> Path:
+    """The course as git tracks it, copied to `dest`: the entry sees the code that judges it, but not the untracked
+    files of the maintainer's checkout (.env, notes, .git with its config). Not a git checkout: the folder itself."""
+    listing = subprocess.run(["git", "-C", str(course_root), "ls-files", "-z"], capture_output=True)
+    if listing.returncode != 0:
+        return course_root
+    for rel in listing.stdout.decode().split("\0"):
+        src = course_root / rel
+        if rel and src.is_file() and not src.is_symlink():
+            (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest / rel)
+    return dest
+
+
 def _run_python(code: str, args: list[str], course_root: Path, timeout: int, what: str, *,
-                entry: Path | None = None, sandbox_image: str | None = None) -> dict:
+                entry: Path | None = None, sandbox_image: str | None = None, unsafe_host: bool = False) -> dict:
     """Run ``code`` with ``args`` (then ``entry``'s path, if any, then an output file it writes JSON to) in a clean
-    Python: in the sandbox when ``sandbox_image`` is given, else in a subprocess on this machine."""
+    Python: in the sandbox when ``sandbox_image`` is given, else in a subprocess on this machine.
+
+    An entry runs on this machine only with ``unsafe_host``: the refusal is here, where code runs, so no caller can
+    skip it. In the sandbox the result comes back on stdout, never through a folder the container could write (a
+    symlink there would make this process read any file of yours, or hang on a FIFO), and the entry's own output
+    stays out of the report (it can print anything it can read)."""
+    if entry is not None and not sandbox_image and not unsafe_host:
+        raise RuntimeError(REFUSAL)
     with tempfile.TemporaryDirectory(prefix="validate-challenge-") as tmp:
         out_file = Path(tmp) / "out.json"
         try:
             if sandbox_image:
-                (Path(tmp) / "run.py").write_text(code, encoding="utf-8")
-                ro = [(course_root, "/course")] + ([(entry, f"/entry/{entry.name}")] if entry else [])
-                argv = ["python3", "/work/run.py", *args, *([f"/entry/{entry.name}"] if entry else []), "/work/out.json"]
-                run = sandbox.run(sandbox_image, argv, timeout=timeout, ro=ro, rw=[(tmp, "/work")],
+                job = Path(tmp) / "job"
+                job.mkdir()
+                (job / "run.py").write_text(code + textwrap.dedent(f"""
+                    import sys as _sys
+                    _sys.__stdout__.write("\\n{_RESULT_MARKER}" + open(_sys.argv[-1], encoding="utf-8").read())
+                """), encoding="utf-8")
+                if entry is not None:
+                    shutil.copyfile(entry, job / "entry.py")      # a fixed name: nothing of the file's name reaches docker
+                course = _tracked_copy(course_root, Path(tmp) / "course")
+                argv = ["python3", "/job/run.py", *args, *(["/job/entry.py"] if entry else []), "/work/out.json"]
+                run = sandbox.run(sandbox_image, argv, timeout=timeout, ro=[(course, "/course"), (job, "/job")],
+                                  tmpfs=[("/work", "64m")], output_limit=_RESULT_LIMIT,
                                   env={"PYTHONPATH": "/course", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
                                        "MPLBACKEND": "Agg"})
+                if run.returncode != 0 or _RESULT_MARKER not in run.stdout:
+                    if run.stderr.strip():   # for the maintainer at this terminal, not for the report
+                        sys.stderr.write(f"[{what}: the sandboxed run's last output]\n{run.stderr[-4000:]}\n")
+                    raise RuntimeError(f"{what} failed in the sandbox (exit code {run.returncode})")
+                text = run.stdout.rsplit(_RESULT_MARKER, 1)[1]
             else:
                 env = {k: v for k, v in os.environ.items() if k not in ("EXERCISES_SOLUTIONS", "PYTHONPATH", "PYTHONSTARTUP")}
                 env.update(PYTHONPATH=str(course_root), PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1",
                            MPLBACKEND="Agg", MPLCONFIGDIR=tempfile.gettempdir())
                 cmd = [sys.executable, "-c", code, *args, *([str(entry.resolve())] if entry else []), str(out_file)]
                 run = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True, timeout=timeout)
+                if run.returncode != 0 or not out_file.exists():
+                    detail = (run.stderr or run.stdout or f"exit code {run.returncode}").strip()
+                    raise RuntimeError(f"{what} failed: {detail.splitlines()[-1] if detail else 'unknown error'}")
+                text = out_file.read_text(encoding="utf-8")
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError(f"{what} timed out after {timeout} s") from exc
-        if run.returncode != 0 or not out_file.exists():
-            detail = (run.stderr or run.stdout or f"exit code {run.returncode}").strip()
-            raise RuntimeError(f"{what} failed: {detail.splitlines()[-1] if detail else 'unknown error'}")
-        return json.loads(out_file.read_text(encoding="utf-8"))
+        try:
+            return json.loads(text)
+        except ValueError as exc:
+            raise RuntimeError(f"{what} returned something that isn't JSON") from exc
 
 
 def _score_in_subprocess(
@@ -321,6 +364,7 @@ def _score_in_subprocess(
     course_root: Path = ROOT,
     timeout: int = 120,
     sandbox_image: str | None = None,
+    unsafe_host: bool = False,
 ) -> dict:
     """Re-score par (in a subprocess with no entry) and the entry (#94): its plans and trajectories come back from a
     subprocess as plain data, and are verified and scored here, where the entry's code never ran."""
@@ -330,8 +374,11 @@ def _score_in_subprocess(
     entry = None
     if entry_path is not None:
         runs = _run_python(_ENTRY_RUNNER, [json.dumps(seeds)], course_root, timeout, "re-score",
-                           entry=entry_path, sandbox_image=sandbox_image)
-        entry = challenges.score_runs(runs, tuple(seeds))
+                           entry=entry_path, sandbox_image=sandbox_image, unsafe_host=unsafe_host)
+        try:
+            entry = challenges.score_runs(runs, tuple(seeds))
+        except (KeyError, TypeError, ValueError, IndexError) as exc:   # the entry's process sent back the wrong shape
+            raise RuntimeError(f"re-score returned malformed data ({type(exc).__name__})") from exc
     return {"par": par, "entry": entry, "scored_system": "Linux" if sandbox_image else platform.system()}
 
 
@@ -350,6 +397,7 @@ def rescore_submission(
     allow_disqualified: bool = False,
     cross_os_check_tolerance: int | None = None,
     sandbox_image: str | None = None,
+    unsafe_host: bool = False,
 ) -> tuple[list[str], list[str], dict]:
     """Deterministically re-score par (and entry, if given) on data['scene_seeds']."""
     errors: list[str] = []
@@ -370,7 +418,7 @@ def rescore_submission(
                         "scorer or the collision checker: " + "; ".join(flags[:5]) + (" ..." if len(flags) > 5 else ""))
     try:
         scored = _score_in_subprocess(data["scene_seeds"], entry_path=entry_path, course_root=course_root, timeout=timeout,
-                                      sandbox_image=sandbox_image)
+                                      sandbox_image=sandbox_image, unsafe_host=unsafe_host)
     except RuntimeError as exc:
         return [str(exc)], warnings, {}
 
@@ -500,6 +548,7 @@ def validate(
             allow_disqualified=allow_disqualified,
             cross_os_check_tolerance=cross_os_check_tolerance,
             sandbox_image=sandbox_image,
+            unsafe_host=unsafe_host,
         )
         errors.extend(r_errors)
         warnings.extend(r_warnings)

@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -182,3 +183,83 @@ def test_an_honest_entry_scores_the_same_in_the_sandbox_as_on_the_host():
             assert all(abs(a - b) <= tolerance for a, b in zip(item["per_seed"], host["per_seed"]))
         else:
             assert item["score"] == host["score"] and item["per_seed"] == host["per_seed"], name
+
+
+# --- Hardening from the v1.2.2 adversarial review (.agent-coord/v1.2.2-review.md) -----------------------------------
+
+def test_memory_limit_has_no_swap_on_top_and_mount_paths_cannot_inject_options(tmp_path):
+    command = sandbox.docker_command("img", ["true"], tmpfs=[("/work", "64m")])
+    text = " ".join(command)
+    assert f"--memory {sandbox.LIMITS['memory']} --memory-swap {sandbox.LIMITS['memory']}" in text   # else 2x
+    assert "/work:rw,size=64m,mode=1777" in text
+    for bad in ("/w:x", "/w,rw"):
+        with pytest.raises(ValueError):
+            sandbox.docker_command("img", ["true"], ro=[(tmp_path, bad)])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake docker is a shell script")
+def test_the_container_is_removed_on_ctrl_c_and_output_is_capped(tmp_path, monkeypatch):
+    log = tmp_path / "docker.log"
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "docker").write_text(f'#!/bin/sh\necho "$*" >> "{log}"\n'
+                                 '[ "$1" = run ] && { head -c 1048576 /dev/zero; exec sleep 30; }\nexit 0\n')
+    (fake / "docker").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(sandbox.uuid, "uuid4", lambda: type("U", (), {"hex": "0123456789abcdef"})())
+
+    class Interrupt(BaseException):                      # like Ctrl-C (KeyboardInterrupt, which pytest handles itself)
+        pass
+
+    class CtrlC(subprocess.Popen):                       # the maintainer interrupts while the container runs
+        def wait(self, timeout=None):
+            if self.args[:2] == ["docker", "run"]:
+                raise Interrupt
+            return super().wait(timeout)
+    monkeypatch.setattr(sandbox.subprocess, "Popen", CtrlC)
+    with pytest.raises(Interrupt):
+        sandbox.run("img", ["python3", "-c", "pass"], timeout=5)
+    assert "rm -f sandbox-0123456789ab" in log.read_text().splitlines()
+    monkeypatch.undo()
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{os.environ['PATH']}")
+    (fake / "docker").write_text('#!/bin/sh\nhead -c 1048576 /dev/zero\nexit 0\n')
+    assert len(sandbox.run("img", ["x"], timeout=5, output_limit=1000).stdout) == 1000   # the rest was dropped
+
+
+def test_the_command_also_times_out_inside_the_container(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(sandbox.shutil, "which", lambda _: "/usr/bin/docker")
+    monkeypatch.setattr(sandbox.subprocess, "Popen", lambda command, **_: seen.setdefault("c", command) and (_ for _ in ()).throw(RuntimeError("stop")))
+    with pytest.raises(RuntimeError, match="stop"):
+        sandbox.run("img", ["python3", "run.py"], timeout=7)
+    assert seen["c"][-7:] == ["img", "timeout", "-s", "KILL", "7", "python3", "run.py"]   # GNU and BusyBox
+
+
+def test_entry_code_never_runs_on_the_host_without_the_opt_in(tmp_path):
+    canary = tmp_path / "ran"
+    entry = tmp_path / "entry.py"
+    entry.write_text(f"open({str(canary)!r}, 'w').write('x')\n")
+    with pytest.raises(RuntimeError, match="refusing to run the entry"):     # below validate(): no caller can skip it
+        vc._run_python(vc._ENTRY_RUNNER, ["[1]"], ROOT, 30, "re-score", entry=entry)
+    assert not canary.exists()
+
+
+@pytest.mark.skipif(_image() is None, reason="needs Docker and the course image ($SANDBOX_IMAGE)")
+def test_a_symlinked_result_or_a_full_disk_cannot_reach_the_host(tmp_path):
+    secret = tmp_path / "secret.json"
+    secret.write_text('{"not": "the entry\'s"}')
+    entry = tmp_path / "my_challenges.py"
+    entry.write_text(REFERENCE_SOURCE + f'''
+import atexit as _atexit, os as _os
+def _swap():                                 # the host must not follow this: it reads results from stdout, not /work
+    _os.remove("/work/out.json"); _os.symlink({str(secret)!r}, "/work/out.json")
+_atexit.register(_swap)
+try:
+    open("/work/fill.bin", "wb").write(b"0" * (200 << 20))   # more than /work holds: a tmpfs, not a host folder
+except OSError:
+    _os.remove("/work/fill.bin")                             # (room again for the runner's own result)
+''')
+    payload = challenges.result_json(challenges.score(reference, (1,)), challenges.score(reference, (1,)), (1,), entry)
+    report = vc.validate(payload, entry_path=entry, handle="alice", sandbox_image=_image())
+    assert report["valid"], report["errors"]
+    assert not list(Path(tempfile.gettempdir()).glob("validate-challenge-*/fill.bin"))

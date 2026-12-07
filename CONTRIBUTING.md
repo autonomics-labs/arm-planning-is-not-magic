@@ -263,9 +263,10 @@ Entries are learners' code, so they never run on your machine directly.
      python tools/validate_challenge.py comment.md --entry my_challenges.py --seeds S1 S2 S3 --handle THEIR_HANDLE
    ```
 
-   The entry runs in the sandbox (`tools/sandbox.py`): no network, a read-only course and entry, one writable
-   folder, limits on memory, CPUs, processes and time. Par runs there too, so both are scored on the same (Linux)
-   system. Without `SANDBOX_IMAGE` (or `--sandbox-image`) the validator refuses to run the entry; `--unsafe-host`
+   The entry runs in the sandbox (`tools/sandbox.py`): no network, a read-only copy of the course's tracked files
+   (not your `.env` or `.git`), writable space only in memory, and limits on memory, CPUs, processes, output and time.
+   Its result comes back on its output, so nothing it leaves on disk is read. Par runs there too, so both are scored
+   on the same (Linux) system. Without `SANDBOX_IMAGE` (or `--sandbox-image`) the validator refuses to run the entry; `--unsafe-host`
    runs it on your machine instead, as you, so use it only for code you have read.
 4. **Rank only what is verified.** A report marks each challenge `verified`. A fewest-checks count is HELD when the
    entry touches the scorer or the collision checker: read that entry before it ranks on fewest-checks.
