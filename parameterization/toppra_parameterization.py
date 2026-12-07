@@ -53,8 +53,9 @@ class ToppraTimeParameterizer:
 
     TOPP-RA enforces the limits exactly at its gridpoints (every ``GRID_STEP`` radians of path in
     "smooth" mode), not between them. On a tight curve the acceleration can overshoot slightly in
-    between, about 6 % at a sharp corner with the default grid. If a limit is hard, pass a
-    slightly lower ``a_max`` or use a finer grid (slower to solve).
+    between: about 6 % at the demo's sharp corner, and 9.4 % observed on random paths with
+    the default grid. The amount depends on the path and grid; these examples are not an upper
+    bound. If a limit is hard, pass a lower ``a_max`` or use a finer grid (slower to solve).
 
     ``n_samples`` is how many (time, position) rows ``compute`` returns. It sets
     playback resolution, not the physics. In "smooth" mode the samples are
