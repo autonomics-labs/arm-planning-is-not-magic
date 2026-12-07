@@ -50,10 +50,9 @@ _ATTRIBUTE = re.compile(r'\b(alt|width)="([^"]*)"')
 
 
 def gifs_to_videos(html: str, page_dir: Path) -> str:
-    """A GIF with an .mp4 twin becomes that video (the hero: 760 kB of GIF -> a 118 kB MP4 behind a poster that
-    paints at once, with a fixed size so nothing below it moves). hero.js plays it unless reduced motion is asked for.
-        ffmpeg -i docs/assets/hero.gif -vf "pad=800:534:0:0:white" -movflags +faststart -pix_fmt yuv420p \\
-               -c:v libx264 -crf 23 -preset veryslow -an docs/assets/hero.mp4
+    """A GIF with an .mp4 twin becomes that video (smaller than the GIF, behind a poster that paints at once,
+    with a fixed size so nothing below it moves). hero.js plays it unless reduced motion is asked for;
+    tools/capture_readme_media.py writes both hero.gif and hero.mp4.
     """
     def video(match):
         stem = match.group(1)
