@@ -94,19 +94,34 @@ copy of the course, limits on memory, CPUs, processes, output and time). The com
 [CONTRIBUTING.md](CONTRIBUTING.md#running-the-monthly-challenge-maintainers). This is the whole month.
 
 1. **Build the image** once per release, from the released tag: `cd docker && docker compose build`.
-2. **Open the thread** in Discussions → Show and tell. Give the deadline, the course version entries must use
-   (`--course-version`), and three fresh seeds. Never use seed 0, and never reuse an earlier month's seeds.
-3. **Collect at the deadline.** For each entry, save the post as `comment.md` and its `my_challenges.py` in a folder
+2. **Draw the month's scoring seeds:** `python tools/validate_challenge.py --new-seeds`. It prints three random seeds,
+   a salt and their SHA-256 commitment.
+   - Keep the seeds and the salt private until the close, for example in a password manager.
+   - Nobody can work out the seeds from the commitment: the salt stops anyone from hashing guesses.
+3. **Open the thread** in Discussions → Show and tell. Give:
+   - the deadline;
+   - the course version entries must use (`--course-version`);
+   - the **commitment**.
+
+   Entrants practise on the public seeds 1, 2 and 3. They post that JSON with a link to their `my_challenges.py`; the
+   JSON's `entry_sha256` pins the file they entered.
+4. **Collect at the deadline.** For each entry, save the post as `comment.md` and its `my_challenges.py` in a folder
    named after the handle, outside the repository.
-4. **Re-score each entry in the sandbox:**
+5. **Reveal, then re-score each entry in the sandbox** on the hidden seeds. Post the seeds and the salt in the thread
+   first, so anyone can check them against the commitment and re-run any entry.
 
    ```bash
    SANDBOX_IMAGE=arm-planning-is-not-magic:latest python tools/validate_challenge.py ENTRY/comment.md \
-     --entry ENTRY/my_challenges.py --seeds S1 S2 S3 --course-version X.Y.Z --handle HANDLE --json > ENTRY/report.json
+     --entry ENTRY/my_challenges.py --scoring-seeds S1 S2 S3 --salt SALT --commitment HEX \
+     --course-version X.Y.Z --handle HANDLE --json > ENTRY/report.json
    ```
 
-   Never use `--unsafe-host` for an entry: it runs the entry's code on your machine, as you.
-5. **Read every HELD entry by hand.** HELD means the entry's source touches the scorer or the collision checker, so
+   - The validator refuses seeds that don't match the commitment.
+   - It scores the entry and par on the revealed seeds; the JSON's practice scores aren't compared, because they're
+     on other seeds.
+   - An entry that fails a scoring seed is disqualified from that challenge.
+   - Never use `--unsafe-host` for an entry: it runs the entry's code on your machine, as you.
+6. **Read every HELD entry by hand.** HELD means the entry's source touches the scorer or the collision checker, so
    its fewest-checks count, which is measured inside the entry's process, can't be trusted unread. The report lists
    each flagged line. Its paths, lengths and trajectories were verified outside the entry, so only fewest-checks waits.
    Read the flagged lines and what they call:
@@ -115,10 +130,11 @@ copy of the course, limits on memory, CPUs, processes, output and time). The com
    - **Not fine:** anything that changes, wraps, replaces or resets the check counter, the collision checker or the
      scorer. That entry doesn't rank on fewest-checks: say why in one sentence in the thread. Its other scores still
      count.
-6. **Publish.** Rank each challenge separately: lower wins, only verified scores, and ties go to the earlier post. Put
-   the three tables on the wiki's **Challenge leaderboard** page under the month's heading: handle, score, par, entry
-   sha256 (12 characters), seeds and version. Post the same tables in the thread.
-7. **Clean up** (section 4): the entries' folders and any containers. Keep the image only until the next release.
+7. **Publish.** Rank each challenge separately: lower wins, only verified scores, and ties go to the earlier post.
+   Put the three tables on the wiki's **Challenge leaderboard** page under the month's heading: handle, score, par,
+   entry sha256 (12 characters). Under each heading, give the revealed seeds, the salt, the commitment and the
+   course version. Post the same tables in the thread.
+8. **Clean up** (section 4): the entries' folders and any containers. Keep the image only until the next release.
 
 ## 3. Every release
 
@@ -190,6 +206,8 @@ docker ps -a --filter ancestor=arm-planning-is-not-magic:latest   # containers l
 - **Don't push to `master` or tag by hand,** and don't give Post-Merge a manual trigger (CodeQL's cache-poisoning
   alert). Don't put the tag trigger back in `pages.yml`: the `github-pages` environment deploys from `master` only.
 - **Don't run an entry outside the sandbox,** and don't rank a HELD fewest-checks score you haven't read.
+- **Don't publish a month's scoring seeds or salt before the close,** and don't score a month on the practice seeds
+  (1, 2, 3) or on seeds you didn't commit to: an entry can be tuned to any seeds it knows.
 - **Don't add requests to other sites** (fonts, analytics, embeds) **or cookies.**
   - [docs/privacy.md](docs/privacy.md) promises none beyond what it lists.
   - The page-weight budget and the axe accessibility check run on every PR. Don't turn either off to get a PR
