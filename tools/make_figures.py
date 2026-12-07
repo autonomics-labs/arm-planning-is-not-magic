@@ -6,6 +6,10 @@ Usage:
     python tools/make_figures.py             # write PNGs to docs/figures/
     python tools/make_figures.py --check     # exit non-zero if any figure is missing or drifted
     python tools/make_figures.py --only 01 05
+
+The README's gallery shows three figures at 400 px. It uses 800 px, 256-color thumbnails of them (GALLERY, in
+docs/assets/gallery/), written from the figures here, so the home page stays within its byte budget; the chapters keep
+the full-size figures. --check also fails when a thumbnail isn't the thumbnail of its committed figure.
 """
 
 import argparse
@@ -41,6 +45,9 @@ from planners.scratch import prm, rrt, rrt_connect, rrt_star  # noqa: E402
 from tools.export_fixtures import Planar2LinkRobot, cspace_scenes  # noqa: E402
 
 DEFAULT_OUT_DIR = ROOT / "docs" / "figures"
+GALLERY_DIR = ROOT / "docs" / "assets" / "gallery"
+GALLERY = ("01", "05", "08")   # the figures the README's gallery shows (at 400 px wide)
+GALLERY_WIDTH = 800            # 2x the shown width: sharp on high-density screens
 SAVEFIG_KW = {
     "dpi": 150,
     "bbox_inches": "tight",
@@ -798,6 +805,16 @@ def _images_match(existing: Path, fresh: Path, tol: float = 0.01) -> bool:
     return float(np.mean(np.abs(img_a - img_b))) <= tol
 
 
+def gallery_thumbnail(figure: Path, out_path: Path) -> None:
+    """A GALLERY_WIDTH-wide, 256-color copy of a figure (median cut, no dithering: flat plot colors stay flat)."""
+    from PIL import Image
+
+    image = Image.open(figure).convert("RGB")   # the figures are opaque: RGBA only by matplotlib's habit
+    height = round(image.height * GALLERY_WIDTH / image.width)
+    thumb = image.resize((GALLERY_WIDTH, height), Image.LANCZOS)
+    thumb.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(out_path)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate or verify deterministic course figures")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
@@ -819,6 +836,12 @@ def main() -> int:
                     print(f"STALE/MISSING: {expected}")
                 else:
                     print(f"OK: {filename} ({_file_sha256(expected)[:12]})")
+                if key in GALLERY and expected.exists():   # the thumbnail of the COMMITTED figure, exactly
+                    thumb, fresh = GALLERY_DIR / filename, tmp_dir / f"thumb-{filename}"
+                    gallery_thumbnail(expected, fresh)
+                    if not thumb.exists() or not _images_match(thumb, fresh):
+                        stale.append(f"gallery/{filename}")
+                        print(f"STALE/MISSING: {thumb}")
             return 1 if stale else 0
 
     from tools.optimize_images import (  # only when writing: --check compares pixels
@@ -833,6 +856,13 @@ def main() -> int:
         builder(out_path)
         optimize_file(out_path, previous)  # as the optimize-images hook would; an unchanged figure stays byte-equal
         print(f"Wrote {out_path} ({_file_sha256(out_path)[:12]})")
+        if key in GALLERY:
+            thumb = GALLERY_DIR / filename
+            thumb.parent.mkdir(parents=True, exist_ok=True)
+            previous = previous_bytes(thumb)
+            gallery_thumbnail(out_path, thumb)
+            optimize_file(thumb, previous)
+            print(f"Wrote {thumb} ({thumb.stat().st_size / 1e3:.1f} kB)")
     return 0
 
 
