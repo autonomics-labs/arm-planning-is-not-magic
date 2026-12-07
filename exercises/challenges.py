@@ -1,26 +1,48 @@
 """Challenges: open-ended problems with a score. Edit exercises/my_challenges.py, then run
 
-    python -m exercises challenge
+    python -m exercises challenge                  # the scoreboard
+    python -m exercises challenge --json           # the same result as JSON, to paste into a Discussion
+    python -m exercises challenge --scene-seed 0   # practise on the public demo 00 scene only
 
-The scorer runs your entries on fixed scenes, rejects anything invalid (a path through an
-obstacle, a trajectory that breaks the limits), and prints a scoreboard next to "par":
-the score of the repo's own reference entry (exercises/solutions/my_challenges.py).
-
-    fewest-checks       Plan around demo 00's three obstacles with as few collision checks as possible.
+    fewest-checks       Plan the UR5 around three obstacles with as few collision checks as possible.
     shortest-path       Same run, scored by joint-space path length.
-    fastest-trajectory  Time a fixed 6-joint path as fast as possible within velocity and acceleration
+    fastest-trajectory  Time a 6-joint path as fast as possible within velocity and acceleration
                         limits, without straying more than 0.01 rad from it.
+
+How a score is made, so it means the same thing on every machine:
+- Every entry runs on 3 scene variants (seeds 1, 2, 3 by default). A variant moves the goal and nudges the
+  obstacles (seed 0 is the public demo 00 scene). The score is the median, and an entry that fails any
+  variant is invalid. A leaderboard picks fresh seeds on the day, so a path recorded in advance can't win.
+- Scores are counts and lengths, never wall-clock time: collision checks (every call into the course's
+  collision checker during your entry, however you reach it), path length in rad, and trajectory duration in s.
+- NumPy's global random generator and Python's `random` are seeded with the scene seed before each run, so an
+  entry that uses them (or seeds its own) scores the same every time.
+- Every returned edge is re-checked every 0.02 rad, and every trajectory against the limits. Those checks
+  are the scorer's own and are not counted.
+- On Linux the scores are bit-for-bit identical across machines (arm64 and x86-64 measured). On macOS, Accelerate's
+  BLAS rounds forward kinematics' last bits differently, so a planning entry can differ by a few checks. A
+  leaderboard scores every entry on its own (Linux) machine.
 """
 
-import time
+import hashlib
+import json
+import platform
+import random
+import statistics
+from contextlib import contextmanager
+from importlib import metadata
 
 import numpy as np
 
 from core.collision_manager import Box, ShapeCollisionManager, Sphere
-from core.robot_model import UR5RobotModel
+from core.robot_model import UR5RobotModel, euclidean_distance
 from core.state_space import JointStateSpace
 
-# --- Scene for the planning challenges: the same obstacles as demos/00_start_here.py ------
+RESULT_FORMAT = "arm-planning-is-not-magic/challenge-result/1"
+PUBLIC_SEED = 0
+DEFAULT_SEEDS = (1, 2, 3)
+
+# --- Scene for the planning challenges: seed 0 is demos/00_start_here.py's scene ----------
 
 Q_START = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 Q_GOAL = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
@@ -35,85 +57,197 @@ VERIFY_STEP = 0.02  # rad: every returned edge is re-checked this finely (uncoun
 
 # Twelve samples of a smooth curve, like smooth_path's output: stopping at each one is a waste.
 _S = np.linspace(0.0, 1.0, 12)
-TIMING_PATH = np.column_stack([
-    1.6 * _S, 0.4 * np.sin(np.pi * _S), 1.0 * _S**2, -0.6 * _S, 0.2 * np.sin(2 * np.pi * _S), 0.2 * _S,
-])
+_TIMING_AMPLITUDES = np.array([1.6, 0.4, 1.0, -0.6, 0.2, 0.2])
+
+
+def _timing_curve(amplitudes):
+    a = amplitudes
+    return np.column_stack([a[0] * _S, a[1] * np.sin(np.pi * _S), a[2] * _S**2, a[3] * _S,
+                            a[4] * np.sin(2 * np.pi * _S), a[5] * _S])
+
+
+TIMING_PATH = _timing_curve(_TIMING_AMPLITUDES)
 V_MAX = np.full(6, 1.0)  # rad/s
 A_MAX = np.full(6, 2.0)  # rad/s^2
 MAX_DEVIATION = 0.012    # rad from the path (0.01 + a little sampling slack)
 LIMIT_SLACK = 1.05       # finite differences of sampled motion are noisy: allow 5%
 
 
-class CountingStateSpace:
-    """Wraps the real state space and counts every is_valid() call: one call = one collision check."""
-
-    def __init__(self, space):
-        self._space = space
-        self.checks = 0
-
-    def is_valid(self, q):
-        self.checks += 1
-        return self._space.is_valid(q)
-
-    def __getattr__(self, name):
-        return getattr(self._space, name)
 
 
-def planning_scene():
+# --- Scene variants --------------------------------------------------------------------------
+
+
+def _blocked(robot, a, b):
+    """Does the straight joint-space move a -> b hit something? (Then the variant needs a planner.)"""
+    n = max(1, int(np.ceil(euclidean_distance(a, b) / VERIFY_STEP)))
+    return any(robot.in_collision(a + (b - a) * k / n) for k in range(n + 1))
+
+
+def scene(seed=PUBLIC_SEED):
+    """``(q_start, q_goal, obstacles)`` for a scene seed.
+
+    Seed 0 is the public scene. Any other seed moves the goal (base, shoulder and elbow angles) and nudges every
+    obstacle by up to 3 cm. It keeps the start and goal free and the straight move blocked. NumPy's ``default_rng``
+    gives the same numbers on every machine, so a seed names the same scene everywhere.
+    """
+    if seed == PUBLIC_SEED:
+        return Q_START.copy(), Q_GOAL.copy(), list(OBSTACLES)
+    rng = np.random.default_rng(seed)
     robot = UR5RobotModel()
-    robot.set_collision_manager(ShapeCollisionManager(robot, OBSTACLES))
-    return robot, JointStateSpace(robot)
+    while True:
+        goal = Q_GOAL + np.array([rng.uniform(-0.4, 0.4), rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), 0, 0, 0])
+        obstacles = [Box(o.center + rng.uniform(-0.03, 0.03, 3), o.size) if isinstance(o, Box)
+                     else Sphere(o.center + rng.uniform(-0.03, 0.03, 3), o.radius) for o in OBSTACLES]
+        robot.set_collision_manager(ShapeCollisionManager(robot, obstacles))
+        if not robot.in_collision(Q_START) and not robot.in_collision(goal) and _blocked(robot, Q_START, goal):
+            return Q_START.copy(), goal, obstacles
 
 
-def score_planner(plan):
-    """Run plan(state_space, q_start, q_goal) once; return (problem or None, checks, length, seconds)."""
-    robot, space = planning_scene()
-    counting = CountingStateSpace(space)
-    t0 = time.perf_counter()
-    path = plan(counting, Q_START.copy(), Q_GOAL.copy())
-    seconds = time.perf_counter() - t0
+def timing_path(seed=PUBLIC_SEED):
+    """The timing challenge's path for a seed: seed 0 is the public curve, others scale each joint by 0.8-1.2."""
+    if seed == PUBLIC_SEED:
+        return TIMING_PATH.copy()
+    return _timing_curve(_TIMING_AMPLITUDES * np.random.default_rng(seed).uniform(0.8, 1.2, 6))
+
+
+def planning_scene(seed=PUBLIC_SEED):
+    q_start, q_goal, obstacles = scene(seed)
+    robot = UR5RobotModel()
+    robot.set_collision_manager(ShapeCollisionManager(robot, obstacles))
+    return robot, JointStateSpace(robot), q_start, q_goal
+
+
+# --- Running an entry ----------------------------------------------------------------------
+
+
+@contextmanager
+def counting_collision_checks():
+    """Count every call into the course's collision checker while the block runs, by any route:
+    ``state_space.is_valid``, ``robot.in_collision``, or a checker the entry builds itself."""
+    count = [0]
+    original = ShapeCollisionManager.in_collision
+
+    def counted(self, q):
+        count[0] += 1
+        return original(self, q)
+
+    ShapeCollisionManager.in_collision = counted
+    try:
+        yield count
+    finally:
+        ShapeCollisionManager.in_collision = original
+
+
+def _seed_global_rngs(seed):
+    np.random.seed(seed)
+    random.seed(seed)
+
+
+def score_planner(plan, seed=PUBLIC_SEED):
+    """Run ``plan(state_space, q_start, q_goal)`` on one scene. Returns ``{"problem", "checks", "length"}``."""
+    robot, space, q_start, q_goal = planning_scene(seed)
+    _seed_global_rngs(seed)
+    with counting_collision_checks() as count:
+        path = plan(space, q_start.copy(), q_goal.copy())
+    result = {"problem": None, "checks": count[0], "length": None}
     if path is None or len(path) < 2:
-        return "no path returned", counting.checks, None, seconds
+        return {**result, "problem": "no path returned"}
     path = [np.asarray(q, dtype=float) for q in path]
-    if not (np.allclose(path[0], Q_START) and np.allclose(path[-1], Q_GOAL)):
-        return "path must start at Q_START and end at Q_GOAL", counting.checks, None, seconds
+    if not (np.allclose(path[0], q_start) and np.allclose(path[-1], q_goal)):
+        return {**result, "problem": "path must start at q_start and end at q_goal"}
     for a, b in zip(path, path[1:]):
-        steps = max(1, int(np.ceil(np.linalg.norm(b - a) / VERIFY_STEP)))
+        steps = max(1, int(np.ceil(euclidean_distance(a, b) / VERIFY_STEP)))
         for s in np.linspace(0.0, 1.0, steps + 1):
             q = a + s * (b - a)
             if not space.within_limits(q) or robot.in_collision(q):
-                return f"edge passes through an obstacle or a joint limit near {np.round(q, 2)}", \
-                    counting.checks, None, seconds
-    length = float(sum(np.linalg.norm(b - a) for a, b in zip(path, path[1:])))
-    return None, counting.checks, length, seconds
+                return {**result, "problem": f"edge passes through an obstacle or a joint limit near {np.round(q, 2)}"}
+    return {**result, "length": float(sum(euclidean_distance(a, b) for a, b in zip(path, path[1:])))}
+
+
+def _dot(x, y):
+    """Plain-Python dot product: like euclidean_distance, the same bits on every machine (np.dot calls BLAS)."""
+    return sum(p * r for p, r in zip(x.tolist(), y.tolist()))
 
 
 def _distance_to_path(q, path):
     best = np.inf
     for a, b in zip(path, path[1:]):
-        u = np.clip(np.dot(q - a, b - a) / np.dot(b - a, b - a), 0.0, 1.0)
-        best = min(best, float(np.linalg.norm(q - (a + u * (b - a)))))
+        u = np.clip(_dot(q - a, b - a) / _dot(b - a, b - a), 0.0, 1.0)
+        best = min(best, euclidean_distance(q, a + u * (b - a)))
     return best
 
 
-def score_timing(time_path):
-    """Run time_path(path, v_max, a_max) -> (t, q); return (problem or None, duration)."""
-    t, q = time_path(TIMING_PATH.copy(), V_MAX.copy(), A_MAX.copy())
+def score_timing(time_path, seed=PUBLIC_SEED):
+    """Run ``time_path(path, v_max, a_max) -> (t, q)`` on one path. Returns ``{"problem", "duration"}``."""
+    path = timing_path(seed)
+    _seed_global_rngs(seed)
+    t, q = time_path(path.copy(), V_MAX.copy(), A_MAX.copy())
     t, q = np.asarray(t, dtype=float), np.asarray(q, dtype=float)
+
+    def bad(problem):
+        return {"problem": problem, "duration": None}
+
     if q.ndim != 2 or q.shape[1] != 6 or len(t) != len(q) or len(t) < 3:
-        return "return (t, q) with t of shape (N,) and q of shape (N, 6)", None
+        return bad("return (t, q) with t of shape (N,) and q of shape (N, 6)")
     if np.any(np.diff(t) <= 0):
-        return "time stamps must strictly increase", None
-    if not (np.allclose(q[0], TIMING_PATH[0]) and np.allclose(q[-1], TIMING_PATH[-1])):
-        return "trajectory must start and end at the path's ends", None
-    worst = max(_distance_to_path(p, TIMING_PATH) for p in q)
+        return bad("time stamps must strictly increase")
+    if not (np.allclose(q[0], path[0]) and np.allclose(q[-1], path[-1])):
+        return bad("trajectory must start and end at the path's ends")
+    worst = max(_distance_to_path(p, path) for p in q)
     if worst > MAX_DEVIATION:
-        return f"strays {worst:.3f} rad from the path (max {MAX_DEVIATION})", None
+        return bad(f"strays {worst:.3f} rad from the path (max {MAX_DEVIATION})")
     dt = np.diff(t)
     velocity = np.diff(q, axis=0) / dt[:, None]
     acceleration = np.diff(velocity, axis=0) / ((dt[:-1] + dt[1:]) / 2)[:, None]
     if np.any(np.abs(velocity) > V_MAX * LIMIT_SLACK):
-        return f"velocity reaches {np.abs(velocity).max():.2f} rad/s (limit {V_MAX[0]})", None
+        return bad(f"velocity reaches {np.abs(velocity).max():.2f} rad/s (limit {V_MAX[0]})")
     if np.any(np.abs(acceleration) > A_MAX * LIMIT_SLACK):
-        return f"acceleration reaches {np.abs(acceleration).max():.2f} rad/s^2 (limit {A_MAX[0]})", None
-    return None, float(t[-1])
+        return bad(f"acceleration reaches {np.abs(acceleration).max():.2f} rad/s^2 (limit {A_MAX[0]})")
+    return {"problem": None, "duration": float(t[-1])}
+
+
+# --- The result ----------------------------------------------------------------------------
+
+CHALLENGES = (  # name, scoreboard label, unit, which scorer, which value, decimals in the result
+    ("fewest-checks", "collision checks", "collision checks", "plan", "checks", 0),
+    ("shortest-path", "path length [rad]", "rad", "plan", "length", 4),
+    ("fastest-trajectory", "duration [s]", "s", "time", "duration", 4),
+)
+
+
+def score(entries, seeds=DEFAULT_SEEDS):
+    """Score a module with ``plan`` and ``time_path`` on every seed. Returns ``{challenge: result}``, where a result
+    is ``{"score", "per_seed", "problem"}``: the median over seeds, or ``None`` and the first problem found."""
+    runs = {"plan": [score_planner(entries.plan, s) for s in seeds],
+            "time": [score_timing(entries.time_path, s) for s in seeds]}
+    results = {}
+    for name, _label, _unit, scorer, key, decimals in CHALLENGES:
+        problem = next((f"seed {s}: {r['problem']}" for s, r in zip(seeds, runs[scorer]) if r["problem"]), None)
+        per_seed = [None if problem else round(r[key], decimals) if decimals else int(r[key]) for r in runs[scorer]]
+        median = None if problem else statistics.median(per_seed)
+        if median is not None:
+            median = round(median, decimals) if decimals else int(round(median))
+        results[name] = {"score": median, "per_seed": per_seed, "problem": problem}
+    return results
+
+
+def result_json(yours, par, seeds, entry_path):
+    """The stable, machine-independent result a learner can paste into a Discussion (sorted keys, no timings)."""
+    try:
+        version = metadata.version("arm-planning-is-not-magic")
+    except metadata.PackageNotFoundError:
+        version = "unknown"
+    with open(entry_path, "rb") as f:
+        entry_sha = hashlib.sha256(f.read()).hexdigest()
+    units = {name: unit for name, _label, unit, *_ in CHALLENGES}
+    payload = {
+        "format": RESULT_FORMAT,
+        "course_version": version,
+        "entry_sha256": entry_sha,
+        "scene_seeds": list(seeds),
+        "challenges": {name: {**yours[name], "unit": units[name], "par": par[name]["score"]} for name in units},
+        "environment": {"python": platform.python_version(), "numpy": np.__version__,
+                        "machine": platform.machine(), "system": platform.system()},
+    }
+    return json.dumps(payload, indent=2, sort_keys=True)
