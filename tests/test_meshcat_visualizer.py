@@ -265,3 +265,64 @@ def test_meshcat_available_flag_exported():
 def test_meshcat_visualizer_exported():
     from visualization import MeshcatVisualizer
     assert MeshcatVisualizer is not None or True
+
+
+def test_real_meshcat_server_terminates_on_close():
+    """Starting and closing MeshcatVisualizer must reap its zmqserver subprocess."""
+    import os
+
+    from visualization.meshcat_visualizer import MeshcatVisualizer
+
+    with MeshcatVisualizer(open_browser=False) as viz:
+        proc = viz._viz.window.server_proc
+        assert proc is not None and proc.poll() is None
+
+    assert proc.poll() is not None
+    with pytest.raises(ProcessLookupError):
+        os.kill(proc.pid, 0)
+
+
+def test_real_meshcat_server_terminates_on_sigint():
+    """Ctrl+C (SIGINT) during an interactive Meshcat script must not orphan zmqserver."""
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    script = (
+        "import time\n"
+        "from visualization.meshcat_visualizer import MeshcatVisualizer\n"
+        "with MeshcatVisualizer(open_browser=False) as viz:\n"
+        "    print('SERVER_PID', viz._viz.window.server_proc.pid, flush=True)\n"
+        "    time.sleep(20)\n"
+    )
+    parent = subprocess.Popen(
+        [sys.executable, "-c", script],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    server_pid = None
+    try:
+        for line in parent.stdout:
+            if line.startswith("SERVER_PID "):
+                server_pid = int(line.split()[1])
+                break
+        assert server_pid is not None
+        parent.send_signal(signal.SIGINT)
+        parent.wait(timeout=10)
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+            parent.wait(timeout=5)
+
+    # Give OS a moment to finalize process reaping.
+    for _ in range(20):
+        try:
+            os.kill(server_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    with pytest.raises(ProcessLookupError):
+        os.kill(server_pid, 0)
