@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-12-07
+
+- Post-merge only bumps for a checked version box, fails on more than one, and pushes the bump commit and tag atomically (#24)
+- CI lint runs pre-commit on all files with ruff 0.17.6 pinned in one place; lint fixes in notebooks, docs and tests, including a syntax error in notebook 03 (#25)
+- Post-merge runs only after CI succeeds on master (workflow_run) (#26)
+- Publish a GitHub Release with sdist and wheel for every version bump; CI checks the package builds (#27)
+- Test on Python 3.10, 3.11 and 3.12; Docker job deliberately covers numpy 1.x, pip jobs numpy 2.x (#28)
+- Docker CI job uses the buildx GitHub Actions layer cache; .dockerignore now applies (#29)
+- Cancel superseded PR runs, cache pip, slim test extra, coverage summary (#30)
+- Read-only default token, SHA-pinned actions, Dependabot for actions, pre-commit, pip and docker (#31)
+
+
 ## [0.3.2] - 2026-12-07
 
 - Reject colliding smoothing splines and validate a corner-preserving linear fallback; raise when the original path is blocked (#13).
