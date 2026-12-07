@@ -105,10 +105,10 @@ def _read_urdf(path):
 
 
 class URDFKinematics:
-    """The UR5 chain, including the literal RPY precision stored in the URDF.
+    """A UR arm's joint chain (the UR5 by default), including the literal RPY precision stored in the URDF.
 
-    An optional URDF path allows the same teaching model to use changed link
-    lengths or limits. It must retain the six-joint UR chain and link names.
+    An optional URDF path selects another UR arm (robots/ur3e/, robots/ur10e/) or a teaching model with
+    changed link lengths or limits. It must retain the six-joint UR chain and link names.
     Static XML records are cached per resolved path; configurations are not.
     """
 
@@ -133,6 +133,11 @@ class URDFKinematics:
             self._cosine_terms[i, :3, :3] = origin_rotation @ (np.outer(joint.axis, joint.axis)-np.eye(3))
         elbow_xyz = self.joints[2].xyz
         self._upper_arm_end = np.array([elbow_xyz[0], 0, elbow_xyz[2], 1])
+
+    @property
+    def robot_name(self):
+        """The ``<robot name="...">`` of the URDF, e.g. 'ur5'."""
+        return _read_urdf(self.urdf_path)[0].get('name')
 
     @property
     def tool_transform(self):
@@ -228,6 +233,12 @@ class URDFKinematics:
         return links, ends.reshape(-1, 4, 2)
 
 
+def connector_radius(radii):
+    """Radius of chain capsule 3, the virtual elbow connector. It has no URDF body of its own, so it takes the
+    larger of its two neighbours' radii (capsule 2 on the upper arm, capsule 4 on the forearm)."""
+    return max(radii[2], radii[4])
+
+
 def _point_segment_distances(points, start, end):
     direction = end-start
     length_squared = direction @ direction
@@ -278,9 +289,7 @@ def _capsule_radii(path):
                     axis_bound = _point_segment_distances(axis_ends, start, end).max() + half[0]
                     radius = min(radius, sphere_bound, axis_bound)
             radii[i] = max(radii[i], radius)
-    # The virtual elbow connector has no separate URDF body; cover it using
-    # the larger of its two neighbouring body radii.
-    radii[3] = max(radii[2], radii[4])
+    radii[3] = connector_radius(radii)
     radii.setflags(write=False)
     return radii
 

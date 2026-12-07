@@ -43,6 +43,25 @@ class Scene:
             shapes.insert(0, self.floor)
         return shapes
 
+    def scaled(self, factors) -> "Scene":
+        """A copy with every obstacle scaled about the robot base by ``(sx, sy, sz)``.
+
+        Centres and box sizes scale per axis; a sphere's radius by the smallest factor, a cylinder's
+        radius by the smaller horizontal factor and its height by ``sz``. Used to move a scene built
+        around the UR5 to the same place for a smaller or larger arm (``scene_scale``).
+        """
+        k = np.asarray(factors, dtype=float)
+
+        def scale(shape):
+            if isinstance(shape, Box):
+                return Box(shape.center * k, shape.size * k)
+            if isinstance(shape, Sphere):
+                return Sphere(shape.center * k, shape.radius * float(k.min()))
+            return Cylinder(shape.center * k, shape.radius * float(min(k[0], k[1])), shape.height * float(k[2]))
+
+        return Scene(obstacles=[SceneObstacle(scale(o.shape), o.color, o.label) for o in self.obstacles],
+                     floor=self.floor)
+
     def apply_collision(self, robot_model) -> ShapeCollisionManager:
         """Build a ``ShapeCollisionManager`` from this scene and attach it to ``robot_model``."""
         cm = ShapeCollisionManager(robot_model, shapes=self.all_collision_shapes)
@@ -145,3 +164,13 @@ class HeadlessVisualizer:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
+
+
+def scene_scale(robot, q) -> np.ndarray:
+    """Per-axis factors ``(sxy, sxy, sz)`` that move a scene built around the UR5's tool at ``q`` to
+    where ``robot``'s tool is at the same ``q``: horizontal reach and height, each as a ratio."""
+    from core.robot_model import UR5RobotModel
+
+    ref, tool = UR5RobotModel().fk(q)[:3, 3], robot.fk(q)[:3, 3]
+    horizontal = float(np.hypot(*tool[:2]) / np.hypot(*ref[:2]))
+    return np.array([horizontal, horizontal, float(tool[2] / ref[2])])

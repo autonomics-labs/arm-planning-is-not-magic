@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 from core.kinematics import URDFKinematics, URKinematics
-from core.robot_model import UR5RobotModel
+from core.robot_model import ROBOTS, UR5RobotModel, robot_model
+from tools import fit_capsules
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 URDF_PATH = REPO_ROOT / "robots" / "ur5" / "ur5.urdf"
@@ -245,25 +246,6 @@ def test_mesh_frames_match_upstream_ur_description():
 # #86: the capsules must enclose Universal Robots' own collision meshes
 # ---------------------------------------------------------------------------
 
-LINK_MESHES = {"base_link": "base", "shoulder_link": "shoulder", "upper_arm_link": "upperarm",
-               "forearm_link": "forearm", "wrist_1_link": "wrist1", "wrist_2_link": "wrist2",
-               "wrist_3_link": "wrist3"}
-
-
-def _read_binary_stl(path):
-    """Triangles ``(N, 3, 3)`` of a binary STL: 80-byte header, uint32 count, 50 bytes each."""
-    raw = Path(path).read_bytes()
-    count = int(np.frombuffer(raw, np.uint32, 1, 80)[0])
-    record = np.dtype([("normal", "<f4", 3), ("vertices", "<f4", (3, 3)), ("attribute", "<u2")])
-    return np.frombuffer(raw, record, count, 84)["vertices"].astype(float)
-
-
-def _segment_distances(points, start, end):
-    direction = end - start
-    t = np.clip((points - start) @ direction / max(direction @ direction, 1e-300), 0.0, 1.0)
-    return np.linalg.norm(points - (start + t[:, None] * direction), axis=1)
-
-
 def test_checker_capsules_are_the_chain_that_link_positions_reports():
     """The checker reads capsules from capsule_segments(q), the coverage test below from
     link_positions(q): pin them together, so the test can't pass on different geometry."""
@@ -276,36 +258,22 @@ def test_checker_capsules_are_the_chain_that_link_positions_reports():
         assert len(starts) == len(points) - 1 + len(robot.housings[1])
 
 
-def test_every_collision_mesh_point_lies_inside_its_links_capsules():
+@pytest.mark.parametrize("name", ROBOTS)
+def test_every_collision_mesh_point_lies_inside_its_links_capsules(name):
     """Each link's collision STL (every vertex, face centre and edge midpoint) is inside the
     capsules rigidly attached to that link: its chain capsules, the end balls its neighbours'
     capsules put on its joints, and its joint housings. Checked in the zero pose; the capsules
     move with their links, so it then holds in every configuration. A capsule set that misses
-    part of the real arm reports some contacts as free (#86)."""
-    robot = UR5RobotModel()
+    part of the real arm reports some contacts as free (#86). Every arm, with the checker's own
+    geometry (capsule_segments, link_radii, housings), not the fitting tool's."""
+    robot = robot_model(name)
     q = np.zeros(6)
     frames = robot.kinematics.link_transforms(q)
-    points = robot.link_positions(q)
-    radii = robot.link_radii
+    points, radii = np.asarray(robot.link_positions(q)), robot.link_radii
     starts, ends = robot.capsule_segments(q)
     housing_links, housing_radii = robot.housings
-    link_numbers = {name: i for i, name in enumerate(frames)}
-    for name, stem in LINK_MESHES.items():
-        triangles = _read_binary_stl(MESHES_DIR / "collision" / f"{stem}.stl")
-        local = np.vstack([triangles.reshape(-1, 3), triangles.mean(axis=1)]
-                          + [(triangles[:, i] + triangles[:, (i + 1) % 3]) / 2 for i in range(3)])
-        world = local @ frames[name][:3, :3].T + frames[name][:3, 3]
-        link = link_numbers[name]
-        gap = np.full(len(world), np.inf)
-        for k, owner in enumerate(UR5RobotModel.CAPSULE_LINKS):
-            if owner == link:                                   # the link's own chain capsules
-                gap = np.minimum(gap, _segment_distances(world, points[k], points[k + 1]) - radii[k])
-            elif abs(owner - link) == 1:                        # a neighbour's ball on a shared joint
-                for end in (points[k], points[k + 1]):
-                    if any(np.allclose(end, points[j]) or np.allclose(end, points[j + 1])
-                           for j, o in enumerate(UR5RobotModel.CAPSULE_LINKS) if o == link):
-                        gap = np.minimum(gap, np.linalg.norm(world - end, axis=1) - radii[k])
-        for h, owner in enumerate(housing_links):
-            if owner == link:
-                gap = np.minimum(gap, _segment_distances(world, starts[8 + h], ends[8 + h]) - housing_radii[h])
-        assert gap.max() <= 0.0, f"{name}: mesh sticks out of its capsules by {gap.max() * 1000:.2f} mm"
+    housings = [(link, starts[8 + h], ends[8 + h], housing_radii[h]) for h, link in enumerate(housing_links)]
+    for link, link_name in enumerate(list(frames)[:7]):
+        world = fit_capsules.mesh_points(ROBOTS[name], link_name) @ frames[link_name][:3, :3].T + frames[link_name][:3, 3]
+        gap = fit_capsules.uncovered(world, fit_capsules.link_capsules(points, radii, housings, link)).max()
+        assert gap <= 0.0, f"{name} {link_name}: mesh sticks out of its capsules by {gap * 1000:.2f} mm"
