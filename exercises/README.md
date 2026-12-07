@@ -29,6 +29,9 @@ planner, and the checks tell you right away whether it works.
    ```
 
 3. A failing check prints what went wrong and a hint. Untouched exercises show as *waiting*, not as errors.
+4. To see where you are, `python -m exercises progress` lists every chapter as done, half done, failing or not
+   started, scores your challenge entries against par, and suggests the next chapter. It reads your files each time
+   (a few seconds) and stores nothing.
 
 Reference solutions are in [`solutions/`](solutions). Try first: a failing check teaches more than a finished answer.
 

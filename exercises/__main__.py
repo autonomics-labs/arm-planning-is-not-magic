@@ -162,6 +162,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m exercises", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="list the exercises")
+    sub.add_parser("progress", help="where you are: every chapter's checks, and the challenges against par")
     check_cmd = sub.add_parser("check", help="check one chapter (e.g. 05) or all")
     check_cmd.add_argument("chapter", choices=[*CHAPTERS, "all"])
     challenge_cmd = sub.add_parser("challenge", help="score my_challenges.py against par")
@@ -179,6 +180,9 @@ def main(argv=None) -> int:
 
     if getattr(args, "solutions", False):
         os.environ["EXERCISES_SOLUTIONS"] = "1"
+    if args.command == "progress":
+        from exercises.progress import progress
+        return progress()
     if args.command == "list":
         for chapter, module in CHAPTERS.items():
             print(f"  {chapter}  exercises/{module}.py")
