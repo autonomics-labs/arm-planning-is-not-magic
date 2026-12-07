@@ -6,85 +6,105 @@ This guide gets you from a fresh checkout to running all demos.
 
 ## Prerequisites
 
-* Python 3.10 or newer
-* `pip`
-* Git
+* Python 3.10–3.13 (OMPL has no wheels for 3.14 yet)
+* `pip` and Git
+* Linux (x86_64 or aarch64) or macOS 15+ (Apple Silicon or Intel). On Windows, see [Windows](#windows) below.
 
 ---
 
-## Quick Install
+## Install (Linux and macOS)
 
 ```bash
-pip install -e .
+git clone https://github.com/sshaizkhan/arm-planning-is-not-magic.git
+cd arm-planning-is-not-magic
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[all]"
 ```
 
-This installs the package in editable mode, so edits to `core/`, `planners/`, etc. are immediately reflected without reinstalling.
+That's everything: the core libraries (numpy, scipy, TOPP-RA, Ruckig, matplotlib), the OMPL planners, and the
+Meshcat browser visualizer. OMPL installs from a prebuilt `pip` wheel, so nothing is compiled. The `-e`
+(editable) flag means edits to `core/`, `planners/` and so on take effect without reinstalling.
+
+### What the extras contain
+
+| Extra | Installs | Needed for |
+|---|---|---|
+| *(none)* `pip install -e .` | numpy, scipy, toppra, ruckig, matplotlib | kinematics, collision checking, smoothing, time parameterization |
+| `planning` | `ompl` | the OMPL planners (`planners/`) and every demo that plans |
+| `meshcat` | `meshcat`, `yourdfpy` | browser 3D visualization (demos 08–10) |
+| `all` | `planning` + `meshcat` | everything above, which is the recommended install |
+| `pybullet` | `pybullet` | demos 06–07 only (see below) |
+| `notebooks` | `ipykernel`, `nbmake`, pinned matplotlib | running and testing the Jupyter notebooks |
+| `test` / `dev` | pytest, coverage / test + all + notebooks + lint tools | contributing (see [CONTRIBUTING.md](../CONTRIBUTING.md)) |
+
+### PyBullet (optional)
+
+Only demos `06_pybullet_visualization.py` and `07_multi_planner_visualization.py` use PyBullet. It is left out
+of `all` because PyBullet only ships wheels for some platforms and Python versions; elsewhere `pip` compiles it
+from source, which needs a C++ compiler and takes several minutes. To install it:
+
+```bash
+pip install -e ".[pybullet]"
+```
 
 ---
 
-## OMPL — Not pip-installable
+## Windows
 
-OMPL (Open Motion Planning Library) cannot be installed with `pip`. It requires compiled C++ binaries with Python bindings. You have two options:
+OMPL publishes no Windows wheels. Use one of these:
 
-### Option 1: Docker (Fastest)
-
-A pre-built image with OMPL already compiled and configured:
-
-```bash
-cd docker && make run
-```
-
-See [docker/README.md](../docker/README.md) for the full workflow including build steps, display passthrough for visualization, and development tips.
-
-### Option 2: Build From Source
-
-OMPL requires a CMake build with Python bindings enabled (`-DOMPL_BUILD_PYBINDINGS=ON`). Compilation takes 10–20 minutes depending on hardware.
-
-Full instructions and system requirements are on the official OMPL site: https://ompl.kavrakilab.org/installation.html
+1. **WSL2 (recommended):** install [WSL2](https://learn.microsoft.com/windows/wsl/install) with Ubuntu, then follow
+   the Linux steps above inside WSL.
+2. **Docker:** see the next section.
 
 ---
 
-## Optional Dependencies
+## Docker (fallback)
 
-`pybullet` is required for demo `06_pybullet_visualization.py`. Install it with:
+The image includes OMPL, Meshcat and PyBullet. From the repo root:
 
 ```bash
-pip install pybullet
+cd docker
+make build   # build the image
+make up      # start the container
+make shell   # open a shell inside it
 ```
 
-All other demos work without it.
+`make demo` runs demos 01 and 03, `make test` runs the test suite, and `make down` stops the container. See
+[docker/README.md](../docker/README.md) for display passthrough and other details.
 
 ---
 
-## Verify the Install
+## Building OMPL from source (last resort)
 
-Run this one-liner to confirm the core robot model loads correctly:
+You only need this for a platform with no wheel and no Docker. OMPL requires a CMake build with Python bindings
+enabled (`-DOMPL_BUILD_PYBINDINGS=ON`). See https://ompl.kavrakilab.org/installation.html.
+
+---
+
+## Verify the Install (30 seconds)
+
+Plan one path and time-parameterize it:
 
 ```bash
-python -c "from core.robot_model import UR5RobotModel; r = UR5RobotModel(); print(r.name, r.dof(), 'DOF')"
+python demos/01_plan_and_time.py
 ```
 
-Expected output:
-
-```
-UR5 6 DOF
-```
-
-If you see an import error, check that you ran `pip install -e .` from the repo root.
+You should see the number of planned waypoints, then the trajectory duration and samples. If you see
+`ModuleNotFoundError: No module named 'ompl'`, the `[planning]` extra is missing: re-run
+`pip install -e ".[all]"` inside your virtual environment.
 
 ---
 
 ## Running Tests
 
 ```bash
-pytest tests/ -m "not ompl"
-```
-
-The `ompl` marker gates tests that require OMPL Python bindings. If you have OMPL installed (Docker or from source), run the full suite:
-
-```bash
+pip install -e ".[all,test]"
 pytest tests/
 ```
+
+Tests marked `ompl` need the OMPL bindings. Without them, run `pytest tests/ -m "not ompl"`.
 
 ---
 
@@ -98,7 +118,11 @@ python demos/02_toppra_vs_ruckig.py
 python demos/03_compare_planners.py
 python demos/04_collision_demo.py
 python demos/05_visualization_demo.py
-python demos/06_pybullet_visualization.py   # requires pybullet
+python demos/06_pybullet_visualization.py      # requires [pybullet]
+python demos/07_multi_planner_visualization.py # requires [pybullet]
+python demos/08_meshcat_visualization.py       # opens a browser tab (Meshcat)
+python demos/09_meshcat_collision_planning.py
+python demos/10_meshcat_multi_planner.py
 ```
 
 Start with `01` and work forward. The concepts compound.

@@ -14,7 +14,7 @@ from core.collision_manager import Box, Cylinder, ShapeCollisionManager, Sphere
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
+from planners import OMPLPlanner
 
 
 def add_collision_objects_at_pose(collision_manager, robot, q, create_collision=True):
@@ -186,7 +186,7 @@ def main():
     temp_shapes = collision_manager.shapes.copy()
     collision_manager.clear_shapes()
 
-    planner = OMPLRRTConnectPlanner(state_space, step_size=0.1)
+    planner = OMPLPlanner(state_space, "RRT-Connect", step_size=0.1)
     path = planner.plan(q_start, q_goal, timeout=5.0)
 
     if path is None:

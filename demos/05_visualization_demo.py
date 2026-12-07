@@ -21,7 +21,7 @@ from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
+from planners import OMPLPlanner
 from visualization.path_3d import (
     plot_ee_components,
     plot_ee_path_3d,
@@ -61,7 +61,7 @@ def main():
     q_goal = np.array([np.pi/2, -np.pi/3, np.pi/4, -np.pi/4, -np.pi/4, np.pi/2])
 
     # Plan path
-    planner = OMPLRRTConnectPlanner(state_space, step_size=0.1)
+    planner = OMPLPlanner(state_space, "RRT-Connect", step_size=0.1)
     path = planner.plan(q_start, q_goal, timeout=3.0)
 
     if path is None:
