@@ -158,3 +158,20 @@ def test_chapters_get_a_feedback_box_above_their_footer_and_other_pages_dont():
     assert out.index('!!! question "Was this chapter clear?"') < out.index("**Previous:**")
     assert "issues/new?template=lesson.yml&where=docs%2F08_toppra.md" in out
     assert prep.add_feedback(page, "glossary.md") == page
+
+
+def test_task_boxes_and_code_line_anchors_are_hidden_from_screen_readers():
+    html = ('<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/>'
+            '<input type="checkbox" disabled checked/>'
+            '<span class="task-list-indicator"></span></label> Why C-space</li>'
+            '<span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>x = 1</span>')
+    out = post.quiet_decorations(html)
+    assert '<input type="checkbox" disabled aria-hidden="true">' in out
+    assert '<input type="checkbox" disabled checked aria-hidden="true">' in out
+    assert '<a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1" aria-hidden="true" tabindex="-1"></a>' in out
+    assert post.quiet_decorations(out) == out  # idempotent: running the step twice changes nothing
+
+
+def test_other_checkboxes_and_links_are_left_alone():
+    html = '<input type="checkbox" id="__toc"><a id="top" href="#top">Top</a><a href="#__codelineno-0-1">line 1</a>'
+    assert post.quiet_decorations(html) == html

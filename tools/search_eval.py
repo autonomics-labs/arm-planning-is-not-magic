@@ -5,7 +5,8 @@
 
 Each query is something a learner types, with the page that teaches it. A query counts as a top-1 hit when the first
 result is on that page (any section of it), and its reciprocal rank is 1/k for the first result on that page within
-the top 10 (0 if it isn't there). Engine-independent as long as the theme shows results as links in page order.
+the top 10 (0 if it isn't there). Works with both search UIs: Material's search box, and Zensical's search dialog
+(opened from `.md-search__button`, rendered in a shadow root; the trial in #66 measured it with this script).
 Needs Playwright (`pip install playwright && python -m playwright install chromium`).
 """
 
@@ -42,6 +43,14 @@ QUERIES = [  # (what a learner types, the page that should come first)
 
 RESULTS_JS = """() => [...document.querySelectorAll('.md-search-result__item > a.md-search-result__link')]
                      .map(a => a.getAttribute('href'))"""
+# Zensical: the results list is the one the search input's aria-controls names, inside the dialog's shadow root.
+ZENSICAL_RESULTS_JS = """() => {
+  const host = [...document.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('input[name=search]'));
+  if (!host) return [];
+  const input = host.shadowRoot.querySelector('input[name=search]');
+  const list = host.shadowRoot.getElementById(input.getAttribute('aria-controls')) || host.shadowRoot;
+  return [...list.querySelectorAll('a[href]')].map(a => new URL(a.getAttribute('href'), location.href).pathname);
+}"""
 
 
 def _page(href: str) -> str:
@@ -60,17 +69,27 @@ def evaluate(site: Path) -> list:
             page = browser.new_page(viewport={"width": 1280, "height": 900})
             page.goto(base_url)
             page.wait_for_load_state("networkidle")
+            zensical = page.locator("input.md-search__input").count() == 0
+            if zensical:
+                page.click(".md-search__button")
+                page.wait_for_timeout(500)
             for query, expected in QUERIES:
-                page.evaluate("document.getElementById('__search').checked = true")
-                box = page.locator("input.md-search__input")
-                box.focus()
-                box.fill("")
-                box.type(query, delay=5)
-                page.wait_for_function("document.querySelector('.md-search-result__meta')?.textContent.trim()",
-                                       timeout=10000)
+                if zensical:
+                    box = page.locator("input[name=search]")  # Playwright locators pierce the shadow root
+                    box.fill("")
+                    box.type(query, delay=5)
+                    page.wait_for_function(f"({ZENSICAL_RESULTS_JS})().length > 0", timeout=10000)
+                else:
+                    page.evaluate("document.getElementById('__search').checked = true")
+                    box = page.locator("input.md-search__input")
+                    box.focus()
+                    box.fill("")
+                    box.type(query, delay=5)
+                    page.wait_for_function("document.querySelector('.md-search-result__meta')?.textContent.trim()",
+                                           timeout=10000)
                 page.wait_for_timeout(400)
                 pages = []
-                for href in page.evaluate(RESULTS_JS):
+                for href in page.evaluate(ZENSICAL_RESULTS_JS if zensical else RESULTS_JS):
                     target = _page(href)
                     if target not in pages:
                         pages.append(target)

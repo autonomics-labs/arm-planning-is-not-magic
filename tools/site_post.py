@@ -7,6 +7,10 @@
 2. An animated GIF with a same-name .mp4 beside it plays as that video (the README keeps the GIF for GitHub).
 3. Every third-party <script>/<link> must be pinned with a Subresource Integrity hash (THIRD_PARTY); the step fails
    on one that isn't, and adds integrity + crossorigin to the rest.
+4. Markup that carries nothing for a screen reader is hidden from it (axe-core, engine-independent):
+   - a task list's disabled checkboxes (the README's "What you'll learn"), which axe reports as unlabelled form fields;
+   - the code blocks' empty line-number anchors (`anchor_linenums`), which keep working as link targets but are not
+     announced or tab stops. Material's CSS happens to hide them; Zensical's doesn't (axe "link-name", ~88 a page).
 
 Engine-independent on purpose (see tools/site_prep.py): it only reads and writes the built .html files.
 """
@@ -79,6 +83,16 @@ def pin_third_party(html: str, page: str) -> str:
     return _THIRD_PARTY_TAG.sub(pin, html)
 
 
+_TASK_BOX = re.compile(r'<input type="checkbox" disabled( checked)?\s*/?>')
+_LINE_ANCHOR = re.compile(r'<a id="(__codelineno-[\w-]+)" name="\1" href="#\1"></a>')
+
+
+def quiet_decorations(html: str) -> str:
+    """Hide the task-list boxes and code line anchors from assistive technology (step 4)."""
+    html = _TASK_BOX.sub(lambda m: f'<input type="checkbox" disabled{m.group(1) or ""} aria-hidden="true">', html)
+    return _LINE_ANCHOR.sub(r'<a id="\1" name="\1" href="#\1" aria-hidden="true" tabindex="-1"></a>', html)
+
+
 def finish(site: Path) -> int:
     """Apply every step to every page under `site`; return how many pages changed."""
     changed = 0
@@ -86,6 +100,7 @@ def finish(site: Path) -> int:
         html = page.read_text(encoding="utf-8")
         new = _ARTICLE.sub(lambda m: gifs_to_videos(lazy_images(m.group(0)), page.parent), html)
         new = pin_third_party(new, page.relative_to(site).as_posix())
+        new = quiet_decorations(new)
         if new != html:
             page.write_text(new, encoding="utf-8")
             changed += 1
