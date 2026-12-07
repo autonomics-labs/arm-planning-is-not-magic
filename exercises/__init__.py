@@ -26,6 +26,7 @@ CHAPTERS = {
     "07": "ch07_path_vs_trajectory",
     "08": "ch08_toppra",
     "09": "ch09_ruckig_vs_toppra",
+    "10": "ch10_controllers_and_execution",
 }
 
 

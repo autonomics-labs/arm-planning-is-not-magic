@@ -39,7 +39,7 @@ Where:
 A **path** is:
 
 * A curve in configuration space
-* Collision-free
+* Collision-free (for a planner's output: that is what makes it a *valid* path)
 * Independent of time
 
 Properties:
@@ -102,7 +102,7 @@ The entire problem now becomes:
 > How fast can we move along the path *without violating limits*?
 
 ![Left: joint angles of the base, shoulder and elbow plotted against the path parameter s from 0 to 1, with no time axis at all. Right: the base joint plotted against time for two timings of that same path, a fast one finishing in 2.81 s and a conservative one in 4.62 s.](figures/07_path_vs_trajectory.png)
-*What to notice: the left plot is the whole path, and it never says when. The right plot shows two different trajectories built from one path; the curves differ only in how fast s advances.*
+*What to notice: the left plot is the whole path, and it never says when. The right plot shows two timings of that one path: the fast one allows 2.5 rad/s and 3 rad/s², the conservative one 1 rad/s and 1.2 rad/s². The curves differ only in how fast s advances.*
 
 ---
 
@@ -112,18 +112,18 @@ A common intuition:
 
 > “If the robot moves too fast, just reduce the speed.”
 
-This fails because:
+This works, but it wastes time:
 
-* Different joints move different amounts
-* Velocity limits couple through the Jacobian
-* Acceleration depends on curvature of the path
+* Each joint moves at $q'_i(s)\,\dot{s}$: one shared $\dot{s}$, so the joint with the largest $q'_i$ hits its limit first, and which joint that is changes along the path.
+* Acceleration also depends on the path's curvature: $\ddot{q} = q''(s)\,\dot{s}^2 + q'(s)\,\ddot{s}$.
+* Slowing the whole motion down uniformly does make it feasible: stretching time by a factor $k$ divides velocities by $k$ and accelerations by $k^2$. But one global factor, set by the hardest point of the path, wastes time everywhere else (Lynch & Park, *Modern Robotics*, chapter 9).
 
-### Counterexample
+### The exception
 
-* A sharp bend in joint space
-* Even slow motion can violate acceleration limits
+* A true corner (a kink) in joint space
+* There the only feasible speed is zero: no amount of uniform slowing makes a nonzero-speed corner feasible
 
-Speed scaling is **not constraint-aware**.
+Uniform speed scaling is **not constraint-aware**: it can be made safe, but not fast.
 
 ---
 
@@ -131,13 +131,13 @@ Speed scaling is **not constraint-aware**.
 
 A common misconception:
 
-> “If I have 50 waypoints and set speed to 50%, motion slows down.”
+> “More waypoints (or closer waypoints) make the robot move slower and more carefully.”
 
 Reality:
 
-* Waypoints define geometry
+* Waypoints define geometry only
+* The time parameterizer decides how fast to move along that geometry, whatever the waypoint count
 * Controllers interpolate internally
-* Timing is applied *after* interpolation
 
 Increasing speed does **not**:
 
@@ -160,7 +160,7 @@ $$\ddot{q} = q''(s) \cdot \dot{s}^2 + q'(s) \cdot \ddot{s}$$
 
 Joint limits impose constraints on $\dot{s}$ and $\ddot{s}$.
 
-This turns timing into a **1D constrained optimization problem**.
+This turns timing into a problem with a single degree of freedom, $s$, solved in the $(s, \dot{s})$ phase plane: the subject of [chapter 08](08_toppra.md).
 
 ---
 
@@ -194,7 +194,7 @@ Separating planning and timing:
 
 This is why:
 
-* OMPL ignores dynamics
+* OMPL's geometric planners (the ones used here) ignore dynamics (OMPL's `control` module has kinodynamic planners, but they are much slower)
 * TOPP-RA exists
 * Ruckig exists
 
@@ -206,7 +206,7 @@ Each layer solves one problem well.
 
 Path parameterization:
 
-* ❌ Does not change the path
+* ❌ Does not search for a new path. (This repo's default TOPP-RA mode does round the path's corners by up to `max_deviation` = 0.01 rad, without re-checking collisions; on demo 07's raw path it strays up to 0.0067 rad. Use `mode="stop_at_waypoints"` to follow the polyline exactly.)
 * ❌ Does not fix collisions
 * ❌ Does not optimize geometry
 
@@ -243,6 +243,11 @@ The next question:
 
 ## Run it
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb)
+
+Notebook 07 times one geometry three ways, shows how constant speed along the path breaks the acceleration limit
+where the path curves, and raises v_max until the duration stops falling: the floor that the acceleration limit sets.
+
 ```bash
 python demos/07_plan_and_time.py      # plan -> smooth -> time, in one table (seeded, same numbers every run)
 python demos/07_trajectory_plots.py   # a matplotlib tour: joint profiles, limits, phase portrait, 3D path
@@ -263,11 +268,42 @@ python -m exercises check 07      # rest_to_rest_duration(): the bang-coast-bang
 python -m exercises challenge     # "fastest-trajectory": time a path faster than par, within the limits
 ```
 
+## Further reading
+
+* K. M. Lynch and F. C. Park, *Modern Robotics: Mechanics, Planning, and Control*, Cambridge University Press, 2017, chapter 9 (time scaling of a path).
+* J. E. Bobrow, S. Dubowsky and J. S. Gibson, *Time-optimal control of robotic manipulators along specified paths*, IJRR 4(3), 1985, and K. G. Shin and N. D. McKay, *Minimum-time control of robotic manipulators with geometric path constraints*, IEEE TAC 30(6), 1985. The two papers that set up the TOPP problem.
+* H. Pham and Q.-C. Pham, *A new approach to time-optimal path parameterization based on reachability analysis*, IEEE T-RO 34(3), 2018. The algorithm of [chapter 08](08_toppra.md).
+
+## Check your understanding
+
+Answer each question in your head first, then open it.
+
+<details>
+<summary><strong>Is the path parameter s the same thing as time?</strong></summary>
+
+**No.** s says *where* you are along the path (0 at the start, 1 at the end); t says *when*. A trajectory is the function s(t) that connects them.
+
+</details>
+
+<details>
+<summary><strong>Can any path be made feasible just by moving slowly enough?</strong></summary>
+
+**Any smooth path, yes.** Slowing down by a factor k divides velocities by k and accelerations by k². A true corner is the exception: there the arm must come to a full stop.
+
+</details>
+
+<details>
+<summary><strong>Does time parameterization ever change the path?</strong></summary>
+
+**In principle no, in this repo's default slightly.** TOPP-RA's default mode rounds the corners by up to 0.01 rad (0.0067 rad on demo 07's path) without a new collision check. `mode="stop_at_waypoints"` follows the polyline exactly.
+
+</details>
+
 ## Exercises
 
-1. **Velocity limits at the extreme.** Run `python demos/07_plan_and_time.py --v-max 100` (100 rad/s, far beyond any real robot). Does the trajectory duration decrease significantly compared to realistic limits? Where does the bottleneck shift when velocity is unconstrained? Look at the acceleration profile to find out.
+1. **Velocity limits at the extreme.** Run `python demos/07_plan_and_time.py --v-max 100` (100 rad/s, far beyond any real robot). Does the trajectory duration decrease significantly compared to realistic limits? Where does the bottleneck shift when velocity is unconstrained? (Time the same path in a notebook and plot `np.gradient(np.gradient(q, t, axis=0), t, axis=0)`, or use `demos/07_trajectory_plots.py`.)
 
-2. **Why linear interpolation fails.** Suppose you have `q_start` and `q_goal` and you naively compute velocity as `v = (q_goal - q_start) / T` for some chosen duration `T`. Give a concrete counterexample with numbers: choose a `q_start`, `q_goal`, and `T` such that this velocity violates the UR5's acceleration limits at the start of motion, even though the average velocity is within bounds.
+2. **Why linear interpolation fails.** Suppose you have `q_start` and `q_goal` and you naively compute velocity as `v = (q_goal - q_start) / T` for some chosen duration `T`. Give a concrete counterexample with numbers: choose a `q_start`, `q_goal`, and `T` such that this velocity violates an acceleration limit of 2 rad/s² (the one demo 07 uses; the UR5's URDF itself defines no acceleration limit) at the start of motion, even though the average velocity is within bounds.
 
 3. **Can time-parameterization make a safe path unsafe?** Section 10 states that path parameterization does not fix collisions. But could it introduce a new collision? Describe the conditions under which a path that is collision-free at the planner's check resolution becomes unsafe after time parameterization is applied and a real controller executes it. (Hint: think about controller interpolation between sparse waypoints, and about the curve the default TOPP-RA mode fits through them. How far may it stray? Look up `max_deviation`.)
 

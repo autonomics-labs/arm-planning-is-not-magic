@@ -10,6 +10,10 @@ in a browser tab via meshcat — no display server required. Use this to compare
 
 Each planner's EE path is drawn in a distinct color.
 
+Planning bounds: one turn per joint (-pi..pi, ``UR5OneTurn``), not the URDF's -2pi..2pi that demo 00 and the
+exercises use: the same poses in a 32x smaller box, which single-tree RRT and RRT* need (docs/05, "Why demo 05
+plans in a ±π box").
+
 Run locally:
     python demos/05_planners_meshcat.py
     python demos/05_planners_meshcat.py --planners RRT RRT-Connect "RRT*"
@@ -43,9 +47,27 @@ except ImportError:
     MeshcatVisualizer = None
 
 
-# Single-tree planners need a longer budget than bidirectional ones in constrained scenes.
+# Single-tree planners grow from the start only, so they get twice the base budget. RRT* also keeps
+# rewiring for a shorter path until its budget runs out, so it always uses all of it.
 _SINGLE_TREE_PLANNERS = {"RRT", "RRT*"}
-_SINGLE_TREE_TIMEOUT_FACTOR = 4.0
+_SINGLE_TREE_TIMEOUT_FACTOR = 2.0
+
+
+class UR5OneTurn(UR5RobotModel):
+    """The UR5, planned inside one turn per joint (-pi..pi) instead of the URDF's two turns (-2pi..2pi).
+
+    Every joint angle outside -pi..pi is the same pose as one inside it, so nothing is lost, and the
+    box planners sample shrinks 2**5 = 32 times (five UR5 joints allow two turns). Single-tree RRT and
+    RRT* need that: in the full box, OMPL RRT* found no path in 7 of 10 runs even with 10 s, because
+    most samples land on wrapped-around copies of poses; in this box it solved 10 of 10 within 1 s.
+    Bidirectional RRT-Connect solves both in well under 0.1 s. Narrower planning bounds than the URDF
+    limits are an application choice (see core/robot_model.py), and a common one in MoveIt setups.
+    """
+
+    def joint_limits(self):
+        lower, upper = super().joint_limits()
+        return np.maximum(lower, -np.pi), np.minimum(upper, np.pi)
+
 
 SCENE = Scene(
     obstacles=[
@@ -73,7 +95,7 @@ def main():
     parser.add_argument(
         "--timeout",
         type=float,
-        default=5.0,
+        default=2.0,
         help="Base planning timeout (s). Single-tree planners get %gx this." % _SINGLE_TREE_TIMEOUT_FACTOR,
     )
     parser.add_argument(
@@ -88,14 +110,14 @@ def main():
     base_timeout = min(args.timeout, 1.0) if headless else args.timeout
 
     if not headless and MeshcatVisualizer is None:
-        print("ERROR: pip install meshcat yourdfpy")
+        print("ERROR: pip install meshcat")
         raise SystemExit(1)
 
     print("=" * 60)
     print("MULTI-PLANNER MESHCAT VISUALIZATION")
     print("=" * 60)
 
-    robot = UR5RobotModel(collision_manager=None)
+    robot = UR5OneTurn(collision_manager=None)
     SCENE.apply_collision(robot)
     fk = robot.kinematics
     state_space = JointStateSpace(robot)
@@ -107,6 +129,8 @@ def main():
 
     print(f"\nStart: {np.round(q_start, 2)}")
     print(f"Goal:  {np.round(q_goal, 2)}")
+    print("Planning bounds: one turn per joint (-pi..pi), not the URDF's -2pi..2pi: same poses, a 32x smaller")
+    print("box to sample, which gives single-tree RRT* a fair chance (see UR5OneTurn).")
 
     viz_cm = HeadlessVisualizer() if headless else MeshcatVisualizer(open_browser=False, fk=fk)
     with viz_cm as viz:
@@ -128,7 +152,7 @@ def main():
         limits = robot.joint_limits()
         planner_kwargs = {
             name: {
-                "timeout": base_timeout * (2.0 if headless else _SINGLE_TREE_TIMEOUT_FACTOR)
+                "timeout": base_timeout * _SINGLE_TREE_TIMEOUT_FACTOR
                 if name in _SINGLE_TREE_PLANNERS
                 else base_timeout
             }
@@ -153,6 +177,10 @@ def main():
             backend=backend,
         )
         print_comparison_table(results, title="PLANNER COMPARISON")
+        for name, r in results.items():
+            if not r["success"]:
+                budget = planner_kwargs[name]["timeout"]
+                print(f"  {name} found no path within {budget:g} s; try a bigger --timeout.")
 
         successful = {n: r for n, r in results.items() if r["success"] and r.get("trajectory") is not None}
         if not successful:

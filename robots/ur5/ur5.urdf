@@ -26,11 +26,11 @@
   <!-- Base Link -->
   <link name="base_link">
     <visual>
-      <origin xyz="0 0 0.0125" rpy="0 0 0"/>
+      <!-- Universal Robots' mesh (robots/ur5/meshes/NOTICE): in these classic link frames its origin is identity -->
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.075" length="0.025"/>
+        <mesh filename="meshes/visual/base.dae"/>
       </geometry>
-      <material name="ur5_dark_grey"/>
     </visual>
     <collision>
       <origin xyz="0 0 0.0125" rpy="0 0 0"/>
@@ -57,11 +57,11 @@
 
   <link name="shoulder_link">
     <visual>
+      <!-- Universal Robots' mesh (robots/ur5/meshes/NOTICE): in these classic link frames its origin is identity -->
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.06" length="0.15"/>
+        <mesh filename="meshes/visual/shoulder.dae"/>
       </geometry>
-      <material name="ur5_blue"/>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -88,18 +88,11 @@
 
   <link name="upper_arm_link">
     <visual>
-      <origin xyz="0 0 0.2125" rpy="0 0 0"/>
+      <!-- Universal Robots' mesh (robots/ur5/meshes/NOTICE): in these classic link frames its origin is identity -->
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <box size="0.075 0.075 0.425"/>
+        <mesh filename="meshes/visual/upperarm.dae"/>
       </geometry>
-      <material name="ur5_light_grey"/>
-    </visual>
-    <visual>
-      <origin xyz="0 -0.045 0" rpy="1.5707963 0 0"/>
-      <geometry>
-        <cylinder radius="0.055" length="0.09"/>
-      </geometry>
-      <material name="ur5_blue"/>
     </visual>
     <collision>
       <origin xyz="0 0 0.2125" rpy="0 0 0"/>
@@ -126,18 +119,11 @@
 
   <link name="forearm_link">
     <visual>
-      <origin xyz="0 0 0.196125" rpy="0 0 0"/>
+      <!-- Universal Robots' mesh (robots/ur5/meshes/NOTICE): in these classic link frames its origin is identity -->
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <box size="0.06 0.06 0.39225"/>
+        <mesh filename="meshes/visual/forearm.dae"/>
       </geometry>
-      <material name="ur5_light_grey"/>
-    </visual>
-    <visual>
-      <origin xyz="0 0.045 0" rpy="1.5707963 0 0"/>
-      <geometry>
-        <cylinder radius="0.045" length="0.09"/>
-      </geometry>
-      <material name="ur5_blue"/>
     </visual>
     <collision>
       <origin xyz="0 0 0.196125" rpy="0 0 0"/>
@@ -164,11 +150,11 @@
 
   <link name="wrist_1_link">
     <visual>
-      <origin xyz="0 0.09315 0" rpy="1.5707963 0 0"/>
+      <!-- Universal Robots' mesh (robots/ur5/meshes/NOTICE): in these classic link frames its origin is identity -->
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.04" length="0.095"/>
+        <mesh filename="meshes/visual/wrist1.dae"/>
       </geometry>
-      <material name="ur5_blue"/>
     </visual>
     <collision>
       <origin xyz="0 0.09315 0" rpy="1.5707963 0 0"/>
@@ -195,11 +181,11 @@
 
   <link name="wrist_2_link">
     <visual>
-      <origin xyz="0 0 0.0535" rpy="0 0 0"/>
+      <!-- Universal Robots' mesh (robots/ur5/meshes/NOTICE): in these classic link frames its origin is identity -->
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.04" length="0.095"/>
+        <mesh filename="meshes/visual/wrist2.dae"/>
       </geometry>
-      <material name="ur5_blue"/>
     </visual>
     <collision>
       <origin xyz="0 0 0.0535" rpy="0 0 0"/>
@@ -226,11 +212,11 @@
 
   <link name="wrist_3_link">
     <visual>
-      <origin xyz="0 0.0615 0" rpy="1.5707963 0 0"/>
+      <!-- Universal Robots' mesh (robots/ur5/meshes/NOTICE): in these classic link frames its origin is identity -->
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="0.035" length="0.0615"/>
+        <mesh filename="meshes/visual/wrist3.dae"/>
       </geometry>
-      <material name="ur5_dark_grey"/>
     </visual>
     <collision>
       <origin xyz="0 0.0615 0" rpy="1.5707963 0 0"/>

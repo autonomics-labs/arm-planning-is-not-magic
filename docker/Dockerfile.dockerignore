@@ -53,3 +53,10 @@ htmlcov/
 # Local tooling
 .agent-coord/
 .ruff_cache/
+
+# Build outputs and caches from the web widgets and the docs site (not needed in the image)
+web/node_modules/
+web/dist/
+site/
+.cache/
+docs/assets/widgets/

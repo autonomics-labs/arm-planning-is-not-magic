@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arm Planning Is Not Magic — Interactive Playground</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --pg-bg: #f8fafc;
+      --pg-card: #ffffff;
+      --pg-fg: #0f172a;
+      --pg-muted: #475569;
+      --pg-border: #cbd5e1;
+      --pg-accent: #0072b2;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --pg-bg: #11141b;
+        --pg-card: #1b202b;
+        --pg-fg: #e2e8f0;
+        --pg-muted: #94a3b8;
+        --pg-border: #334155;
+        --pg-accent: #38bdf8;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1rem 4rem;
+      background: var(--pg-bg);
+      color: var(--pg-fg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    main {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+    header.hero {
+      margin-bottom: 1.75rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--pg-border);
+    }
+    h1 {
+      margin: 0 0 0.4rem;
+      font-size: 1.75rem;
+    }
+    .subtitle {
+      margin: 0 0 1rem;
+      color: var(--pg-muted);
+    }
+    nav.pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    nav.pills a {
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--pg-border);
+      background: var(--pg-card);
+      color: var(--pg-fg);
+    }
+    nav.pills a:hover {
+      border-color: var(--pg-accent);
+      color: var(--pg-accent);
+    }
+    section.gallery-item {
+      margin-bottom: 2.25rem;
+      padding: 1.25rem 1.4rem;
+      border-radius: 12px;
+      background: var(--pg-card);
+      border: 1px solid var(--pg-border);
+    }
+    .item-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem 1rem;
+      margin-bottom: 0.35rem;
+    }
+    .item-head h2 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+    .chapter-link {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--pg-accent);
+      text-decoration: none;
+    }
+    .chapter-link:hover { text-decoration: underline; }
+    .caption {
+      margin: 0 0 0.75rem;
+      font-size: 0.93rem;
+      color: var(--pg-muted);
+    }
+    .slot-placeholder {
+      padding: 1.5rem 1rem;
+      border: 1.5px dashed var(--pg-border);
+      border-radius: 8px;
+      text-align: center;
+      color: var(--pg-muted);
+      font-size: 0.9rem;
+    }
+    .slot-placeholder code {
+      font-size: 0.85rem;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      border: 1px solid var(--pg-border);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <h1>Interactive Motion-Planning Playground</h1>
+      <p class="subtitle">
+        Zero-framework Web Components backed by a verified TypeScript port of the repository core.
+        <a class="chapter-link" href="https://autonomics-labs.github.io/arm-planning-is-not-magic/">Open Docs Site →</a>
+      </p>
+      <nav class="pills" aria-label="Widget jump links">
+        <a href="#widget-1">1. C-Space Twin</a>
+        <a href="#widget-2">2. Planner Stepper (slot)</a>
+        <a href="#widget-3">3. Edge Tunnelling</a>
+        <a href="#widget-4">4. Path Smoothing</a>
+        <a href="#widget-5">5. TOPP-RA Phase Plane</a>
+        <a href="#widget-6">6. UR5 3D &amp; IK</a>
+      </nav>
+    </header>
+
+    <!-- Widget 1: <cspace-twin> -->
+    <section id="widget-1" class="gallery-item">
+      <div class="item-head">
+        <h2>1. Workspace ↔ Configuration Space Twin</h2>
+        <a class="chapter-link" href="https://autonomics-labs.github.io/arm-planning-is-not-magic/01_configuration_space/">Chapter 01: Configuration Space →</a>
+      </div>
+      <p class="caption">Drag the 2-link arm or workspace obstacles and watch link-based C-obstacles repaint live at 60 fps.</p>
+      <cspace-twin data-preset="chapter01">
+        <img src="../docs/figures/01_cspace_2link_twin.png" alt="2-link workspace and C-space twin">
+      </cspace-twin>
+    </section>
+
+    <!-- SLOT: Widget 2 (<planner-stepper>, arm-simplify) -->
+    <section id="widget-2" class="gallery-item">
+      <div class="item-head">
+        <h2>2. Sampling-Based Planner Stepper</h2>
+        <a class="chapter-link" href="https://autonomics-labs.github.io/arm-planning-is-not-magic/05_sampling_based_planning/">Chapter 05: Sampling-Based Planning →</a>
+      </div>
+      <p class="caption">Step through RRT, RRT-Connect, RRT*, and PRM exploration with live collision checks, rewiring, and Break-it presets.</p>
+      <planner-stepper data-preset="chapter05">
+        <img src="../docs/figures/05_sampling_planners.png" alt="Four sampling-based planners (RRT, RRT-Connect, RRT*, PRM) solving the same 2-joint problem">
+      </planner-stepper>
+    </section>
+
+    <!-- Widget 3: <edge-tunnel> -->
+    <section id="widget-3" class="gallery-item">
+      <div class="item-head">
+        <h2>3. Edge Checking &amp; Tunnelling</h2>
+        <a class="chapter-link" href="https://autonomics-labs.github.io/arm-planning-is-not-magic/04_collision_checking/">Chapter 04: Collision Checking →</a>
+      </div>
+      <p class="caption">Drag the discrete <code>edge_step</code> resolution up and watch a coarse edge check step straight through a thin obstacle.</p>
+      <edge-tunnel data-preset="chapter04" data-edge-step="0.50">
+        <img src="../docs/figures/04_collision_capsules.png" alt="Collision checking capsule clearances">
+      </edge-tunnel>
+    </section>
+
+    <!-- Widget 4: <path-smoothing> -->
+    <section id="widget-4" class="gallery-item">
+      <div class="item-head">
+        <h2>4. Shortcutting &amp; Path Smoothing</h2>
+        <a class="chapter-link" href="https://autonomics-labs.github.io/arm-planning-is-not-magic/06_path_smoothing/">Chapter 06: Path Smoothing →</a>
+      </div>
+      <p class="caption">Adjust shortcut iterations on raw jagged planner paths and watch blocked shortcuts fall back cleanly.</p>
+      <path-smoothing data-preset="chapter06" data-shortcut-iterations="0">
+        <img src="../docs/figures/06_path_smoothing.png" alt="Path smoothing comparison">
+      </path-smoothing>
+    </section>
+
+    <!-- Widget 5: <toppra-phase-plane> -->
+    <section id="widget-5" class="gallery-item">
+      <div class="item-head">
+        <h2>5. TOPP-RA Phase Plane &amp; S-Curve Timing</h2>
+        <a class="chapter-link" href="https://autonomics-labs.github.io/arm-planning-is-not-magic/08_toppra/">Chapter 08: TOPP-RA →</a>
+      </div>
+      <p class="caption">Explore the s–ṡ phase plane, backward controllable sets, and jerk-limited S-curve duration under live limits.</p>
+      <toppra-phase-plane data-preset="chapter08">
+        <img src="../docs/figures/08_toppra_phase_profile.png" alt="TOPP-RA phase plane and joint velocity/acceleration profiles">
+      </toppra-phase-plane>
+    </section>
+
+    <!-- Widget 6: <ur5-viewer> -->
+    <section id="widget-6" class="gallery-item">
+      <div class="item-head">
+        <h2>6. 3D UR5 Kinematics &amp; IK Solution Branches</h2>
+        <a class="chapter-link" href="https://autonomics-labs.github.io/arm-planning-is-not-magic/03_ik_vs_planning/">Chapter 03: Inverse Kinematics vs Motion Planning →</a>
+      </div>
+      <p class="caption">Orbit a 3D UR5 arm loaded from its repository URDF and toggle between exact closed-form IK branches.</p>
+      <ur5-viewer data-preset="chapter03">
+        <img src="../docs/figures/03_ik_branches.png" alt="3D UR5 IK solution branches">
+      </ur5-viewer>
+    </section>
+  </main>
+
+  <script type="module" src="/src/widgets.ts"></script>
+</body>
+</html>

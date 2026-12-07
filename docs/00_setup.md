@@ -4,7 +4,7 @@ This guide gets you from a fresh checkout to a robot arm planning around obstacl
 
 ## At a glance
 
-- **Install** the whole course (planners, time parameterization, 3D viewer) with one `pip` command, no compiling.
+- **Install** the whole course (planners, time parameterization, 3D viewer) with one `pip` command.
 - **Run** the start-here demo and the test suite, so you know your setup works before chapter 01.
 - **Find** your way around: chapter `NN` is `docs/NN_*.md`, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`.
 - **Time:** ~10 min. **Prerequisites:** Python 3.10–3.13 and Git.
@@ -30,7 +30,8 @@ pip install -e ".[all]"
 ```
 
 That's everything: the core libraries (numpy, scipy, TOPP-RA, Ruckig, matplotlib), the OMPL planners, and the
-Meshcat browser visualizer. OMPL installs from a prebuilt `pip` wheel, so nothing is compiled. The `-e`
+Meshcat browser visualizer. OMPL installs from a prebuilt `pip` wheel. On Linux x86-64 everything is a wheel; on macOS and ARM Linux,
+pip builds TOPP-RA's small C extension from source, so you need a C compiler (on a Mac: `xcode-select --install`). The `-e`
 (editable) flag means edits to `core/`, `planners/` and so on take effect without reinstalling.
 
 ### What the extras contain
@@ -39,9 +40,9 @@ Meshcat browser visualizer. OMPL installs from a prebuilt `pip` wheel, so nothin
 |---|---|---|
 | *(none)* `pip install -e .` | numpy, scipy, toppra, ruckig, matplotlib | kinematics, collision checking, smoothing, time parameterization |
 | `planning` | `ompl` | the OMPL planners (`planners/`) and every demo that plans |
-| `meshcat` | `meshcat`, `yourdfpy` | browser 3D visualization (demos 08–10) |
-| `all` | `planning` + `meshcat` | everything above, which is the recommended install |
-| `notebooks` | `ipykernel`, `nbmake`, pinned matplotlib | running and testing the Jupyter notebooks |
+| `meshcat` | `meshcat` | browser 3D visualization (demos 00, 03 and 05_planners_meshcat) |
+| `all` | `planning` + `meshcat` + `pytest` | everything above plus the exercise checks (`python -m exercises check NN`): the recommended install |
+| `notebooks` | Jupyter (`notebook`), `ipykernel`, `nbmake`, pinned matplotlib | running and testing the Jupyter notebooks |
 | `test` / `dev` | pytest, coverage / test + all + notebooks + lint tools | contributing (see [CONTRIBUTING.md](../CONTRIBUTING.md)) |
 
 ---
@@ -81,15 +82,17 @@ enabled (`-DOMPL_BUILD_PYBINDINGS=ON`). See https://ompl.kavrakilab.org/installa
 
 ## Verify the Install (30 seconds)
 
-Plan one path and time-parameterize it:
+Plan one path and time-parameterize it, then confirm OMPL is there:
 
 ```bash
 python demos/07_plan_and_time.py
+python -c "from planners import OMPL_AVAILABLE; print('OMPL available:', OMPL_AVAILABLE)"
 ```
 
-You should see the number of planned waypoints, then the trajectory duration and samples. If you see
-`ModuleNotFoundError: No module named 'ompl'`, the `[planning]` extra is missing: re-run
-`pip install -e ".[all]"` inside your virtual environment.
+You should see the number of planned waypoints, then the trajectory duration and samples. The very first run in a
+fresh environment can pause for 20–30 s while Matplotlib builds its font cache; that happens once. Demo 07 uses the
+from-scratch planners, so it runs even without OMPL: if the second line says `False`, the `[planning]` extra is
+missing: re-run `pip install -e ".[all]"` inside your virtual environment.
 
 ---
 
@@ -122,6 +125,10 @@ python demos/10_tracking_controller.py  # chapter 10
 ```
 
 Every demo also takes `--headless` (no browser, no plot windows), which is how CI runs them.
+
+The Meshcat demos start a small web server for the 3D view, on port 7000 or the next free one. Meshcat makes it listen
+on every network interface, not only your own machine, so on a shared or public network (a café, a conference) other
+people could open the same view. Run those demos on a network you trust, or use `--headless`.
 
 ---
 

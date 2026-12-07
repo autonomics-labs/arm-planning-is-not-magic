@@ -31,6 +31,9 @@ Where:
 * (x) are decision variables
 * (r_i(x)) are residuals (errors)
 
+Ceres can also clamp each variable to a box (hard bounds) and down-weight outliers with a robust loss, but it has
+no general constraints. Anything else, like velocity limits or clearance, must become a residual.
+
 Ceres is **not**:
 
 * A planner
@@ -59,19 +62,23 @@ Ceres excels here.
 
 ## 3. Where Ceres Fits in the Planning Pipeline
 
-Ceres typically appears **after** geometric planning:
+Trajectory optimization usually sits **between planning and timing**:
 
 ```
 Collision-free path (OMPL)
    ↓
-Initial trajectory (TOPP-RA / Ruckig / interpolation)
+Optimize the geometry (smoothness, clearance)
    ↓
-Ceres optimization
+Time-parameterize (TOPP-RA / Ruckig)
    ↓
-Smoothed, refined trajectory
+Controller
 ```
 
-It refines motion — it does not discover it.
+This repo does the same: `smooth_path` (chapter 06), then TOPP-RA (chapters 07–08). Re-optimizing a time-optimal
+trajectory afterwards would throw away its optimality and its limit guarantees unless the optimizer re-imposed
+them. If the optimizer also optimizes timing, it replaces the timing step instead of following it.
+
+Ceres itself refines motion; it does not discover it.
 
 ---
 
@@ -80,7 +87,7 @@ It refines motion — it does not discover it.
 Important distinction:
 
 * **Path optimization** modifies geometry
-* **Trajectory optimization** modifies timing and smoothness
+* **Trajectory optimization** changes the motion as a function of time: geometry and, optionally, timing together
 
 Ceres can do either *if*:
 
@@ -102,13 +109,13 @@ Depending on formulation:
 Example:
 
 ```math
-x = { q_0, q_1, ..., q_N }
+x = \{ q_0, q_1, \dots, q_N \}
 ```
 
 Or:
 
 ```math
-x = { p_0, p_1, ..., p_M }]
+x = \{ p_0, p_1, \dots, p_M \}
 ```
 
 for spline control points.
@@ -162,9 +169,10 @@ As a result:
 * Collision costs are approximate
 * Often handled via signed distance fields
 
-This is fragile compared to discrete collision checking.
-
-> This is why Ceres is rarely used as a primary planner.
+Ceres itself knows nothing about collisions, so it is a refinement tool. Trajectory optimizers built for planning
+(CHOMP, STOMP, TrajOpt) can plan from scratch. They use signed-distance fields and, in TrajOpt's case,
+continuous-time collision checks. They are fast in open scenes, but they converge to a local optimum and can fail
+in cluttered ones, where sampling planners are more reliable.
 
 ---
 
@@ -173,8 +181,8 @@ This is fragile compared to discrete collision checking.
 | Tool      | Solves        | Guarantees                 |
 | --------- | ------------- | -------------------------- |
 | OMPL      | Geometry      | Probabilistic completeness |
-| TOPP-RA   | Timing        | Time optimality            |
-| Ruckig    | Online timing | Constraint satisfaction    |
+| TOPP-RA   | Timing along a fixed path | Time optimality on the grid (limits exact at gridpoints) |
+| Ruckig    | Online point-to-point timing | Time optimality with jerk limits, between two states |
 | **Ceres** | Refinement    | Local optimality           |
 
 Each tool owns a layer.
@@ -193,7 +201,7 @@ Symptoms:
 
 * Slow convergence
 * Unsafe trajectories
-* Non-reproducible behavior
+* Results that change a lot with the initial guess and weights
 
 ---
 
@@ -218,8 +226,8 @@ Examples:
 Typical pattern:
 
 1. Planner finds a path
-2. Time parameterization generates timing
-3. Ceres smooths and refines
+2. Ceres smooths and refines the geometry
+3. Time parameterization generates timing
 4. Controller executes
 
 Ceres is a **polishing step**.
@@ -229,7 +237,7 @@ Ceres is a **polishing step**.
 ## 12. Takeaway
 
 > Ceres does not replace planning.
-> It replaces hand-tuned heuristics.
+> It replaces hand-written heuristics with a cost you can read, though its weights still need tuning.
 
 It is a powerful *refinement* tool when used in the right place.
 
@@ -237,15 +245,8 @@ It is a powerful *refinement* tool when used in the right place.
 
 ## 13. What Comes Next
 
-Now that we understand:
-
-* Planning
-* Timing
-* Smoothing
-
-The next question is:
-
-> How do we enforce constraints and execute trajectories?
+The next appendix looks inside TOPP-RA: how do the tiny linear programs that enforce the limits get solved so
+fast?
 
 ## Run it
 
@@ -289,13 +290,13 @@ the margin the obstacle residual asks for.
 > **Break it.** Change one value in the first line, predict, then run.
 >
 > 1. **Forget the obstacle:** `W_OBSTACLE = 0.0`. **Predict:** the path still goes around, because the
->    planner's path did? **You should see** `-0.100 m`: smoothness pulls the path straight through the disk.
+>    planner's path did? **You should see** `-0.100 m` along the path: smoothness pulls the path straight through the disk.
 >    The optimizer only knows about an obstacle if a residual mentions it.
 > 2. **Make the penalty soft:** `W_OBSTACLE = 0.1`. **You should see** `-0.003 m`, a few millimetres *inside*
 >    the disk, although the residual asks for 2 cm of clearance. A penalty is a price, not a wall: here smoothness
 >    was worth more (Exercise 2 below).
-> 3. **Use fewer waypoints:** `N_WAYPOINTS = 4`. **You should see** every waypoint at `+0.020 m`, but the path
->    between them at `-0.016 m`: the straight segments cut through the disk. Residuals only see the points you
+> 3. **Use fewer waypoints:** `N_WAYPOINTS = 4`. **You should see** the closest waypoints at exactly `+0.020 m`, but the
+>    path between them at `-0.016 m`: the straight segments cut through the disk. Residuals only see the points you
 >    give them, which is the same trap as edge checking in [chapter 04](04_collision_checking.md).
 
 ## Check yourself
@@ -303,13 +304,24 @@ the margin the obstacle residual asks for.
 There is no auto-checked exercise for the appendices. Instead, predict each "Break it" number before you run it,
 and try Exercise 1 below in the script: add a jerk residual and watch the path change.
 
+## Further reading
+
+- S. Agarwal, K. Mierle and others, *Ceres Solver*, http://ceres-solver.org.
+- N. Ratliff, M. Zucker, J. A. Bagnell and S. Srinivasa, "CHOMP: Gradient optimization techniques for efficient
+  motion planning", ICRA 2009.
+- M. Kalakrishnan, S. Chitta, E. Theodorou, P. Pastor and S. Schaal, "STOMP: Stochastic trajectory optimization for
+  motion planning", ICRA 2011.
+- J. Schulman et al., "Finding locally optimal, collision-free trajectories with sequential convex optimization",
+  RSS 2013; extended in IJRR 2014 (TrajOpt).
+- J. Nocedal and S. J. Wright, *Numerical Optimization*, Springer, 2nd ed. 2006 (Levenberg–Marquardt, trust regions).
+
 ## Exercises
 
 1. **Residual design tradeoffs.** Section 6 shows a smoothness residual `r_smooth = q_{k+1} - 2q_k + q_{k-1}` (the discrete second derivative). This penalizes acceleration. If you wanted to penalize jerk instead, what would the residual look like? Write it out using neighboring waypoints. What is the minimum number of consecutive waypoints needed to express a jerk residual, and why does this increase the sparsity pattern of the Jacobian?
 
 2. **Soft vs hard constraints.** Section 6 converts hard velocity limits into soft penalty residuals (`r_vel = max(0, |q_dot| - v_max)`). Give a concrete scenario where this soft formulation allows Ceres to return a trajectory that technically violates the velocity limit. How would you detect this after optimization? What is the correct way to handle hard constraints in a Ceres problem if soft penalties are insufficient?
 
-3. **Local vs global optimality.** Section 4 states that Ceres provides only local optimality. Construct a simple 1-DOF, 3-waypoint example (on paper) where two different smooth trajectories both satisfy all constraints and both are locally optimal for a smoothness cost, but one has lower total cost than the other. What determines which one Ceres finds? How does the initial guess affect this?
+3. **Local vs global optimality.** The table in Section 8 says Ceres gives only local optimality. Take a 1-DOF, 3-waypoint path with start `q_0 = 0`, end `q_2 = 0.1` and smoothness cost `(q_2 - 2 q_1 + q_0)^2`. Without obstacles this cost is convex, so it has one minimum. Now add an obstacle: forbid the middle waypoint from the interval (−0.2, 0.2). Show that passing above (`q_1 = 0.2`) and passing below (`q_1 = −0.2`) are both local minima, and that one has lower cost. What decides which one Ceres returns? How does the initial guess affect this?
 
 ---
 

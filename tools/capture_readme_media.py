@@ -168,7 +168,13 @@ def capture_hero(playwright):
     frames = [frames[0]] * hold + frames + [frames[-1]] * hold
     height = round(GIF_WIDTH * frames[0].height / frames[0].width)
     frames = [f.resize((GIF_WIDTH, height), Image.LANCZOS) for f in frames]
-    palette = frames[len(frames) // 2].quantize(colors=128, method=Image.Quantize.MEDIANCUT)
+    # One palette for every frame, from frames across the whole swing: the shaded meshes need many greys,
+    # and a palette from a single frame turns the arm pink-brown wherever the lighting differs.
+    sample = frames[::max(1, len(frames) // 8)]
+    strip = Image.new("RGB", (frames[0].width, frames[0].height * len(sample)))
+    for i, f in enumerate(sample):
+        strip.paste(f, (0, i * f.height))
+    palette = strip.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
     gif = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     gif[0].save(OUT / "hero.gif", save_all=True, append_images=gif[1:], loop=0,
                 duration=round(1000 / GIF_FPS), optimize=True, disposal=1)
@@ -183,14 +189,13 @@ def capture_planners(playwright):
     from PIL import ImageDraw
 
     from core.path_smoothing import smooth_path
-    from core.robot_model import UR5RobotModel
     from core.state_space import JointStateSpace
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
     from planners import OMPL_AVAILABLE, benchmark
     from visualization.meshcat_visualizer import MeshcatVisualizer
 
     demo = load_demo("05_planners_meshcat")
-    robot = UR5RobotModel(collision_manager=None)
+    robot = demo.UR5OneTurn(collision_manager=None)  # the demo's planning bounds: one turn per joint
     demo.SCENE.apply_collision(robot)
     space = JointStateSpace(robot)
     q_start = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
@@ -200,7 +205,7 @@ def capture_planners(playwright):
     np.random.seed(0)
     results = benchmark(
         space, q_start, q_goal, planners=names, n_runs=1, timeout=5.0, seed=1, step_size=None,
-        planner_kwargs={n: {"timeout": 10.0 if n in ("RRT", "RRT*") else 5.0} for n in names},
+        planner_kwargs={n: {"timeout": 4.0 if n in ("RRT", "RRT*") else 5.0} for n in names},
         postprocess=lambda p: smooth_path(p, collision_check=robot.in_collision, shortcut_iterations=200,
                                           joint_limits=limits),
         parameterizer=ToppraTimeParameterizer(np.full(6, 2.0), np.full(6, 1.5)),

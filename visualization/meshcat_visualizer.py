@@ -5,13 +5,16 @@ Open the printed URL in any browser.
 
 Requirements:
     meshcat>=0.3.2
-    yourdfpy>=0.0.53
+
+The URDF's visuals (meshes, primitives, colours) are read by core.kinematics.urdf_visuals, the same parser
+that gives the kinematics its joint frames.
 """
 
 import atexit
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 import weakref
@@ -20,6 +23,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from core.kinematics.urdf_kinematics import urdf_visuals
+
 try:
     import meshcat
     import meshcat.geometry as g
@@ -27,12 +32,6 @@ try:
     MESHCAT_AVAILABLE = True
 except ImportError:
     MESHCAT_AVAILABLE = False
-
-try:
-    import yourdfpy
-    YOURDFPY_AVAILABLE = True
-except ImportError:
-    YOURDFPY_AVAILABLE = False
 
 
 # Max joint-space distance [rad] between forward-kinematics samples of a drawn tool path.
@@ -104,6 +103,51 @@ def _install_sigterm_handler() -> None:
     signal.signal(signal.SIGTERM, _on_sigterm)
 
 
+# The watchdog process: while its parent (our Python process) lives, do nothing; once the parent
+# is gone, stop the meshcat server. It also exits as soon as the server exits.
+_WATCHDOG_SCRIPT = """
+import os, signal, sys, time
+parent, server = int(sys.argv[1]), int(sys.argv[2])
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+while os.getppid() == parent and alive(server):
+    time.sleep(0.2)
+if alive(server):
+    os.kill(server, signal.SIGTERM)
+    for _ in range(25):
+        if not alive(server):
+            break
+        time.sleep(0.1)
+    else:
+        os.kill(server, signal.SIGKILL)
+"""
+
+
+def _start_server_watchdog(server_proc) -> Optional[subprocess.Popen]:
+    """Stop meshcat's zmqserver when this process dies, however it dies.
+
+    meshcat starts zmqserver in its own session (start_new_session=True) and only stops it
+    from atexit, as does close() here: both need a clean Python exit. A SIGKILL, a timeout, a
+    closed terminal (SIGHUP) or a crash would leave the server running under launchd/init. The
+    watchdog notices its parent is gone (getppid() changes, on macOS and Linux alike) and
+    terminates the server. It runs in its own session too, so a Ctrl+C in the terminal can't
+    stop it before it has done its job.
+    """
+    if not isinstance(server_proc, subprocess.Popen):
+        return None  # connected to someone else's server (zmq_url=...), or a test double
+    return subprocess.Popen(
+        [sys.executable, "-I", "-S", "-c", _WATCHDOG_SCRIPT, str(os.getpid()), str(server_proc.pid)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
 class MeshcatVisualizer:
     """
     Browser-based 3D visualizer for robot arm trajectories using meshcat.
@@ -121,11 +165,10 @@ class MeshcatVisualizer:
     ):
         if not MESHCAT_AVAILABLE:
             raise ImportError("meshcat is not installed. Install with: pip install meshcat")
-        if not YOURDFPY_AVAILABLE:
-            raise ImportError("yourdfpy is not installed. Install with: pip install yourdfpy")
 
         self._closed = False
         self._viz = None
+        self._watchdog: Optional[subprocess.Popen] = None
         self.base_position = np.array(base_position)
         self._path_object_paths: List[str] = []
         self._obstacle_count: Dict[str, int] = {"box": 0, "sphere": 0, "cylinder": 0, "marker": 0, "text": 0}
@@ -137,6 +180,8 @@ class MeshcatVisualizer:
         # and reap window.server_proc on close(), context exit, atexit, and SIGTERM.
         self._viz = meshcat.Visualizer(zmq_url) if zmq_url else meshcat.Visualizer()
         _LIVE_VISUALIZERS.add(self)
+        # Reaps the server even when this process dies without running close() (e.g. SIGKILL).
+        self._watchdog = _start_server_watchdog(getattr(self._viz.window, "server_proc", None))
         _install_sigterm_handler()
         if open_browser:
             self._viz.open()
@@ -146,13 +191,11 @@ class MeshcatVisualizer:
             urdf_path = get_default_ur5_urdf()
         if urdf_path is None:
             raise FileNotFoundError("No URDF found. Pass urdf_path= or ensure robots/ur5/ur5.urdf exists.")
-        self._robot = yourdfpy.URDF.load(urdf_path)
-        # Build name→rgba lookup from global URDF materials (per-visual colors are None in yourdfpy)
-        self._material_colors = {
-            m.name: m.color.rgba
-            for m in self._robot.robot.materials
-            if m.color is not None
-        }
+        # Each link's visuals, in URDF order; meshcat reads the mesh files itself (see _urdf_geom_to_meshcat).
+        self._link_visuals: Dict[str, list] = {}
+        for visual in urdf_visuals(urdf_path):
+            self._link_visuals.setdefault(visual.link, []).append(visual)
+        self._urdf_dir = Path(urdf_path).parent
         self._load_robot_geometry()
 
         self._viz["ground/plane"].set_object(
@@ -175,39 +218,38 @@ class MeshcatVisualizer:
 
     def _load_robot_geometry(self):
         """Parse URDF links and add geometry to meshcat scene."""
-        default_idx = 0
-        for link in self._robot.link_map.values():
-            if not link.visuals:
-                continue
-            fallback_rgba = _DEFAULT_LINK_COLORS[default_idx % len(_DEFAULT_LINK_COLORS)]
-            default_idx += 1
-            for vis_idx, visual in enumerate(link.visuals):
-                geom = self._urdf_geom_to_meshcat(visual.geometry)
+        for link_idx, (link, visuals) in enumerate(self._link_visuals.items()):
+            fallback_rgba = _DEFAULT_LINK_COLORS[link_idx % len(_DEFAULT_LINK_COLORS)]
+            for vis_idx, visual in enumerate(visuals):
+                geom = self._urdf_geom_to_meshcat(visual)
                 if geom is None:
                     continue
-                mat = self._urdf_mat_to_meshcat(visual.material, fallback_rgba)
-                path = f"robot/{link.name}/visual_{vis_idx}"
-                self._viz[path].set_object(geom, mat)
+                mat = self._urdf_mat_to_meshcat(visual.rgba, fallback_rgba)
+                self._viz[f"robot/{link}/visual_{vis_idx}"].set_object(geom, mat)
 
-    def _urdf_geom_to_meshcat(self, geom) -> Optional[object]:
-        """Convert yourdfpy geometry to meshcat geometry. Returns None for meshes."""
-        if geom.cylinder is not None:
-            return g.Cylinder(geom.cylinder.length, geom.cylinder.radius)
-        if geom.box is not None:
-            size = geom.box.size
-            return g.Box([float(size[0]), float(size[1]), float(size[2])])
-        if geom.sphere is not None:
-            return g.Sphere(geom.sphere.radius)
+    def _urdf_geom_to_meshcat(self, visual) -> Optional[object]:
+        """Convert a URDF visual (core.kinematics.urdf_kinematics.Visual) to meshcat geometry: a primitive, or a DAE/STL mesh.
+
+        Mesh paths are relative to the URDF, like the UR5's meshes/visual/*.dae (Universal Robots' own
+        meshes, robots/ur5/meshes/NOTICE). Meshcat merges a mesh file into one shape and paints it with
+        the link's colour (_DEFAULT_LINK_COLORS); keeping the DAE's own materials breaks the merged mesh
+        apart in meshcat's viewer. Returns None for a missing file or an unsupported format.
+        """
+        if visual.shape == "mesh":
+            path = self._urdf_dir / visual.filename
+            loaders = {".dae": g.DaeMeshGeometry, ".stl": g.StlMeshGeometry}
+            loader = loaders.get(path.suffix.lower())
+            return loader.from_file(str(path)) if loader and path.exists() else None
+        if visual.shape == "cylinder":
+            return g.Cylinder(visual.length, visual.radius)
+        if visual.shape == "box":
+            return g.Box([float(v) for v in visual.size])
+        if visual.shape == "sphere":
+            return g.Sphere(visual.radius)
         return None
 
-    def _urdf_mat_to_meshcat(self, material, fallback_rgba: List[float]) -> object:
-        """Convert yourdfpy material to MeshLambertMaterial."""
-        rgba = None
-        if material is not None:
-            if material.color is not None:
-                rgba = material.color.rgba
-            elif material.name and material.name in self._material_colors:
-                rgba = self._material_colors[material.name]
+    def _urdf_mat_to_meshcat(self, rgba, fallback_rgba: List[float]) -> object:
+        """A MeshLambertMaterial in the visual's URDF colour, else the link's default colour."""
         if rgba is None:
             rgba = fallback_rgba
         hex_color = _rgba_to_hex(rgba)
@@ -225,20 +267,15 @@ class MeshcatVisualizer:
         self._last_ee_pos = T_ee[:3, 3].copy()
         self._last_ee_rot = T_ee[:3, :3].copy()
 
-        for link in self._robot.link_map.values():
-            if not link.visuals:
-                continue
-            T_world = link_transforms.get(link.name)
+        for link, visuals in self._link_visuals.items():
+            T_world = link_transforms.get(link)
             if T_world is None:
                 continue
-            for vis_idx, visual in enumerate(link.visuals):
-                origin = np.array(visual.origin) if visual.origin is not None else np.eye(4)
-                if visual.geometry.cylinder is not None:
-                    origin = origin @ _cylinder_align()
+            for vis_idx, visual in enumerate(visuals):
+                origin = visual.origin @ _cylinder_align() if visual.shape == "cylinder" else visual.origin
                 T_final = T_world @ origin
-                T_final = T_final.copy()
                 T_final[:3, 3] += self.base_position
-                self._viz[f"robot/{link.name}/visual_{vis_idx}"].set_transform(T_final)
+                self._viz[f"robot/{link}/visual_{vis_idx}"].set_transform(T_final)
 
     def visualize_configuration(self, q: np.ndarray, duration: float = 0.0):
         """Visualize a single robot configuration."""
@@ -577,6 +614,10 @@ class MeshcatVisualizer:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(timeout=1)
+        watchdog = getattr(self, "_watchdog", None)
+        if watchdog is not None and watchdog.poll() is None:
+            watchdog.kill()  # its job is done: the server is already stopped
+            watchdog.wait(timeout=1)
 
     def __del__(self):
         self.close()

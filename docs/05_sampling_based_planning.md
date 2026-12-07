@@ -1,7 +1,7 @@
 # Sampling-Based Planning (Why Randomness Wins)
 
-> If collision checking were free, motion planning would be trivial.
-> Because it isn’t, **sampling-based planners dominate robotics**.
+> Building the forbidden region of a 6-joint arm explicitly is hopeless.
+> Sampling-based planners never build it: they only ask a collision checker yes-or-no questions. That is why **they dominate robotics**.
 
 This document explains *why* classical planning fails in high-dimensional configuration spaces and how algorithms like **RRT**, **RRT-Connect**, **RRT\***, and **PRM** exploit randomness to make planning feasible.
 
@@ -25,16 +25,16 @@ Given:
 Find a continuous path:
 
 $$
-q(t), \quad t \in [0, 1]
+q(s), \quad s \in [0, 1]
 $$
 
 Such that:
 
 * $q(0) = q_{start}$
 * $q(1) = q_{goal}$
-* $q(t) \in \mathcal{C}_{free}$ for all $t \in [0, 1]$
+* $q(s) \in \mathcal{C}_{free}$ for all $s \in [0, 1]$
 
-Nothing more is required.
+Nothing more is required. ($s$ is a path parameter, not time; time only enters in [Chapter 7](07_path_vs_trajectory.md).)
 
 ---
 
@@ -64,12 +64,12 @@ This is the **curse of dimensionality**.
 
 ---
 
-## 3. The Key Insight: Most Space Is Empty
+## 3. The Key Insight: You Never Need the Whole Map
 
-In high-dimensional C-space:
-
-* Obstacles occupy a small fraction of volume
-* Free space is vast but oddly shaped
+Sampling does not need free space to be large; it needs it to be *findable*. On this UR5, about 77 % of uniformly
+sampled configurations are invalid (69 % from the floor and self-collision alone, before any obstacle is added), and
+sampling still works: each sample costs one collision check, and nothing ever has to enumerate or store
+$\mathcal{C}_{obs}$.
 
 Instead of enumerating space:
 
@@ -77,8 +77,8 @@ Instead of enumerating space:
 
 Random sampling:
 
-* Avoids exponential memory growth
-* Focuses computation where needed
+* Avoids exponential memory growth: only the samples you keep are stored
+* Spends collision checks only where the search actually goes
 
 ---
 
@@ -96,10 +96,11 @@ Sampling-based planners are:
 
 > **Probabilistically complete**
 
-Meaning:
+Meaning: if a path with some positive clearance exists, the probability of finding it approaches 1 as the number of
+samples grows (Kavraki et al. 1998; LaValle 2006, §5.4). Two catches:
 
-* If a path exists
-* The probability of finding it approaches 1 as time → ∞
+* A narrow passage makes "eventually" arbitrarily long, and a passage of zero width is never found.
+* A real planner stops at its iteration or time budget, so "no path found" never proves that no path exists.
 
 They are **not**:
 
@@ -134,14 +135,16 @@ RRT naturally:
 * Explores large spaces quickly
 * Pushes toward unexplored regions
 
+That push is called **Voronoi bias**. Split C-space into one region per tree node: every point belongs to the node it is closest to (its *Voronoi cell*). A uniform random sample lands in a cell with probability proportional to the cell's size, and the tree then extends *that* node. Nodes on the frontier own huge, empty cells, so they get picked far more often than nodes buried inside the tree. No Voronoi diagram is ever computed; "nearest node to a uniform sample" does it for free.
+
 ---
 
 ## 7. RRT Strengths and Weaknesses
 
 ### Strengths
 
-* Extremely fast
-* Handles narrow passages reasonably well
+* Fast in open space
+* Explores without any map of the obstacles
 * Simple to implement
 
 ### Weaknesses
@@ -149,6 +152,8 @@ RRT naturally:
 * Paths are jagged
 * Not optimal
 * Sensitive to step size
+* Struggles in narrow passages: a uniform sample rarely lands inside one, so the tree can take a very long time to
+  find its way through. This is the classic weakness of every uniform-sampling planner (Hsu et al. 2006).
 
 This leads to variants.
 
@@ -161,9 +166,14 @@ RRT* modifies RRT by:
 * Rewiring the tree
 * Minimizing path cost
 
-Guarantee:
+Guarantee (Karaman & Frazzoli 2011):
 
-> As samples → ∞, solution → optimal
+> As samples → ∞, the solution cost → optimal (*asymptotic* optimality)
+
+That guarantee needs the rewiring radius to shrink like $(\log n / n)^{1/d}$ as the tree gets $n$ nodes in $d$
+dimensions: slowly enough that the number of neighbours inside it still grows like $\log n$. This repo's
+teaching `rrt_star` uses a fixed radius ($1.3 \times$ the step) and at most 5 neighbours, to keep each iteration cheap
+in 6-D. It improves paths, but it is *not* asymptotically optimal. OMPL's `RRTstar` uses the proper radius.
 
 Cost:
 
@@ -185,6 +195,10 @@ PRM builds a **graph**, not a tree:
 2. Connect nearby samples
 3. Reuse the roadmap for many queries
 
+This repo's `prm` is a *Lazy* PRM (Bohlin & Kavraki 2000). It connects each milestone to its 12 nearest neighbours
+without checking those edges, and collision-checks only the edges of the path A\* proposes, dropping blocked ones and
+searching again. It builds a fresh roadmap on every call, so it demonstrates the idea, not multi-query reuse.
+
 ### Visualization
 
 ```
@@ -198,9 +212,9 @@ PRM works best when:
 * Environment is mostly static
 * Many planning queries are needed
 
-![Comparison of RRT, RRT-Connect, RRT*, and PRM trees and roadmaps on the same 2-DOF C-space problem](figures/05_sampling_planners.png)
+<planner-stepper data-preset="chapter05"><img src="figures/05_sampling_planners.png" alt="Comparison of RRT, RRT-Connect, RRT*, and PRM trees and roadmaps on the same 2-DOF C-space problem"></planner-stepper>
 
-*What to notice: on the identical 2-DOF C-space problem, RRT pushes outward into empty space via Voronoi bias, RRT-Connect grows two trees toward each other, RRT\* rewires parents to shorten path cost, and PRM caches a reusable graph.*
+*What to notice: on the identical 2-DOF C-space problem, RRT pushes outward into empty space via Voronoi bias, RRT-Connect grows two trees toward each other, RRT\* rewires parents to shorten path cost, and Lazy PRM samples milestones, then collision-checks only the edges along the path A\* proposes (its unchecked roadmap edges are not drawn).*
 
 ---
 
@@ -213,20 +227,23 @@ This repo pairs two planner implementations behind the same C-space API (`JointS
 
 OMPL provides:
 
-* RRT, RRT*, PRM, PRM*, EST, BIT*, etc.
+* RRT, RRT\*, PRM, PRM\*, BIT\*, KPIECE, etc. (EST is in OMPL's C++ library but not in its pip-wheel Python bindings)
 * Abstract interfaces for:
 
   * Sampling
   * Distance metrics
   * Collision checking
 
-OMPL does **not**:
+OMPL's *geometric* planners, the ones this repo uses, do **not**:
 
 * Know about robots
 * Handle trajectories
 * Enforce dynamics
 
-> OMPL solves the *geometric* problem only.
+> OMPL's geometric planners solve the *geometric* problem only.
+
+OMPL also has kinodynamic planners in `ompl::control` (for example SST and a control-space RRT) that plan with a
+dynamics model, but they are beyond this course.
 
 ---
 
@@ -238,7 +255,7 @@ $$
 \mathcal{C}
 $$
 
-Not configuration-time space:
+Not configuration-time space (C-space plus a time axis, $\mathbb{R}$):
 
 $$
 \mathcal{C} \times \mathbb{R}
@@ -278,8 +295,9 @@ Still no timing yet.
 
 They work because:
 
-* Collision checking is expensive
-* High-dimensional geometry is hostile
+* They replace an explicit model of $\mathcal{C}_{obs}$, which grows exponentially with the dimension, with a
+  collision-check oracle
+* Each check is cheap compared to that model, and the search only checks where it goes
 
 Randomness is not a hack.
 It is the solution.
@@ -303,15 +321,33 @@ execute **time-parameterized trajectories**.
 
 Step through tree growth visually in [`notebooks/05_rrt_step_by_step.ipynb`](../notebooks/05_rrt_step_by_step.ipynb):
 
+```bash
+pip install -e ".[notebooks]"   # once: Jupyter and the notebook extras
+jupyter notebook notebooks/05_rrt_step_by_step.ipynb
+```
+
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb)
 
 Then benchmark the readable NumPy algorithms (`planners/scratch.py`) side-by-side against OMPL C++ (`planners/ompl.py`), or overlay their 6-DOF paths in Meshcat:
 
 ```bash
 python demos/05_compare_planners.py --backend both
-python demos/05_compare_planners.py --backend scratch --headless
+python demos/05_compare_planners.py --backend scratch
 python demos/05_planners_meshcat.py --execute
 ```
+
+**Why demo 05 plans in a ±π box.** Five UR5 joints may turn ±2π, so every arm pose appears at up to 2⁵ = 32 points of
+the URDF's joint box. A single tree spends most of its uniform samples on those wrapped-around copies: in demo 05's
+scene, OMPL RRT\* found no path in 7 of 10 runs even with 10 s. Both demo 05 scripts therefore plan in the ±π box
+(`UR5OneTurn`): the same poses, a 32× smaller box, and RRT\* solves 10 of 10 within 1 s. Bidirectional RRT-Connect
+solves either box in well under 0.1 s. Demo 00, the Break it below and the exercises keep the URDF's full ±2π limits.
+
+On the [course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/05_sampling_based_planning/),
+the figure in section 9 is a live planner stepper: step RRT, RRT-Connect, RRT\* and PRM one event at a time, with the
+collision-check counter and RRT\* rewires visible. The widget below shows why edge checks need a fine resolution
+(Break it 2): drag the edge step and watch a coarse check pass straight through a thin obstacle.
+
+<edge-tunnel data-edge-step="0.5"><em>Interactive edge-check widget: open this chapter on the course website to use it.</em></edge-tunnel>
 
 > [!TIP]
 > **Break it.** Change ONE planner knob at a time on a UR5 with a `6 cm` slab `Box([0.24, 0.22, 0.4], [0.4, 0.06, 0.3])` blocking the straight path between `q0 = [0, -pi/2, pi/2, -pi/2, -pi/2, 0]` and `q1 = [pi/2, -pi/2, pi/2, -pi/2, -pi/2, 0]`.
@@ -370,7 +406,7 @@ python demos/05_planners_meshcat.py --execute
 <details>
 <summary>1. Why does a uniform 6-DOF joint grid fail even at a coarse spacing of 100 bins per joint?</summary>
 
-A 100-bin grid across 6 joints has $100^6 = 10^{12}$ states, so evaluating even a microsecond per state takes decades, whereas sampling-based planners only check configurations along reachable random extensions.
+A 100-bin grid across 6 joints has $100^6 = 10^{12}$ states. Even at a microsecond per state that is 11.6 days of checking, and at this repo's real cost of about 20–90 µs per collision check it is most of a year to about three years, before any search has started. Sampling-based planners only check configurations along the random extensions they actually make.
 </details>
 
 <details>
@@ -382,7 +418,7 @@ A random uniform sample is more likely to land inside large unexplored regions, 
 <details>
 <summary>3. If RRT finds a path on seed=1, why does RRT* spend extra collision checks rewiring the tree afterward?</summary>
 
-Vanilla RRT stops as soon as any feasible path reaches the goal, leaving detours intact; RRT* checks nearby nodes within a neighborhood radius and rewires parent pointers whenever a shorter collision-free path exists, converging toward optimal length over time.
+Vanilla RRT stops as soon as any feasible path reaches the goal, leaving detours intact; RRT* checks nearby nodes within a neighborhood radius and rewires parent pointers whenever a shorter collision-free path exists. With a rewiring radius that shrinks like $(\log n / n)^{1/d}$ (so the number of neighbours still grows like $\log n$) this converges toward the optimal length (this repo's teaching version uses a fixed radius, so it only improves the path).
 </details>
 
 <details>
@@ -391,13 +427,52 @@ Vanilla RRT stops as soon as any feasible path reaches the goal, leaving detours
 Sampling-based planners are stochastic, so individual runs vary; fixing per-run `np.random.default_rng(seed)` makes `planners/scratch.py` reproducible across calls, while OMPL's global C++ `ou.RNG.setSeed` honors a seed only once per process before the first RNG instance is constructed.
 </details>
 
+## Check your understanding
+
+Answer each question in your head first, then open it.
+
+<details>
+<summary><strong>Does RRT handle narrow passages well?</strong></summary>
+
+**No, it is the classic weakness.** A uniform sample rarely lands inside a narrow passage, so the tree can take a very long time to find its way through. Bidirectional search, bridge sampling or a biased sampler help (Hsu et al., 2006).
+
+</details>
+
+<details>
+<summary><strong>Once RRT* has found a path, is that path optimal?</strong></summary>
+
+**No.** RRT* is *asymptotically* optimal: with a rewiring radius that shrinks like $(\log n / n)^{1/d}$, so the number of neighbours still grows like $\log n$, the path converges to the optimum as samples go to infinity. Any finite run is an approximation, and this repo's `rrt_star` uses a fixed radius, so it only improves the path.
+
+</details>
+
+<details>
+<summary><strong>"Probabilistically complete" means the planner finds a path if one exists. True?</strong></summary>
+
+**Only in the limit.** The probability of finding a path (with some clearance) tends to 1 as time goes to infinity. In finite time it may fail, and it can never prove that no path exists.
+
+</details>
+
+<details>
+<summary><strong>Is free space usually most of C-space?</strong></summary>
+
+**Not here.** On this UR5 about 77 % of uniform samples are invalid with demo 00's obstacles. Sampling works anyway because it never has to enumerate C_obs: each sample costs one collision check.
+
+</details>
+
+<details>
+<summary><strong>Is this repo's PRM a roadmap you build once and reuse?</strong></summary>
+
+**No.** The concept is multi-query, but `planners/scratch.py` implements a Lazy PRM that builds a fresh roadmap on every call and checks edges only along the candidate paths it tries.
+
+</details>
+
 ---
 
 ## Exercises
 
 1. **Planner variance.** Run `demos/05_compare_planners.py` (try `--backend both` to compare NumPy vs. OMPL) and note which planner is fastest. Run it several times with different `--seed` values (`--seed 1`, `--seed 2`, ...). Does the ranking change? Why? What property of sampling-based planners causes this non-determinism, and why does fixing the seed make benchmarks reproducible?
 
-2. **PRM in dynamic environments.** PRM builds a roadmap once and reuses it for many queries. Describe specifically what breaks if you use a prebuilt PRM roadmap after an obstacle has moved into the scene. Which part of the roadmap becomes invalid? Would a partial invalidation strategy (mark affected edges, replan only those) be correct? What would it cost?
+2. **PRM in dynamic environments.** Classic PRM builds a roadmap once and reuses it for many queries (this repo's Lazy PRM rebuilds it per call, but imagine keeping it). Describe specifically what breaks if you use a prebuilt PRM roadmap after an obstacle has moved into the scene. Which part of the roadmap becomes invalid? Would a partial invalidation strategy (mark affected edges, replan only those) be correct? What would it cost?
 
 3. **Counting collision checks.** Open `planners/scratch.py`. Notice how `_is_valid()` increments `stats["collision_checks"]` (exposed as `planner.collision_checks` on `ScratchPlanner` and returned in `stats` by `rrt`/`rrt_connect`/`rrt_star`/`prm`). Add a second counter for `sample_uniform` calls (or failed vs. passing edge checks). Run two planning problems — one easy (open space) and one hard (the obstacle scene in `demos/00_start_here.py`). How do the counts differ? What does this tell you about where planning time is spent?
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arm-planning-is-not-magic"
-version = "0.9.0"
+version = "1.0.0"
 description = "A from-first-principles walkthrough of robot arm motion planning"
 readme = "README.md"
 license = { text = "MIT" }
@@ -20,22 +20,28 @@ dependencies = [
 [project.optional-dependencies]
 # OMPL wheels: Linux (x86_64/aarch64) and macOS 15+, Python 3.10-3.13. Windows: use WSL2 or Docker.
 planning = ["ompl>=2.0.1"]
-meshcat = [
-    "meshcat>=0.3.2",
-    "yourdfpy>=0.0.53",
-]
-all = ["arm-planning-is-not-magic[planning,meshcat]"]
+meshcat = ["meshcat>=0.3.2"]
+# Everything the course uses after the Quickstart: OMPL, Meshcat, and pytest for `python -m exercises check NN`.
+all = ["arm-planning-is-not-magic[planning,meshcat]", "pytest>=7.0", "pytest-timeout"]
 notebooks = [
     "nbmake==1.5.5",
     "pytest-timeout",
     "ipykernel>=6",
+    "notebook>=7",  # `jupyter notebook notebooks/...`, as the chapters say
     "matplotlib>=3.10,<3.12",
     "matplotlib-inline==0.2.2",
+]
+site = [
+    "mkdocs>=1.6",                   # File.generated(), used by tools/mkdocs_hooks.py
+    "mkdocs-material>=9.6,<10",      # end of life 2027-05-05, see #66
+    "mkdocs-jupyter>=0.25",
 ]
 test = [
     "pytest>=7.0",
     "pytest-timeout",
     "pytest-cov",
+    "hypothesis>=6.100",  # tests/test_properties_*.py
+    "yourdfpy>=0.0.53",   # an independent URDF reader that cross-checks ours (test_urdf_geometry, test_ur5_meshes)
 ]
 dev = [
     "arm-planning-is-not-magic[test,all,notebooks]",
@@ -51,7 +57,13 @@ include = ["core*", "planners*", "parameterization*", "visualization*", "demos*"
 
 # The URDF is the single geometry source for kinematics and collision; ship it in wheels.
 [tool.setuptools.package-data]
-"robots.ur5" = ["*.urdf"]
+"robots.ur5" = [
+    "*.urdf",
+    "meshes/LICENSE",          # Universal Robots' meshes, BSD-3-Clause (see meshes/NOTICE)
+    "meshes/NOTICE",
+    "meshes/visual/*.dae",     # what the visualizers draw (#67)
+    "meshes/collision/*.stl",
+]
 
 [tool.ruff]
 line-length = 100

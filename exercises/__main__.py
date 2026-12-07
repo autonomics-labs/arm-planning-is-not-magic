@@ -3,21 +3,34 @@
 import argparse
 import importlib
 import os
+import re
 import sys
 from pathlib import Path
 
-import pytest
+try:
+    import pytest
+except ImportError:  # the checks run on pytest; say how to get it instead of a traceback
+    sys.exit('The exercise checks need pytest. Install it with:  pip install -e ".[all]"')
 
 from exercises import CHAPTERS
 
 HERE = Path(__file__).resolve().parent
 
 
+_MISSING = re.compile(r"module 'exercises\.(?:solutions\.)?\w+' has no attribute '(\w+)'")
+
+
 class _Tally:
-    """Collects pass / fail / not-started counts from a pytest run."""
+    """Collects pass / fail / not-started counts from a pytest run, plus import errors and missing functions."""
 
     def __init__(self):
         self.passed = self.failed = self.todo = 0
+        self.import_errors = []     # pytest's report text for each module that failed to import
+        self.missing = set()        # functions a check asked for that the exercise file doesn't define
+
+    def pytest_collectreport(self, report):
+        if report.failed:           # a check module imports the exercise file, so a SyntaxError lands here
+            self.import_errors.append(str(report.longrepr))
 
     def pytest_runtest_logreport(self, report):
         if report.when == "call" or report.skipped:
@@ -27,23 +40,48 @@ class _Tally:
                 self.todo += 1
             else:
                 self.failed += 1
+                self.missing.update(_MISSING.findall(str(report.longrepr)))
+
+
+def _where(error_text, module):
+    """'line N: <error>' for the first place the traceback points into the exercise file, else the error alone."""
+    lines = [line.strip() for line in error_text.splitlines()]
+    message = next((line[1:].strip() for line in reversed(lines) if line.startswith("E ")), "")
+    for line in lines:
+        # traceback frames look like `exercises/chNN_x.py:12: in <module>`; syntax errors like `File "...", line 12`
+        found = re.search(rf'{module}\.py(?::(\d+):|", line (\d+))', line)
+        if found:
+            return f"line {found.group(1) or found.group(2)}: {message}"
+    return message
 
 
 def check(chapters) -> int:
     all_good = True
     for chapter in chapters:
         tally = _Tally()
-        print(f"\n=== Chapter {chapter}: exercises/{CHAPTERS[chapter]}.py ===")
+        module = CHAPTERS[chapter]
+        print(f"\n=== Chapter {chapter}: exercises/{module}.py ===")
         test_file = HERE / "checks" / f"test_ch{chapter}.py"
-        pytest.main([str(test_file), "-q", "--no-header", "-p", "no:cacheprovider",
-                     "--tb=line", "-rN"], plugins=[tally])
-        if tally.failed:
+        code = pytest.main([str(test_file), "-q", "--no-header", "-p", "no:cacheprovider",
+                            "--tb=line", "-rN"], plugins=[tally])
+        ran = tally.passed + tally.failed + tally.todo
+        if tally.import_errors:
+            print(f"✗ exercises/{module}.py could not be imported, so none of its checks ran.")
+            print(f"  {_where(tally.import_errors[0], module)}")
+            print("  Fix that (the full traceback is above) and run again.")
+        elif ran == 0 or code not in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED):
+            print(f"✗ No checks ran for chapter {chapter} (pytest exit code {int(code)}). "
+                  "Please report this as a bug.")
+        elif tally.failed:
+            for name in sorted(tally.missing):
+                print(f"✗ exercises/{module}.py has no function {name}(). Did you rename or delete it?")
             print(f"✗ {tally.failed} check(s) failing. Read the hints above, fix, and run again.")
         elif tally.todo:
             print(f"… {tally.todo} check(s) waiting: replace the NotImplementedError lines to start.")
         else:
             print(f"✓ All {tally.passed} checks pass. Nice work!")
-        all_good = all_good and not tally.failed and not tally.todo
+        ok = not tally.import_errors and ran > 0 and not tally.failed and not tally.todo
+        all_good = all_good and ok and code in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED)
     return 0 if all_good else 1
 
 

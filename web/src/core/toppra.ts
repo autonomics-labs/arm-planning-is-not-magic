@@ -1,0 +1,214 @@
+/**
+ * Time parameterization for the browser: TOPP on a grid (TOPP-RA's scheme) and a jerk-limited S-curve.
+ *
+ * Python stays the source of truth: web/fixtures/toppra.json holds the real toppra and Ruckig results
+ * for the same path and limits, and vitest checks this file against them.
+ *
+ * The idea (docs/08_toppra.md): along a path q(s), joint velocity is q'(s)·ṡ and joint acceleration
+ * is q'(s)·s̈ + q''(s)·ṡ². Writing x = ṡ² and u = s̈, every limit becomes a *linear* bound on u for
+ * a given x, and x moves between gridpoints as x[i+1] = x[i] + 2·u·Δs. So:
+ *   1. maximum velocity curve: the largest x at each gridpoint where some u is still allowed;
+ *   2. backward pass: from rest at the end, the largest x[i] that can still brake into x[i+1]
+ *      (TOPP-RA's "controllable sets");
+ *   3. forward pass: from rest at the start, accelerate as hard as allowed without leaving them.
+ */
+
+export interface PathSample {
+  q: number[];
+  dq: number[]; // dq/ds
+  ddq: number[]; // d²q/ds²
+}
+
+export interface GeometricPath {
+  dof: number;
+  sample(s: number): PathSample;
+}
+
+/** q(s) = [a0·s, a1·sin(πs)], s ∈ [0, 1]: a sweep with a bend in the middle (same as the Python fixture). */
+export function arcPath2(a0 = 1.2, a1 = 0.6): GeometricPath {
+  return {
+    dof: 2,
+    sample(s: number): PathSample {
+      return {
+        q: [a0 * s, a1 * Math.sin(Math.PI * s)],
+        dq: [a0, a1 * Math.PI * Math.cos(Math.PI * s)],
+        ddq: [0, -a1 * Math.PI * Math.PI * Math.sin(Math.PI * s)],
+      };
+    },
+  };
+}
+
+/** The allowed interval [lo, hi] for u = s̈ at path speed x = ṡ², from |q'·u + q''·x| <= aMax. */
+export function accelerationBounds(p: PathSample, x: number, aMax: number[]): [number, number] {
+  let lo = -Infinity;
+  let hi = Infinity;
+  for (let j = 0; j < aMax.length; j++) {
+    const c = p.dq[j];
+    const d = p.ddq[j] * x;
+    if (Math.abs(c) < 1e-12) {
+      if (Math.abs(d) > aMax[j]) return [1, -1]; // this joint alone breaks its limit: empty
+      continue;
+    }
+    const b1 = (-aMax[j] - d) / c;
+    const b2 = (aMax[j] - d) / c;
+    lo = Math.max(lo, Math.min(b1, b2));
+    hi = Math.min(hi, Math.max(b1, b2));
+  }
+  return [lo, hi];
+}
+
+/** Largest x in [0, xHigh] for which `ok(x)` holds, assuming ok is true at 0 and monotone. */
+function largestFeasible(xHigh: number, ok: (x: number) => boolean): number {
+  if (ok(xHigh)) return xHigh;
+  let lo = 0;
+  let hi = xHigh;
+  for (let k = 0; k < 60; k++) {
+    const mid = 0.5 * (lo + hi);
+    if (ok(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Maximum velocity curve at one gridpoint, as x = ṡ². */
+export function maxVelocityCurve(p: PathSample, vMax: number[], aMax: number[]): number {
+  let xVelocity = Infinity;
+  for (let j = 0; j < vMax.length; j++) {
+    if (Math.abs(p.dq[j]) > 1e-12) xVelocity = Math.min(xVelocity, (vMax[j] / p.dq[j]) ** 2);
+  }
+  const ceiling = Number.isFinite(xVelocity) ? xVelocity : 1e6;
+  return largestFeasible(ceiling, (x) => {
+    const [lo, hi] = accelerationBounds(p, x, aMax);
+    return lo <= hi;
+  });
+}
+
+export interface ToppSolution {
+  s: number[];
+  xMvc: number[]; // maximum velocity curve (x = ṡ²)
+  xControllable: number[]; // backward pass: largest x that can still stop at the end
+  sd: number[]; // time-optimal path speed ṡ
+  sdd: number[]; // path acceleration s̈ on each interval (length N)
+  t: number[]; // time at each gridpoint
+  duration: number;
+  /** Per gridpoint: "velocity" if the velocity limit is what caps the MVC there, else "acceleration". */
+  binding: ("velocity" | "acceleration")[];
+}
+
+/** Time-optimal rest-to-rest timing of `path` on `intervals` uniform steps of s ∈ [0, 1]. */
+export function solveTopp(path: GeometricPath, intervals: number, vMax: number[], aMax: number[]): ToppSolution {
+  const n = intervals;
+  const ds = 1 / n;
+  const s = Array.from({ length: n + 1 }, (_, i) => i / n);
+  const samples = s.map((si) => path.sample(si));
+
+  const xMvc = samples.map((p) => maxVelocityCurve(p, vMax, aMax));
+  const binding = samples.map((p, i) => {
+    let xVelocity = Infinity;
+    for (let j = 0; j < vMax.length; j++) {
+      if (Math.abs(p.dq[j]) > 1e-12) xVelocity = Math.min(xVelocity, (vMax[j] / p.dq[j]) ** 2);
+    }
+    return xMvc[i] >= xVelocity * (1 - 1e-9) ? "velocity" : "acceleration";
+  }) as ("velocity" | "acceleration")[];
+
+  // Backward pass: the end is at rest; x[i] may be at most what can brake into xControllable[i+1].
+  const xControllable = new Array<number>(n + 1).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    xControllable[i] = largestFeasible(xMvc[i], (x) => {
+      const [lo, hi] = accelerationBounds(samples[i], x, aMax);
+      return lo <= hi && x + 2 * ds * lo <= xControllable[i + 1] + 1e-12;
+    });
+  }
+
+  // Forward pass: start at rest, accelerate as hard as the limits and the backward pass allow.
+  const x = new Array<number>(n + 1).fill(0);
+  const sdd = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    const [, hi] = accelerationBounds(samples[i], x[i], aMax);
+    x[i + 1] = Math.max(0, Math.min(xControllable[i + 1], x[i] + 2 * ds * hi));
+    sdd[i] = (x[i + 1] - x[i]) / (2 * ds);
+  }
+
+  const sd = x.map((xi) => Math.sqrt(Math.max(xi, 0)));
+  const t = [0];
+  for (let i = 0; i < n; i++) t.push(t[i] + (2 * ds) / (sd[i] + sd[i + 1]));
+  return { s, xMvc, xControllable, sd, sdd, t, duration: t[n], binding };
+}
+
+/** Joint velocities and accelerations of a TOPP solution at each gridpoint (accel uses the interval ahead). */
+export function jointProfiles(path: GeometricPath, sol: ToppSolution): { qd: number[][]; qdd: number[][] } {
+  const qd: number[][] = [];
+  const qdd: number[][] = [];
+  sol.s.forEach((si, i) => {
+    const p = path.sample(si);
+    const x = sol.sd[i] ** 2;
+    const u = sol.sdd[Math.min(i, sol.sdd.length - 1)];
+    qd.push(p.dq.map((c) => c * sol.sd[i]));
+    qdd.push(p.dq.map((c, j) => c * u + p.ddq[j] * x));
+  });
+  return { qd, qdd };
+}
+
+// --- Jerk-limited S-curve (the Ruckig idea, for one axis, rest to rest) ------------------------
+
+export interface SCurve {
+  duration: number;
+  /** Constant-jerk phases: jerk value and how long it lasts. */
+  phases: { jerk: number; time: number }[];
+  at(t: number): { p: number; v: number; a: number };
+}
+
+/**
+ * Time-optimal rest-to-rest motion over `distance` with |v| <= vMax, |a| <= aMax, |jerk| <= jMax.
+ * Seven phases: jerk up, hold a, jerk down, cruise, then the mirror image. Short moves drop the cruise,
+ * shorter ones never reach aMax (Biagiotti & Melchiorri, "Trajectory Planning for Automatic Machines").
+ */
+export function scurve(distance: number, vMax: number, aMax: number, jMax: number): SCurve {
+  // Accelerate to vMax: ramp time tj, total acceleration-phase time ta.
+  let tj = vMax * jMax < aMax * aMax ? Math.sqrt(vMax / jMax) : aMax / jMax;
+  let ta = vMax * jMax < aMax * aMax ? 2 * tj : tj + vMax / aMax;
+  let tv = distance / vMax - ta; // cruise time if vMax is reached
+  if (tv < 0) {
+    // vMax not reached: no cruise. Does the acceleration still reach aMax?
+    tv = 0;
+    tj = aMax / jMax;
+    ta = (tj + Math.sqrt(tj * tj + (4 * distance) / aMax)) / 2;
+    if (ta < 2 * tj) {
+      tj = Math.cbrt(distance / (2 * jMax));
+      ta = 2 * tj;
+    }
+  }
+  const hold = ta - 2 * tj;
+  const phases = [
+    { jerk: jMax, time: tj }, { jerk: 0, time: hold }, { jerk: -jMax, time: tj },
+    { jerk: 0, time: tv },
+    { jerk: -jMax, time: tj }, { jerk: 0, time: hold }, { jerk: jMax, time: tj },
+  ];
+  const duration = 2 * ta + tv;
+  return {
+    duration,
+    phases,
+    at(tQuery: number) {
+      let p = 0;
+      let v = 0;
+      let a = 0;
+      let remaining = Math.min(Math.max(tQuery, 0), duration);
+      for (const { jerk, time } of phases) {
+        const dt = Math.min(remaining, time);
+        p += v * dt + (a * dt * dt) / 2 + (jerk * dt * dt * dt) / 6;
+        v += a * dt + (jerk * dt * dt) / 2;
+        a += jerk * dt;
+        remaining -= dt;
+        if (remaining <= 0) break;
+      }
+      return { p, v, a };
+    },
+  };
+}
+
+/** Rest-to-rest bang-coast-bang time with infinite jerk: what TOPP gives on a straight line. */
+export function trapezoidDuration(distance: number, vMax: number, aMax: number): number {
+  if (distance <= 0) return 0;
+  const ramps = (vMax * vMax) / aMax;
+  return distance <= ramps ? 2 * Math.sqrt(distance / aMax) : (2 * vMax) / aMax + (distance - ramps) / vMax;
+}

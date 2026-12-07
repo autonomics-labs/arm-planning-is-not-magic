@@ -1,0 +1,112 @@
+# Docs site: https://autonomics-labs.github.io/arm-planning-is-not-magic/
+# Build locally:  pip install -e ".[site]" && mkdocs serve   (CI: mkdocs build --strict)
+site_name: Arm Planning Is Not Magic
+site_description: Robot arm motion planning from first principles, with code you can run and break.
+site_url: https://autonomics-labs.github.io/arm-planning-is-not-magic/
+repo_url: https://github.com/autonomics-labs/arm-planning-is-not-magic
+repo_name: autonomics-labs/arm-planning-is-not-magic
+edit_uri: edit/master/docs/
+copyright: MIT License · Copyright (c) 2026 Shahwaz Khan
+
+docs_dir: docs
+# README.md (home), exercises/README.md and notebooks/*.ipynb are added by this hook, and links
+# outside docs/ are pointed at GitHub. See the module docstring.
+hooks:
+  - tools/mkdocs_hooks.py
+
+theme:
+  name: material
+  features:
+    - navigation.footer
+    - navigation.top
+    - navigation.indexes
+    - toc.follow
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+plugins:
+  - search
+  - mkdocs-jupyter:
+      include: ["notebooks/*.ipynb"]
+      execute: false          # notebooks are committed with outputs (and CI's nbmake job runs them)
+      include_source: true    # "download notebook" link on each page
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - footnotes
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.arithmatex:
+      generic: true
+
+extra_javascript:
+  - assets/javascripts/katex.js
+  - assets/javascripts/a11y.js     # keyboard access to sideways-scrolling math/code, search dialog name
+  # Third-party files: one exact version each, with its SRI hash in tools/mkdocs_hooks.py (THIRD_PARTY).
+  - https://unpkg.com/katex@0.16.47/dist/katex.min.js
+  - https://unpkg.com/katex@0.16.47/dist/contrib/auto-render.min.js
+  # Interactive widgets (web/): built by the Pages workflow into docs/assets/widgets/.
+  # Pages keep a static fallback when the bundle is absent (local builds).
+  - path: assets/widgets/widgets.js
+    type: module
+
+extra_css:
+  - https://unpkg.com/katex@0.16.47/dist/katex.min.css
+  - assets/stylesheets/a11y.css    # underlined links, code contrast, math that scrolls on phones
+
+nav:
+  - Home: index.md
+  - Course:
+      - 00 Setup: 00_setup.md
+      - 01 Configuration space: 01_configuration_space.md
+      - 02 Forward kinematics: 02_forward_kinematics.md
+      - 03 IK is not planning: 03_ik_vs_planning.md
+      - 04 Collision checking: 04_collision_checking.md
+      - 05 Sampling-based planning: 05_sampling_based_planning.md
+      - 06 Path smoothing: 06_path_smoothing.md
+      - 07 Path vs trajectory: 07_path_vs_trajectory.md
+      - 08 TOPP-RA: 08_toppra.md
+      - 09 Ruckig vs TOPP-RA: 09_ruckig_vs_toppra.md
+      - 10 Controllers and execution: 10_controllers_and_execution.md
+  - Notebooks:
+      - 01 Configuration space: notebooks/01_configuration_space.ipynb
+      - 02 Forward kinematics: notebooks/02_forward_kinematics.ipynb
+      - 03 IK solutions: notebooks/03_ik_solutions.ipynb
+      - 04 Collision checking: notebooks/04_collision_checking.ipynb
+      - 05 RRT step by step: notebooks/05_rrt_step_by_step.ipynb
+      - 06 Path smoothing: notebooks/06_path_smoothing.ipynb
+      - 07 Path vs trajectory: notebooks/07_path_vs_trajectory.ipynb
+      - 08 Timing comparison: notebooks/08_timing_comparison.ipynb
+      - 09 Ruckig vs TOPP-RA: notebooks/09_ruckig_vs_toppra.ipynb
+      - 10 Controllers and execution: notebooks/10_controllers_and_execution.ipynb
+  - Exercises: exercises.md
+  - Appendices:
+      - A1 Ceres and trajectory optimization: A1_ceres_and_trajectory_optimization.md
+      - A2 Seidel and linear programming: A2_seidel_and_linear_programming.md
+      - A3 Nearest neighbours: A3_nearest_neighbours.md
+  - Glossary: glossary.md
+  - Teaching guide: teaching_guide.md

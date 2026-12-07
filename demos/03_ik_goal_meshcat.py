@@ -7,7 +7,7 @@ just open the printed URL in any browser.
 
 Features demonstrated:
 - Meshcat browser-based 3D visualization
-- UR5 model loaded from URDF via yourdfpy
+- UR5 model loaded from the URDF (core.kinematics.urdf_visuals)
 - Exact UR analytical IK for goal pose specification
 - Shared ``Scene`` keeping collision shapes and drawn obstacles identical
 - Path smoothing and TOPP-RA trajectory playback with EE trail
@@ -66,7 +66,7 @@ def main():
     headless = args.headless or bool(os.environ.get("HEADLESS"))
 
     if not headless and MeshcatVisualizer is None:
-        print("ERROR: meshcat/yourdfpy not installed. Install with: pip install -e '.[meshcat]'")
+        print("ERROR: meshcat not installed. Install with: pip install -e '.[meshcat]'")
         raise SystemExit(1)
 
     print("=== Demo 03: IK goal in Meshcat ===\n")

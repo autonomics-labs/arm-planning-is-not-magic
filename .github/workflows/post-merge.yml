@@ -2,7 +2,7 @@ name: Post-Merge
 
 # Runs after CI passes on master. The merged PR already carries the version bump and
 # CHANGELOG section (see .github/scripts/release.py and the release-check workflow), so
-# this job only publishes: if the version in pyproject.toml has no tag yet, it builds the
+# this workflow only publishes: if the version in pyproject.toml has no tag yet, it builds the
 # sdist and wheel and creates the tag + GitHub Release on the merged commit.
 # It never pushes to master, so master can be protected by a ruleset.
 on:
@@ -20,21 +20,23 @@ permissions:
   contents: read
 
 jobs:
-  release:
-    name: tag and release
+  # Two jobs so the write token never shares a runner with downloaded code: `build` installs and runs PyPI packages
+  # (build, setuptools) with a read-only token; `release` runs no repo or PyPI code and is the only job that can write.
+  build:
+    name: build release files
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write  # create the tag and the GitHub Release (tags are not covered by the branch ruleset)
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SHA }}
+          persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -50,17 +52,42 @@ jobs:
             echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build sdist and wheel
-        if: steps.version.outputs.version
-        run: |
-          python -m pip install build
-          python -m build
-
-      - name: Create tag and GitHub Release
+      - name: Build sdist and wheel, write the release notes
         if: steps.version.outputs.version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          python .github/scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" dist/* --target "$SHA" --title "v$VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md"
+          python -m pip install "build==1.6.1"
+          python -m build
+          python .github/scripts/release.py notes "$VERSION" > release-notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.version
+        with:
+          name: release
+          path: |
+            dist/
+            release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: tag and release
+    needs: build
+    if: needs.build.outputs.version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the tag and the GitHub Release (tags are not covered by the branch ruleset)
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Create tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "v$VERSION" \
+            --notes-file release-notes.md

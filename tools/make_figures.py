@@ -526,22 +526,34 @@ def draw_06_path_smoothing(out_path: Path) -> None:
     ax1.legend(loc="lower left", fontsize=8)
     ax1.grid(alpha=0.25)
 
-    # Turning-angle spike comparison at corners
-    def corner_angles(arr):
+    # Curvature = how sharply a path bends per radian travelled. A polyline only bends at its corners,
+    # and there it bends by a finite angle over zero length: a kink, infinite curvature (to follow it
+    # exactly the arm must stop). The spline spreads its turning over arc length, so its curvature is
+    # finite. Measuring per radian, not per sample, keeps the curve independent of how densely it's sampled.
+    def turns_deg(arr):
         segs = np.diff(arr, axis=0)
-        norms = np.linalg.norm(segs, axis=1, keepdims=True)
-        dirs = segs / np.maximum(norms, 1e-12)
-        dots = np.clip((dirs[:-1] * dirs[1:]).sum(axis=1), -1.0, 1.0)
-        return np.degrees(np.arccos(dots))
+        dirs = segs / np.maximum(np.linalg.norm(segs, axis=1, keepdims=True), 1e-12)
+        return np.degrees(np.arccos(np.clip((dirs[:-1] * dirs[1:]).sum(axis=1), -1.0, 1.0)))
 
-    s_raw = np.linspace(0, 1, max(len(raw) - 2, 1))
-    s_smooth = np.linspace(0, 1, max(len(smooth) - 2, 1))
-    ax2.plot(s_raw, corner_angles(raw_arr), "o-", color="#7f7f7f", label="Raw RRT corner turns")
-    ax2.plot(s_smooth, corner_angles(smooth_arr), "-", color="#e6550d", lw=2.2, label="smooth_path turns")
-    ax2.set_xlabel("Normalized waypoint progress")
-    ax2.set_ylabel("Heading change per step [deg]")
-    ax2.set_title("Sharp RRT corners force stops; spline turns stay small")
-    ax2.legend(fontsize=8)
+    def arc_length(arr):
+        return np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(arr, axis=0), axis=1))])
+
+    s_smooth, turn_smooth = arc_length(smooth_arr), turns_deg(smooth_arr)
+    local_len = 0.5 * (np.diff(s_smooth)[:-1] + np.diff(s_smooth)[1:])   # path length around each sample
+    curvature = turn_smooth / np.maximum(local_len, 1e-12)
+    ax2.plot(s_smooth[1:-1], curvature, "-", color="#e6550d", lw=2.2)
+    s_short, turn_short = arc_length(short_arr), turns_deg(short_arr)
+    top = 1.35 * curvature.max()
+    ax2.text(s_smooth[-1], 0.3 * top, f"smooth_path: finite curvature,\n{turn_smooth.sum():.0f} deg turned in total",
+             ha="right", va="bottom", fontsize=8.5, color="#e6550d")
+    for i, (s_corner, angle) in enumerate(zip(s_short[1:-1], turn_short)):
+        ax2.axvline(s_corner, color="#1f77b4", lw=2.0)
+        ax2.annotate(f"shortcut kink:\n{angle:.0f} deg in zero length", xy=(s_corner, top * 0.97), xytext=(6, -2),
+                     textcoords="offset points", ha="left", va="top", fontsize=8, color="#1f77b4")
+    ax2.set_ylim(0, top)
+    ax2.set_xlabel("Arc length along the path [rad]")
+    ax2.set_ylabel("Curvature [deg per rad travelled]")
+    ax2.set_title("Shortcut corners are kinks; the spline spreads its turning out")
     ax2.grid(alpha=0.25)
 
     fig.tight_layout()
@@ -636,7 +648,7 @@ def draw_08_toppra_phase(out_path: Path) -> None:
     ax_vel.axhline(-v_max[0], color="black", ls="--", lw=1.2)
     ax_vel.set_xlabel("Time [s]")
     ax_vel.set_ylabel("Joint velocity [rad/s]")
-    ax_vel.set_title("TOPP-RA saturates limits without exceeding them")
+    ax_vel.set_title("Joint velocities stay under v_max: acceleration, not velocity, is what binds")
     ax_vel.legend(fontsize=8, ncol=2)
     ax_vel.grid(alpha=0.25)
 

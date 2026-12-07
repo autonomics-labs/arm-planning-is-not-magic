@@ -13,7 +13,6 @@ wide, rounded corners instead of stopping at each waypoint.
 from typing import Callable, List, Optional, Tuple
 
 import numpy as np
-from scipy import interpolate
 
 
 def shortcut_smoothing(
@@ -149,6 +148,7 @@ def spline_smoothing(
     # only 3, and a quadratic through them still rounds the middle corner.
     degree = min(3, n_waypoints - 1)
     t_new = np.linspace(0, 1, num_points)
+    from scipy import interpolate  # here, not at the top: SciPy takes ~0.5 s to load
     smoothed = np.zeros((num_points, dof))
 
     for j in range(dof):

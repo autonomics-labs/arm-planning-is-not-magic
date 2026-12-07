@@ -1,0 +1,25 @@
+{
+  "name": "arm-planning-widgets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-framework TypeScript core and interactive Web Components for arm-planning-is-not-magic",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vitest": "^3.0.9"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "urdf-loader": "^0.13.1"
+  }
+}

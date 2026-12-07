@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "l1": 1.0,
+  "l2": 0.8,
+  "cases": [
+    {
+      "obstacles": [
+        {
+          "cx": 1.308,
+          "cy": 0.334,
+          "radius": 0.075
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 0.05,
+      "order": "sequential",
+      "discrete_valid": false,
+      "checks_used": 11,
+      "total_samples": 39
+    },
+    {
+      "obstacles": [
+        {
+          "cx": 1.308,
+          "cy": 0.334,
+          "radius": 0.075
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 0.05,
+      "order": "bisection",
+      "discrete_valid": false,
+      "checks_used": 7,
+      "total_samples": 39
+    },
+    {
+      "obstacles": [
+        {
+          "cx": 1.308,
+          "cy": 0.334,
+          "radius": 0.075
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 0.1,
+      "order": "sequential",
+      "discrete_valid": false,
+      "checks_used": 6,
+      "total_samples": 20
+    },
+    {
+      "obstacles": [
+        {
+          "cx": 1.308,
+          "cy": 0.334,
+          "radius": 0.075
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 0.1,
+      "order": "bisection",
+      "discrete_valid": false,
+      "checks_used": 3,
+      "total_samples": 20
+    },
+    {
+      "obstacles": [
+        {
+          "cx": 1.308,
+          "cy": 0.334,
+          "radius": 0.075
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 0.5,
+      "order": "sequential",
+      "discrete_valid": true,
+      "checks_used": 5,
+      "total_samples": 5
+    },
+    {
+      "obstacles": [
+        {
+          "cx": 1.308,
+          "cy": 0.334,
+          "radius": 0.075
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 0.5,
+      "order": "bisection",
+      "discrete_valid": true,
+      "checks_used": 5,
+      "total_samples": 5
+    },
+    {
+      "obstacles": [
+        {
+          "cx": 1.308,
+          "cy": 0.334,
+          "radius": 0.075
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 1.0,
+      "order": "sequential",
+      "discrete_valid": true,
+      "checks_used": 3,
+      "total_samples": 3
+    },
+    {
+      "obstacles": [
+        {
+          "cx": 1.308,
+          "cy": 0.334,
+          "radius": 0.075
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 1.0,
+      "order": "bisection",
+      "discrete_valid": true,
+      "checks_used": 3,
+      "total_samples": 3
+    },
+    {
+      "obstacles": [
+        {
+          "cx": -1.5,
+          "cy": -1.0,
+          "radius": 0.08
+        }
+      ],
+      "q_start": [
+        0.25,
+        -0.7
+      ],
+      "q_goal": [
+        0.25,
+        1.2
+      ],
+      "edge_step": 0.5,
+      "order": "sequential",
+      "discrete_valid": true,
+      "checks_used": 5,
+      "total_samples": 5
+    }
+  ]
+}

@@ -21,6 +21,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # Hook environments are rebuilt only when .pre-commit-config.yaml changes.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
       # Same hooks and pinned versions as local pre-commit (.pre-commit-config.yaml).
       - run: pip install pre-commit
       - run: pre-commit run --all-files --show-diff-on-failure
@@ -44,10 +49,26 @@ jobs:
           cache-dependency-path: pyproject.toml
       # The documented one-line install (docs/00_setup.md), so CI proves it works.
       - run: pip install -e ".[all,test]"
+      - name: Property-based tests (Hypothesis "ci" profile)
+        timeout-minutes: 3        # about 10 s locally; the budget is 30 s, so 3 min means something broke
+        env:
+          HYPOTHESIS_PROFILE: ci  # tests/conftest.py: derandomized (same examples every run), no deadline, no database
+          # Coverage on one entry only (see the next step).
+          COVERAGE_ARGS: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' && '--cov --cov-report=' || '' }}
+        run: |
+          # shellcheck disable=SC2086  # the flags are meant to split into separate arguments
+          pytest tests/test_properties_*.py -q --hypothesis-show-statistics $COVERAGE_ARGS
       - name: Run tests (including OMPL)
-        run: pytest tests/ -v --cov --cov-report=term-missing:skip-covered
+        if: ${{ !cancelled() }}   # still run the rest of the suite if a property test failed
+        # Coverage on one entry only: tracing slows pytest by 30-80%, and every entry runs the same
+        # tests. A matrix key would rename the required check, so the entry is matched here.
+        env:
+          COVERAGE_ARGS: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' && '--cov --cov-append --cov-report=term-missing:skip-covered' || '' }}
+        run: |
+          # shellcheck disable=SC2086  # the flags are meant to split into separate arguments
+          pytest tests/ -v --ignore-glob='tests/test_properties_*.py' $COVERAGE_ARGS
       - name: Coverage summary
-        if: always()
+        if: always() && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
 
   notebooks:
@@ -113,6 +134,55 @@ jobs:
       - name: Course figures in docs/figures match the code that draws them
         run: python tools/make_figures.py --check
 
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[test]"
+      - name: Web golden fixtures in web/fixtures match the Python code
+        run: python tools/export_fixtures.py --check
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: TypeScript core matches the Python fixtures (vitest)
+        run: npm --prefix web test
+      - name: Widgets bundle builds (typecheck + vite)
+        run: npm --prefix web run build
+
+  benchmarks:
+    # Informational only: timings on shared CI runners are noisy, so this never fails the build.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[all]"
+      - name: Hot-path timings (median / p95)
+        run: |
+          python benchmarks/run.py --runs 15 --out benchmarks.json | tee benchmarks.txt
+          { echo '```text'; cat benchmarks.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmarks
+          path: benchmarks.json
+
   package:
     runs-on: ubuntu-latest
     steps:
@@ -140,7 +210,7 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Run all tests (including OMPL) inside Docker
         run: |
-          docker run --rm \
+          docker run --rm --init \
             -v "$PWD":/workspace/arm-planning-is-not-magic \
             -w /workspace/arm-planning-is-not-magic \
             arm-planning-is-not-magic:ci \
