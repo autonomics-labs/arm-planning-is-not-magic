@@ -21,11 +21,13 @@ CHAPTER_VIDEOS = {
 def test_readme_links_the_videos_site_with_no_embeds():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert VIDEOS_URL in readme
+    assert "silent draft" not in readme                        # the videos are narrated (synthetic voice)
     assert not re.search(r"<(?:video|iframe|script)\b[^>]*arm-planning-videos", readme, re.I)
 
 
 @pytest.mark.parametrize("doc_path,video_id", sorted(CHAPTER_VIDEOS.items()))
 def test_video_chapters_have_watch_link_and_no_embeds(doc_path, video_id):
     text = (ROOT / doc_path).read_text(encoding="utf-8")
-    assert f"[Watch (silent draft)]({VIDEOS_URL}#{video_id})" in text
+    assert f"[Watch the video]({VIDEOS_URL}#{video_id})" in text
+    assert "silent draft" not in text
     assert not re.search(r"<(?:video|iframe|script|img)\b[^>]*arm-planning-videos", text, re.I)

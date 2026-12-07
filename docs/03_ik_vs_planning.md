@@ -296,7 +296,7 @@ That is the job of **collision checking**.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb)
 
-[Watch (silent draft)](https://autonomics-labs.github.io/arm-planning-videos/#03-ik-vs-planning) — IK is not planning (33 s).
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#03-ik-vs-planning) — IK is not planning (33 s, narrated, with captions).
 
 ```bash
 pip install -e ".[notebooks]"                     # once: Jupyter and the notebook extras

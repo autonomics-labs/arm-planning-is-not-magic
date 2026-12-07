@@ -94,7 +94,7 @@ people could open the same view. Run those demos on a network you trust, or use 
 
 ## Run it
 
-[Watch (silent draft)](https://autonomics-labs.github.io/arm-planning-videos/#00-start-here) — Start here: plan, smooth, time, execute (24 s).
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#00-start-here) — Start here: plan, smooth, time, execute (24 s, narrated, with captions).
 
 ```bash
 python demos/00_start_here.py

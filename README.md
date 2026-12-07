@@ -216,7 +216,7 @@ Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sent
 
 Teaching a class? The [teaching guide](docs/teaching_guide.md) has 4- and 10-week syllabi, graded assignments and lab setup.
 
-Prefer watching first? The [course videos](https://autonomics-labs.github.io/arm-planning-videos/) have short silent draft clips for chapters 00, 01, 03–06 and 08 (CC BY 4.0).
+Prefer watching first? The [course videos](https://autonomics-labs.github.io/arm-planning-videos/) are short narrated clips, with captions and transcripts, for chapters 00, 01, 03–06 and 08 (CC BY 4.0).
 
 > [!NOTE]
 > The IK chapter uses an exact, closed-form UR solver (`URKinematics`, after Hawkins 2013). It inverts the
@@ -236,7 +236,7 @@ then `jupyter notebook notebooks/`.
 
 ## Videos
 
-Short silent draft screen recordings (CC BY 4.0, narration coming) live on the
+Short narrated screen recordings (CC BY 4.0; a synthetic voice, with captions and transcripts) live on the
 [course videos site](https://autonomics-labs.github.io/arm-planning-videos/) — chapters 00, 01, 03–06 and 08 so far,
 with no cookies, analytics or embeds.
 
