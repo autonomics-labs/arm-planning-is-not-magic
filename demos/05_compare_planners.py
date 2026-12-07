@@ -6,6 +6,13 @@ Tests the readable from-scratch algorithms (``planners.scratch``) alongside the
 production OMPL C++ bindings (``planners.PLANNERS``) and reports success rate
 plus median and interquartile range (IQR) of planning time, path length, and
 trajectory duration.
+
+The problem is the one demos/05_planners_meshcat.py draws: swing the UR5 base a quarter turn while a
+10 cm sphere blocks the straight joint-space line, so every planner really has to plan around it.
+
+Planning bounds: one turn per joint (-pi..pi, ``UR5OneTurn``), not the URDF's -2pi..2pi that demo 00 and the
+exercises use: the same poses in a 32x smaller box, which single-tree RRT and RRT* need (docs/05, "Why demo 05
+plans in a ±π box").
 """
 
 import argparse
@@ -13,12 +20,24 @@ import os
 
 import numpy as np
 
-from core.collision_manager import NullCollisionManager
+from core.collision_manager import ShapeCollisionManager, Sphere
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPL_AVAILABLE, SCRATCH_PLANNERS, benchmark, print_comparison_table
+
+
+class UR5OneTurn(UR5RobotModel):
+    """The UR5 planned inside one turn per joint (-pi..pi), as in demos/05_planners_meshcat.py.
+
+    Same poses as the URDF's -2pi..2pi, but a 2**5 = 32x smaller box to sample, which is what gives
+    single-tree RRT and RRT* a fair chance against bidirectional RRT-Connect.
+    """
+
+    def joint_limits(self):
+        lower, upper = super().joint_limits()
+        return np.maximum(lower, -np.pi), np.minimum(upper, np.pi)
 
 
 def main():
@@ -62,12 +81,12 @@ def main():
     )
     print("=" * 105)
 
-    robot = UR5RobotModel()
-    robot.set_collision_manager(NullCollisionManager())
+    robot = UR5OneTurn()
+    robot.set_collision_manager(ShapeCollisionManager(robot, [Sphere(np.array([0.25, 0.25, 0.5]), 0.1)]))
     state_space = JointStateSpace(robot)
 
-    q_start = np.array([0.0, 0.927747217, 0.0, 0.642, 0.0, 0.0])
-    q_goal = np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])
+    q_start = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
+    q_goal = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 
     dof = state_space.dim
     v_max = np.ones(dof) * 1.0
@@ -77,8 +96,9 @@ def main():
     else:
         param = ToppraTimeParameterizer(v_max, a_max)
 
-    print(f"Start: {q_start}")
-    print(f"Goal:  {q_goal}\n")
+    print(f"Start: {np.round(q_start, 2)}")
+    print(f"Goal:  {np.round(q_goal, 2)}")
+    print("Obstacle: 10 cm sphere at (0.25, 0.25, 0.5) m. Planning bounds: one turn per joint (-pi..pi).\n")
 
     results = {}
     if args.backend in ("scratch", "both"):
@@ -109,7 +129,7 @@ def main():
             n_runs=n_runs,
             timeout=timeout,
             seed=args.seed,
-            step_size=0.1,
+            step_size=None,  # each OMPL planner keeps its own default range (RRT*: 1.0 rad)
             parameterizer=param,
             backend="ompl",
         )
