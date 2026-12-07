@@ -98,7 +98,7 @@ def test_site_prep_pins_colab_badges_repo_links_and_pip_installs_for_tags():
 
 def test_mkdocs_yml_and_pages_workflow_are_wired_for_versioned_docs():
     cfg = yaml.safe_load((ROOT / "mkdocs.yml").read_text(encoding="utf-8"))
-    assert cfg["extra"]["version"] == {"provider": "mike", "default": "latest"}
+    assert "version" not in (cfg.get("extra") or {})   # a single build has no versions.json to fetch
 
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8"))
     # PyYAML parses bare `on:` as boolean True
@@ -126,7 +126,8 @@ def test_mkdocs_yml_and_pages_workflow_are_wired_for_versioned_docs():
 
 
 def test_end_to_end_versioned_site_build(tmp_path):
-    pytest.importorskip("mkdocs")
+    if not any(importlib.util.find_spec(engine) for engine in ("zensical", "mkdocs")):
+        pytest.skip("no site engine installed (pip install -e '.[site]')")
     pytest.importorskip("nbconvert")
     out = tmp_path / "site"
     targets = vs.build_site(out, repo=ROOT, min_major=99)  # builds current HEAD as `dev` cleanly
@@ -218,3 +219,33 @@ def test_site_smoke_follows_redirects_and_checks_a11y_on_current_versions_only(t
     shutil.rmtree(tmp_path / "v2")                                 # a redirect whose target is gone
     problems = smoke.check_site(tmp_path)
     assert any("HTTP 404" in p and "/latest/" in p.split(": ")[0] for p in problems), problems
+
+
+def test_zensical_builds_old_releases_like_the_current_site(tmp_path):
+    """A tag from before the Zensical switch has no `variant` and no `custom_dir`: built with Zensical it gets the
+    classic variant and the current overrides/ (the outdated banner), so every version looks the same. MkDocs builds
+    are left as they were."""
+    old = tmp_path / "mkdocs.yml"
+    old.write_text("site_name: x\ntheme:\n  name: material\nnav:\n  - Home: index.md\n", encoding="utf-8")
+    (tmp_path / "overrides").mkdir()
+    (tmp_path / "overrides" / "main.html").write_text("{% extends 'base.html' %}\n", encoding="utf-8")
+    out = tmp_path / "mkdocs.versioned.yml"
+    vs.prepare_config(old, out, "v1", engine="zensical")
+    theme = yaml.safe_load(out.read_text(encoding="utf-8"))["theme"]
+    assert theme["variant"] == "classic" and theme["custom_dir"] == "overrides"
+    vs.prepare_config(old, out, "v1", engine="mkdocs")
+    assert yaml.safe_load(out.read_text(encoding="utf-8"))["theme"] == {"name": "material"}
+
+
+def test_zensical_prepares_every_release_with_todays_site_prep(tmp_path, monkeypatch):
+    """A release's own site_prep wrote raw-HTML URLs for MkDocs; under Zensical they'd be one level too deep."""
+    snap = tmp_path / "snap"
+    (snap / "tools").mkdir(parents=True)
+    (snap / "tools" / "site_prep.py").write_text("# the release's own, with --ref\n", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(vs.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    current = ROOT / "tools" / "site_prep.py"
+    assert vs._run_site_prep(snap, "v1.2.0", fallback_prep=current, engine="zensical") is False   # not pre-E1
+    assert calls[-1][1] == str(current) and "--root" in calls[-1]
+    vs._run_site_prep(snap, "v1.2.0", fallback_prep=current, engine="mkdocs")
+    assert calls[-1][1] == str(snap / "tools" / "site_prep.py")

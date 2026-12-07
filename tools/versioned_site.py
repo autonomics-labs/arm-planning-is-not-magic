@@ -149,13 +149,24 @@ def prepare_config(
     *,
     site_url_base: str = SITE_URL_BASE,
     pre_e1: bool = False,
+    engine: str = "mkdocs",
 ) -> None:
-    """Write a version-specific `mkdocs.yml` with `site_url` and `extra.version` set."""
+    """Write a version-specific `mkdocs.yml` with `site_url` and `extra.version` set.
+
+    With Zensical, a release tagged before the switch (its config names no variant and no `custom_dir`) is built like
+    the current site: the classic variant, and the `overrides/` theme folder (the outdated-version banner) when the
+    build folder has one. Otherwise an archived version would look different, and show an empty banner."""
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     cfg["site_url"] = f"{site_url_base.rstrip('/')}/{version_id}/"
     extra = dict(cfg.get("extra") or {})
     extra["version"] = {"provider": "mike", "default": "latest"}
     cfg["extra"] = extra
+    if engine == "zensical":
+        theme = dict(cfg.get("theme") or {})
+        theme.setdefault("variant", "classic")
+        if "custom_dir" not in theme and (out_cfg.parent / "overrides" / "main.html").is_file():
+            theme["custom_dir"] = "overrides"
+        cfg["theme"] = theme
     if pre_e1:
         cfg["docs_dir"] = "build/site-src"
         cfg.pop("hooks", None)
@@ -202,11 +213,14 @@ def _pin_tree_refs(tree: Path, ref: str) -> None:
             page.write_text(new, encoding="utf-8")
 
 
-def _run_site_prep(snapshot: Path, ref: str, *, fallback_prep: Path) -> bool:
-    """Run site_prep for `snapshot`; return True if `snapshot` is pre-E1 (no tools/site_prep.py)."""
+def _run_site_prep(snapshot: Path, ref: str, *, fallback_prep: Path, engine: str = "mkdocs") -> bool:
+    """Run site_prep for `snapshot`; return True if `snapshot` is pre-E1 (no tools/site_prep.py).
+
+    With Zensical, always today's site_prep (on the snapshot's files, via --root): a release's own site_prep was
+    written for MkDocs, which left raw HTML alone, so its raw URLs would come out one level too deep under Zensical."""
     own_prep = snapshot / "tools" / "site_prep.py"
     out_src = snapshot / "build" / "site-src"
-    if own_prep.exists():
+    if own_prep.exists() and engine != "zensical":
         text = own_prep.read_text(encoding="utf-8")
         cmd = [sys.executable, str(own_prep), "--out", str(out_src)]
         if "--ref" in text:
@@ -220,7 +234,7 @@ def _run_site_prep(snapshot: Path, ref: str, *, fallback_prep: Path) -> bool:
         cwd=snapshot,
         check=True,
     )
-    return True
+    return not own_prep.exists()
 
 
 def _run_engine(engine: str, cfg: Path, out_dir: Path, work_dir: Path) -> None:
@@ -243,7 +257,8 @@ def _run_engine(engine: str, cfg: Path, out_dir: Path, work_dir: Path) -> None:
         else:
             backup = None
         try:
-            subprocess.run(["zensical", "build", "-f", str(cfg), "--strict", "--clean"], cwd=work_dir, env=env, check=True)
+            subprocess.run([sys.executable, "-m", "zensical", "build", "-f", str(cfg), "--strict", "--clean"],
+                           cwd=work_dir, env=env, check=True)   # this interpreter's zensical, like mkdocs above
             if out_dir.exists():
                 shutil.rmtree(out_dir)
             out_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -267,11 +282,12 @@ def build_version(
     fallback_post = repo / "tools" / "site_post.py"
 
     if target["is_current"]:
-        pre_e1 = _run_site_prep(repo, target["link_ref"], fallback_prep=fallback_prep)
+        pre_e1 = _run_site_prep(repo, target["link_ref"], fallback_prep=fallback_prep, engine=engine)
         with tempfile.NamedTemporaryFile("w", suffix=".yml", dir=repo, delete=False) as tmp_cfg:
             cfg_path = Path(tmp_cfg.name)
         try:
-            prepare_config(repo / "mkdocs.yml", cfg_path, target["version"], site_url_base=site_url_base, pre_e1=pre_e1)
+            prepare_config(repo / "mkdocs.yml", cfg_path, target["version"], site_url_base=site_url_base, pre_e1=pre_e1,
+                           engine=engine)
             _run_engine(engine, cfg_path, out_dir, repo)
         finally:
             cfg_path.unlink(missing_ok=True)
@@ -284,9 +300,12 @@ def build_version(
         snap_widgets = snap / "docs" / "assets" / "widgets"
         if widgets_dir and widgets_dir.is_dir() and not (snap_widgets / "widgets.js").exists():
             shutil.copytree(widgets_dir, snap_widgets, dirs_exist_ok=True)
-        pre_e1 = _run_site_prep(snap, target["link_ref"], fallback_prep=fallback_prep)
+        pre_e1 = _run_site_prep(snap, target["link_ref"], fallback_prep=fallback_prep, engine=engine)
+        if engine == "zensical" and not (snap / "overrides").exists() and (repo / "overrides").is_dir():
+            shutil.copytree(repo / "overrides", snap / "overrides")    # a tag from before the switch: today's banner
         cfg_path = snap / "mkdocs.versioned.yml"
-        prepare_config(snap / "mkdocs.yml", cfg_path, target["version"], site_url_base=site_url_base, pre_e1=pre_e1)
+        prepare_config(snap / "mkdocs.yml", cfg_path, target["version"], site_url_base=site_url_base, pre_e1=pre_e1,
+                       engine=engine)
         _run_engine(engine, cfg_path, out_dir, snap)
         post = snap / "tools" / "site_post.py"
         subprocess.run([sys.executable, str(post if post.exists() else fallback_post), str(out_dir)], cwd=snap, check=True)

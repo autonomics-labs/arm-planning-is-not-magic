@@ -1,6 +1,6 @@
 name: Docs site
 
-# Builds the versioned docs site (mkdocs.yml) with the interactive widgets from web/ into one Pages artifact:
+# Builds the versioned docs site (mkdocs.yml, built by Zensical) with the interactive widgets from web/ into one Pages artifact:
 #   /v1/ (latest release per major), /latest/ -> /v1/, /dev/ (master), and /versions.json for the selector.
 # Pull requests: build only, with --strict, smoke test, search eval, and page-weight budget.
 # master or v*.*.* tags: build and deploy to GitHub Pages
@@ -52,13 +52,11 @@ jobs:
       - run: pip install -e ".[site]"
       # Builds each kept release major (/v1/, /v2/, ...) plus /dev/ (master), versions.json, and root/latest redirects.
       - name: Build the versioned site (strict)
-        env:
-          NO_MKDOCS_2_WARNING: "1"
         run: |
           if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-            python tools/versioned_site.py --out site --tag "${GITHUB_REF_NAME}" --dev-ref origin/master
+            python tools/versioned_site.py --engine zensical --out site --tag "${GITHUB_REF_NAME}" --dev-ref origin/master
           else
-            python tools/versioned_site.py --out site
+            python tools/versioned_site.py --engine zensical --out site
           fi
       - name: Site build steps' tests (notebook conversion needs the [site] extra's nbconvert)
         run: |

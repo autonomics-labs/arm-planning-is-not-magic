@@ -83,10 +83,8 @@ extra_css:
   - assets/stylesheets/a11y.css    # underlined links, code contrast, math that scrolls on phones
 
 # Version switcher (tools/versioned_site.py writes versions.json at the deployed root; works in Material and Zensical).
-extra:
-  version:
-    provider: mike
-    default: latest
+# The version selector (extra.version) is set only in versioned builds, by tools/versioned_site.py, so a single
+# local build doesn't ask for a versions.json it doesn't have.
 
 nav:
   - Home: index.md

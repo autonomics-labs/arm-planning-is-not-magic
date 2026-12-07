@@ -4,7 +4,7 @@
     python tools/site_prep.py --out DIR
 
 The docs are written to read well on GitHub, so the site adapts them, not the other way round. This step does it
-before the engine runs, so the engine needs no hooks and no plugins (MkDocs today, Zensical later: #66):
+before the engine runs, so the engine needs no hooks and no plugins (Zensical, with plain-Markdown inputs: #66):
 
 1. Pages from outside docs/ are added: README.md becomes the home page (index.md), exercises/README.md the exercises
    page, and each notebook is converted to Markdown (nbconvert), its plots saved as PNGs with their titles as alt text.
@@ -23,6 +23,7 @@ import json
 import posixpath
 import re
 import shutil
+import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
@@ -93,11 +94,11 @@ def _pin_ref(text: str, ref: str) -> str:
 def _rewrite(text: str, page_src: str, ref: str = "master", root: Path = ROOT) -> str:
     """Re-point every relative link in `text` (a page at site path `page_src`).
 
-    Markdown links become relative `.md` paths, which the engine checks and resolves. Raw HTML attributes
-    (`src="..."`, `href="..."`) are not touched by the engine, so they get the final URL relative to the rendered page.
+    Links become relative `.md` paths (and asset paths) from the page's source file, which Zensical checks and
+    resolves to the final URL. That includes raw HTML (`src`, `href`, `srcset`): Zensical rewrites those too, relative
+    to the source file, so a URL already made relative to the rendered page would gain one `../` too many (#66).
     """
     page_dir = posixpath.dirname(_repo_path(page_src))
-    page_url_dir = _page_url(page_src)
 
     def fix(match):
         prefix, target = match.groups()
@@ -109,11 +110,8 @@ def _rewrite(text: str, page_src: str, ref: str = "master", root: Path = ROOT) -
         if site_target is None:
             kind = "tree" if (root / repo_target).is_dir() else "blob"
             new = f"{REPO_URL}/{kind}/{ref}/{repo_target}"
-        elif prefix == "](":
-            new = posixpath.relpath(site_target, posixpath.dirname(page_src) or ".")
         else:
-            new = posixpath.relpath(_page_url(site_target) or ".", page_url_dir or ".")
-            new = new + "/" if site_target.endswith(".md") and not new.endswith("/") else new
+            new = posixpath.relpath(site_target, posixpath.dirname(page_src) or ".")
         return prefix + new + (f"#{anchor}" if anchor else "")
 
     return _pin_ref(_LINK.sub(fix, text), ref)
@@ -288,7 +286,7 @@ def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
     return f"{front_matter}[Download this notebook]({source}){{ .md-button }}\n\n{body}"
 
 
-def prepare(out: Path = DEFAULT_OUT, ref: str = "master", root: Path = ROOT) -> Path:
+def _prepare(out: Path, ref: str = "master", root: Path = ROOT) -> Path:
     """Write the whole site source tree to `out` (replacing it) and return it."""
     if out.exists():
         shutil.rmtree(out)
@@ -310,6 +308,29 @@ def prepare(out: Path = DEFAULT_OUT, ref: str = "master", root: Path = ROOT) -> 
         # widget keeps its static fallback figure. The Pages workflow copies web/dist/ into docs/assets/widgets/.
         widgets.parent.mkdir(parents=True, exist_ok=True)
         widgets.write_text("// Widgets not built: pages show their fallback figures. See web/README.md.\nexport {};\n")
+    return out
+
+
+def prepare(out: Path = DEFAULT_OUT, ref: str = "master", root: Path = ROOT) -> Path:
+    """Write the site source tree to `out` and return it: staged in full first, then only changed files are replaced,
+    so `zensical serve` keeps watching the same directory and rebuilds once."""
+    out = out.resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="site-prep-", dir=out.parent) as temp:
+        stage = _prepare(Path(temp) / "src", ref=ref, root=root)
+        wanted = set()
+        for source in sorted(stage.rglob("*")):
+            if not source.is_file():
+                continue
+            relative = source.relative_to(stage)
+            wanted.add(relative)
+            target = out / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists() or source.read_bytes() != target.read_bytes():
+                source.replace(target)
+        for target in out.rglob("*"):
+            if target.is_file() and target.relative_to(out) not in wanted:
+                target.unlink()
     return out
 
 

@@ -100,7 +100,6 @@ write must come from running the code: run it, then paste.
    after editing `docs/`, `README.md`, `exercises/README.md` or a notebook. The preview watches
    `build/site-src/`, so leave the server running and run preparation in a second terminal.
    Run the full strict build and `site_post.py` before submitting; live preview omits the HTML finishing step.
-   Notebooks remain in navigation and downloadable; search covers the chapters that explain them.
 6. **Check:** `python tools/site_prep.py && zensical build --strict && python tools/site_post.py site` (with the `site`
    extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with `--headless`, and `pre-commit run --files <files>`.
 
