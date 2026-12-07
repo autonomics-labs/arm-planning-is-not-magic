@@ -104,8 +104,21 @@ def test_mkdocs_yml_and_pages_workflow_are_wired_for_versioned_docs():
     # PyYAML parses bare `on:` as boolean True
     triggers = workflow[True]
     assert triggers["push"]["branches"] == ["master"]
-    assert any("v[" in pat for pat in triggers["push"]["tags"])
-    assert "startsWith(github.ref, 'refs/tags/v')" in workflow["jobs"]["deploy"]["if"]
+    assert "tags" not in triggers["push"]               # a tag pushed with GITHUB_TOKEN triggers nothing
+    assert "workflow_dispatch" in triggers              # Post-Merge starts the deploy after a release
+    assert workflow["jobs"]["deploy"]["if"] == "github.event_name != 'pull_request' && github.ref == 'refs/heads/master'"
+    assert workflow["concurrency"]["group"].endswith("|| 'deploy' }}")  # deploys queue, none runs twice at once
+    assert workflow["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+    # After it creates the tag, Post-Merge rebuilds the site on master, so /v1/ is the new release (after 1.3.0's
+    # merge, /v1/ showed 1.2.2 until a manual run).
+    post_merge = yaml.safe_load((ROOT / ".github" / "workflows" / "post-merge.yml").read_text(encoding="utf-8"))
+    release = post_merge["jobs"]["release"]
+    assert release["permissions"]["actions"] == "write"
+    runs = [step.get("run", "") for step in release["steps"]]
+    create = next(i for i, run in enumerate(runs) if "gh release create" in run)
+    dispatch = next(i for i, run in enumerate(runs) if "gh workflow run pages.yml" in run)
+    assert create < dispatch and "--ref master" in runs[dispatch]
 
     steps_run = "\n".join(s.get("run", "") for s in workflow["jobs"]["site"]["steps"])
     assert "tools/versioned_site.py" in steps_run

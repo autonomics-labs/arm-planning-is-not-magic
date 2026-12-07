@@ -171,9 +171,12 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                 url = base if rel == "." else f"{base}{rel}/"
                 page = browser.new_page(viewport={"width": 1200, "height": 900})
                 errors = []
-                # Only this site's own files count: third-party calls (e.g. Material's GitHub stats, which
-                # GitHub rate-limits) would make the check flaky. A broken CDN script still shows up as an
-                # uncaught exception, and resource failures are reported by URL below, not by console text.
+                # Only this site's own files are fetched, and only they count. Third-party calls (badges, the
+                # theme's GitHub stats, which GitHub rate-limits) used to load too, and one slow answer held
+                # "networkidle" open until goto timed out on the home page (Pages run 47916926317). A page that
+                # needs a third-party script still fails, with an exception; failures are reported by URL below.
+                page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base)
+                           else route.abort())
                 page.on("console", lambda msg: msg.type == "error"
                         and not msg.text.startswith("Failed to load resource")
                         and errors.append(f"console: {msg.text}"))
