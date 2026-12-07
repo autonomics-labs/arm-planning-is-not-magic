@@ -118,3 +118,15 @@ long link is missed that way.
 ## Documentation
 
 Every major new concept should have a matching doc in `docs/`. Follow the existing numbered format (e.g. `docs/12_my_concept.md`) and include an **Exercises** section at the end.
+
+### Figures and README media
+
+All images are generated from the code, never drawn by hand, so they stay true when the code changes:
+
+- **Course figures** (`docs/figures/*.png`): `python tools/make_figures.py` regenerates them; CI runs
+  `python tools/make_figures.py --check` and fails if a figure is stale.
+- **README screenshots and hero GIF** (`docs/assets/`): `python tools/capture_readme_media.py` replays the demos in
+  Meshcat inside a headless Chromium and captures the real terminal output of the commands the README names.
+  It needs `pip install playwright && python -m playwright install chromium` once, takes about a minute, and leaves
+  no Meshcat or browser process running. Rerun it when a demo's scene, the planners or a printed table change;
+  `--only hero|planners|terminal|controller` redoes one item.

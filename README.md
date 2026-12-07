@@ -11,15 +11,10 @@ by running, plotting and breaking every step yourself.**
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)
 
-<!-- TODO(owner): record the hero GIF from demos/00_start_here.py (Meshcat): the UR5 swinging 90° around the slab, pillar and sphere.
-     ~6 s loop, ~800 px wide, keep Meshcat's dark-grey background (reads well in light and dark mode).
-     Save as docs/assets/hero.gif and uncomment the line below. -->
-<!-- <img src="docs/assets/hero.gif" alt="A UR5 arm planning around three obstacles in the browser" width="800"> -->
+<img src="docs/assets/hero.gif" width="800"
+     alt="Animation captured from demos/00_start_here.py in the Meshcat browser viewer: a blue-and-grey UR5 arm starts beside a red slab, lifts its forearm up and over the slab and an orange pillar, and lowers to the goal on the other side, following its planned path drawn as a thin orange line.">
 
-<img src="docs/figures/05_sampling_planners.png" width="760"
-     alt="Four planners built from scratch in this repo (RRT, RRT-Connect, RRT*, PRM) solving the same 2-joint problem: each panel shows its search tree or roadmap, the path it found, and its path length and number of collision checks.">
-
-<sub>Four planners you build in chapter 05, solving the same problem. Same start, same goal, very different searches.</sub>
+<sub>The start-here demo, captured from Meshcat: the UR5 plans, smooths and times a 90° swing around three obstacles.</sub>
 
 </div>
 
@@ -57,7 +52,18 @@ anywhere without a wheel, use the Docker image (`cd docker && make build && make
 [docs/00_setup.md](docs/00_setup.md) explains every install extra and the Docker workflow.
 </details>
 
-### Your first plan, step by step
+## What you'll see
+
+Every picture is a real capture of this repo running (regenerate them with `python tools/capture_readme_media.py`).
+
+| | |
+|:---:|:---:|
+| [<img src="docs/assets/start_here_meshcat.png" width="400" alt="Meshcat view of the UR5 mid-motion, arm raised over a red slab, with its planned path drawn as an orange line">](demos/00_start_here.py)<br>**3D in your browser:** demo 00 mid-motion ([chapter 06](docs/06_path_smoothing.md)) | [<img src="docs/assets/planners_meshcat.png" width="400" alt="Meshcat view of the UR5 and a blue sphere obstacle, with four colored end-effector paths from RRT-Connect, RRT*, KPIECE1 and BKPIECE1">](demos/05_planners_meshcat.py)<br>**Four planners, one problem:** demo 05 overlays their paths ([chapter 05](docs/05_sampling_based_planning.md)) |
+| [<img src="docs/figures/01_cspace_2link_twin.png" width="400" alt="Left: a 2-link arm and two disks in the workspace. Right: the same scene in configuration space, where the disks become curved forbidden bands">](docs/01_configuration_space.md)<br>**A disk becomes a curved band** in C-space ([chapter 01](docs/01_configuration_space.md)) | [<img src="docs/figures/05_sampling_planners.png" width="400" alt="Four panels: RRT, RRT-Connect, RRT* and PRM search trees on the same 2-joint C-space, each with its path, length and collision-check count">](docs/05_sampling_based_planning.md)<br>**Watch the trees grow:** RRT, RRT-Connect, RRT\*, PRM from scratch ([chapter 05](docs/05_sampling_based_planning.md)) |
+| [<img src="docs/assets/compare_planners.png" width="400" alt="Terminal output: a table comparing from-scratch and OMPL planners by success rate, planning time, path length, waypoints and trajectory duration">](demos/05_compare_planners.py)<br>**Benchmarks you can rerun:** `python demos/05_compare_planners.py` ([chapter 05](docs/05_sampling_based_planning.md)) | [<img src="docs/assets/exercises_check.png" width="400" alt="Terminal output: an exercise check that first fails with the hint 'The step must be exactly step long' and then passes all six checks">](exercises/README.md)<br>**Exercises that answer back:** `python -m exercises check 05` ([exercises](exercises/README.md)) |
+| [<img src="docs/assets/tracking_controller.png" width="400" alt="Two plots of joint tracking error over time: about 0.03 degrees with feedforward, up to 0.56 degrees without">](demos/10_tracking_controller.py)<br>**Break it and measure:** feedforward on vs off ([chapter 10](docs/10_controllers_and_execution.md)) | [<img src="docs/figures/08_toppra_phase_profile.png" width="400" alt="Left: TOPP-RA's path speed along a path, timed as one smooth curve versus stopping at each waypoint. Right: the resulting joint velocities staying inside the plus and minus v_max lines">](docs/08_toppra.md)<br>**Time-optimal timing, visualized:** TOPP-RA ([chapter 08](docs/08_toppra.md)) |
+
+## Your first plan, step by step
 
 ```python
 import numpy as np
