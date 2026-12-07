@@ -67,7 +67,7 @@ For an intensive unit inside a larger robotics course: about 3 hours of class pl
 | 1. Spaces and kinematics | 00, 01, 02, 03 | Lab setup (below); notebooks 01–02; demo 03 | Exercises 01, 02, 03 | — |
 | 2. Collision and planning | 04, 05 (A3 optional) | Notebooks 04–05; `05_compare_planners.py`; the "Break it" boxes in 04 and 05 | Exercises 04, 05 | Open `fewest-checks` and `shortest-path` |
 | 3. From path to trajectory | 06, 07, 08, 09 | Demo 07 (`--mode`, `--shortcut-iterations`); notebooks 08–09 | Exercises 06, 07, 08, 09 | Open `fastest-trajectory`; planning challenges due |
-| 4. Execution, wrap-up | 10 (A1, A2 optional) | Demo 10 with `--no-feedforward`, `--waypoint-dt`, `--latency` | Exercise 10; final project or quiz | Timing challenge due |
+| 4. Execution, wrap-up | 10 (A1, A2 optional) | Demo 10 with `--no-feedforward`, `--waypoint-dt`, `--latency` | Exercise 10; final project ([the optional capstone](capstone.md) fits) or quiz | Timing challenge due |
 
 **What to skip if time is short:**
 
@@ -155,6 +155,9 @@ setup) or a separate account, not on your own login.
 
 ### 4. Final project (~35 %), pick one
 
+- **The capstone.** Pick, carry and place a cup (`python -m exercises capstone`, [rules](capstone.md)): about 2–3 h,
+  scored against par on seeded scene variants. For a project grade, ask for the no-spill badge (the cup tilts at most
+  10° on every seed) and a one-page write-up of which stage cost the most time.
 - **Contribute to the course.** Solve one of the open
   [good first issues](https://github.com/autonomics-labs/arm-planning-is-not-magic/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
   (a capsule obstacle, new OMPL planners, a new challenge, a figure, tests) and open a pull request. CI and code

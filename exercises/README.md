@@ -76,3 +76,19 @@ fastest-trajectory   duration [s]               5.90       2.25
 
 "Par" is the repo's own reference entry (`solutions/my_challenges.py`). The rules live in
 [`challenges.py`](challenges.py).
+
+## Capstone (optional): pick a cup off a shelf
+
+After chapter 10, `my_capstone.py` chains every chapter into one task: pick a cup off a shelf and put it on a side
+table. You write three helpers (the held cup as a collision object, straight-line moves by IK, and choosing an IK
+branch for the grasp), each with its own checks, then chain them into `pick_and_place`. The referee times your motion,
+runs it through chapter 10's controller and checks what the arm *actually* does. It is scored like the challenges
+(median of 3 scene variants, same JSON). Par spills the cup: keep it upright and you earn the no-spill badge.
+
+```bash
+python -m exercises capstone                  # your helpers' checks, then the scoreboard
+python -m exercises capstone --scene-seed 0   # practise on the public scene only
+```
+
+The task, the rules and hints for each stage: [`docs/capstone.md`](../docs/capstone.md). The referee:
+[`capstone.py`](capstone.py).
