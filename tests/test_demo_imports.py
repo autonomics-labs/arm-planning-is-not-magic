@@ -21,8 +21,8 @@ import importlib
 import sys
 import types
 from unittest.mock import MagicMock, patch
-import pytest
 
+import pytest
 
 # ---------------------------------------------------------------------------
 # Heavy-dep mocks

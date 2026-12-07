@@ -172,4 +172,3 @@ Next phases:
 * `planners/` → OMPL-style algorithms
 * `timing/` → TOPP-RA and Ruckig
 * `demos/` → experiments
-
