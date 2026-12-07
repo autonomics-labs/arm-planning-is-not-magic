@@ -24,6 +24,7 @@ import posixpath
 import re
 import shutil
 from pathlib import Path
+from urllib.parse import quote
 
 REPO_URL = "https://github.com/autonomics-labs/arm-planning-is-not-magic"
 ROOT = Path(__file__).resolve().parents[1]
@@ -192,11 +193,33 @@ def _normalize_lists(markdown: str) -> str:
     return "\n".join(out)
 
 
+_CHAPTER = re.compile(r"^(\d\d|A\d)_[a-z0-9_]+\.md$")
+_FOOTER = "\n---\n\n**Previous:**"
+
+
+def add_feedback(markdown: str, page_src: str) -> str:
+    """A chapter or appendix gets two ways to tell us how it went, just above its Previous/Next footer.
+
+    Questions go to Discussions → Lessons; "this is wrong or unclear" opens the lesson-feedback issue form with the
+    chapter filled in. Nothing is sent unless the reader posts it.
+    """
+    if not _CHAPTER.match(page_src):
+        return markdown
+    report = f"{REPO_URL}/issues/new?template=lesson.yml&where={quote('docs/' + page_src, safe='')}"
+    block = ('\n!!! question "Was this chapter clear?"\n'
+             f"    Stuck on something? [Ask in Lessons]({REPO_URL}/discussions/categories/lessons). "
+             f"Found something wrong or unclear? [Tell us here]({report}): it's the most useful feedback a course "
+             "gets.\n")
+    at = markdown.rfind(_FOOTER)
+    return markdown[:at] + block + markdown[at:] if at != -1 else markdown.rstrip("\n") + "\n" + block
+
+
 def adapt(markdown: str, page_src: str) -> str:
     """Everything a GitHub-first Markdown page needs to read the same on the site."""
     markdown = _rewrite(markdown, page_src)
     markdown = _normalize_lists(markdown)
     markdown = _alerts_to_admonitions(markdown)
+    markdown = add_feedback(markdown, page_src)
     return re.sub(r"<details>", '<details markdown="1">', markdown)
 
 

@@ -148,3 +148,13 @@ def test_pin_third_party_handles_self_closing_tags(monkeypatch):
     monkeypatch.setitem(post.THIRD_PARTY, "https://cdn.example.org/x.css", "sha384-abc")
     out = post.pin_third_party('<link rel="stylesheet" href="https://cdn.example.org/x.css" />', "page.html")
     assert out == '<link rel="stylesheet" href="https://cdn.example.org/x.css" integrity="sha384-abc" crossorigin="anonymous"/>'
+
+
+# --- feedback links (docs-platform E5) --------------------------------------
+
+def test_chapters_get_a_feedback_box_above_their_footer_and_other_pages_dont():
+    page = "# 08 TOPP-RA\n\nText.\n\n---\n\n**Previous:** [07](07_x.md)"
+    out = prep.add_feedback(page, "08_toppra.md")
+    assert out.index('!!! question "Was this chapter clear?"') < out.index("**Previous:**")
+    assert "issues/new?template=lesson.yml&where=docs%2F08_toppra.md" in out
+    assert prep.add_feedback(page, "glossary.md") == page
