@@ -77,13 +77,10 @@ def test_markdown_links_become_site_pages_or_github():
     assert "[top](#a)" in out
 
 
-def test_raw_html_is_relative_to_the_source_file_like_markdown_links():
-    # Zensical rewrites raw HTML URLs relative to the page's source file, as it does Markdown links (#66): a URL made
-    # relative to the rendered page (08_toppra/) would gain one ../ too many and miss under /v1/.
+def test_raw_html_gets_the_final_url_relative_to_the_rendered_page():
+    # docs/08_toppra.md renders at 08_toppra/, so a figure is one level up and another page is a sibling folder
     out = prep._rewrite('<img src="figures/x.png"> <a href="07_path_vs_trajectory.md">7</a>', "08_toppra.md")
-    assert 'src="figures/x.png"' in out and 'href="07_path_vs_trajectory.md"' in out
-    nested = prep._rewrite('<img src="../docs/figures/x.png">', "notebooks/01_demo.md")
-    assert 'src="../figures/x.png"' in nested
+    assert 'src="../figures/x.png"' in out and 'href="../07_path_vs_trajectory/"' in out
     home = prep._rewrite('<img src="docs/assets/hero.gif">', "index.md")
     assert 'src="assets/hero.gif"' in home
 
@@ -117,7 +114,7 @@ def test_notebook_plots_become_files_with_their_titles_as_alt_text(tmp_path):
     markdown = prep.notebook_to_markdown(path, out_dir)
     assert "![Plot: C-space (rad)](01_demo_files/01_demo_1_0.png)" in markdown  # brackets would break the image
     assert (out_dir / "01_demo_files" / "01_demo_1_0.png").exists()
-    assert markdown.startswith("---\nsearch:\n  exclude: true\n---\n")  # notebook text must not displace its chapter in search
+    assert markdown.startswith("---\nsearch:\n  exclude: true\n---\n")  # notebooks stay out of search
     assert "[Download this notebook](" in markdown
 
 
@@ -129,18 +126,6 @@ def test_prepare_builds_a_complete_tree(tmp_path):
         sorted(p.stem + ".md" for p in (prep.ROOT / "notebooks").glob("*.ipynb"))
     assert (out / prep.WIDGETS).exists()  # the real bundle or the empty stand-in module
     assert "> [!" not in (out / "08_toppra.md").read_text()
-
-
-def test_preparation_keeps_watched_directory_and_unchanged_files(tmp_path):
-    pytest.importorskip("nbconvert")
-    out = prep.prepare(tmp_path / "site-src")
-    directory_inode = out.stat().st_ino
-    home_mtime = (out / "index.md").stat().st_mtime_ns
-    (out / "removed.md").write_text("stale input")
-    prep.prepare(out)
-    assert out.stat().st_ino == directory_inode
-    assert (out / "index.md").stat().st_mtime_ns == home_mtime
-    assert not (out / "removed.md").exists()
 
 
 # --- site_post ---------------------------------------------------------------

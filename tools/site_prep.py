@@ -34,7 +34,11 @@ DEFAULT_OUT = ROOT / "build" / "site-src"
 EXTRA_PAGES = {"README.md": "index.md", "exercises/README.md": "exercises.md"}
 NOTEBOOK_DIR = "notebooks"
 WIDGETS = "assets/widgets/widgets.js"
-NOTEBOOK_SEARCH_BOOST = 0.5  # rank notebook pages below the chapter they accompany
+# Notebook pages stay out of search. A notebook repeats its chapter's terms in code and printouts, so its page
+# competed with the chapter that teaches the idea, and its code was a third of the index every page downloads.
+# Without them (measured on the v1.3 site): index 165 -> 113 kB gzipped; tools/search_eval.py top-1 65 % -> 75 %,
+# MRR 0.81 -> 0.87. Each notebook is one click from its chapter. Theme-specific front matter; other engines ignore it.
+NOTEBOOK_FRONT_MATTER = "---\nsearch:\n  exclude: true\n---\n\n"
 
 _LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
 _ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
@@ -280,7 +284,7 @@ def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
     source = f"{REPO_URL}/blob/{ref}/{NOTEBOOK_DIR}/{path.name}"
     # A notebook repeats its chapter's terms in code and printouts, so without this its page outranks the chapter
     # that teaches the idea (tools/search_eval.py measures it). Theme-specific front matter; other engines ignore it.
-    front_matter = f"---\nsearch:\n  boost: {NOTEBOOK_SEARCH_BOOST}\n---\n\n"
+    front_matter = NOTEBOOK_FRONT_MATTER
     return f"{front_matter}[Download this notebook]({source}){{ .md-button }}\n\n{body}"
 
 
