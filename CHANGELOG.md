@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+
+## [0.6.1] - 2026-12-07
+
+- Repair and re-execute all four notebooks with saved plot outputs, correct link-based C-obstacles and waypoint-preserving Ruckig exercises, add Colab setup and notebook execution CI, and cover geometry/rendering regressions (#37).
+- Correct OPW/UR5 accuracy claims in doc 02 and notebook 02 with measured position errors and independent FK validation; keep the IK solver replacement pending (#33, documentation only).
+
+
+## [0.6.0] - 2026-12-07
+
+- Consolidate all real OMPL planners into `planners/ompl.py` (`PLANNERS`, `OMPLPlanner`, `benchmark`, `compute_path_length`) with `ompl.util.RNG.setSeed` support and drop the fake `BiTRRT`/`EST` classes (#35)
+- Wire Demo 08's drawn obstacles into `ShapeCollisionManager` and print the live Meshcat `viz.url` in Demos 09 and 10 (#41)
+
+
+## [0.5.0] - 2026-12-07
+
+- Add Code of Conduct, CITATION.cff and issue forms; fill in the LICENSE holder; fix CHANGELOG ordering and add the missing 0.3.0 section (#44)
+- One-line install `pip install -e ".[all]"` with OMPL from pip wheels; new planning/all/notebooks extras, scipy declared, PyBullet optional; setup guide and Docker docs/Makefile fixed; CI runs the full suite with OMPL on Linux (3.10-3.13) and macOS (#34)
+
+
 ## [0.4.0] - 2026-12-07
 
 - Post-merge only bumps for a checked version box, fails on more than one, and pushes the bump commit and tag atomically (#24)
@@ -36,6 +57,23 @@ All notable changes to this project will be documented in this file.
 - Vectorize `JointStateSpace.discretize` and scalarize `JointStateSpace.within_limits` and `UR5RobotModel.distance` (#23)
 
 
+## [0.3.0] - 2026-06-03
+
+- Add MeshcatVisualizer with FK, trajectory replay, color-coded trails, and link label support
+- Add link_transforms() to URDFKinematics for per-link forward kinematics
+- Add demo 08: basic meshcat browser visualization
+- Add demo 09: collision-aware planning with meshcat
+- Add demo 10: multi-planner comparison with --execute flag and immediate per-planner feedback
+- Fix RRT paths via pre-TOPP-RA shortcut smoothing (200 iterations)
+- Fix approximate OMPL solutions rejected via hasExactSolution() check
+- Fix RRT* with goal_bias=0.2 and 4x timeout multiplier for single-tree planners
+- Fix lazy-load PyBullet/Meshcat visualizers to suppress pybullet banner at import
+- Fix planner typos: OMPLESTPLanner -> OMPLESTPlanner, OMPLKPiece1Planner -> OMPLKPIECE1Planner
+- Fix API call bugs in demos 04, 08, 09
+- Fix Docker setup: meshcat ports, mesa-utils, matplotlib TkAgg backend, docker-compose version field
+- Add API contract and demo smoke tests
+
+
 ## [0.2.2] - 2026-05-31
 
 - Fix OMPL Python bindings compatibility for Ubuntu 22.04 system package
@@ -60,7 +98,7 @@ All notable changes to this project will be documented in this file.
 - Post-merge workflow supports manual retrigger via workflow_dispatch
 
 
-## [Unreleased]
+## [0.1.0] - 2026-05-30
 
 ### Changed
 - Refactored all 7 OMPL planners to inherit `BaseOMPLPlanner` — each planner is now ~20 lines focused on the algorithm, not boilerplate
