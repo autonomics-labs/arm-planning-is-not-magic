@@ -26,11 +26,15 @@ jobs:
       - run: pre-commit run --all-files --show-diff-on-failure
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        os: [ubuntu-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - os: macos-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -38,9 +42,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[test]"
-      - name: Run tests (excluding OMPL)
-        run: pytest tests/ -m "not ompl" -v --cov --cov-report=term-missing:skip-covered
+      # The documented one-line install (docs/00_setup.md), so CI proves it works.
+      - run: pip install -e ".[all,test]"
+      - name: Run tests (including OMPL)
+        run: pytest tests/ -v --cov --cov-report=term-missing:skip-covered
       - name: Coverage summary
         if: always()
         run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
