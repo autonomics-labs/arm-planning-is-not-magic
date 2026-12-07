@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.2.2] - 2026-12-07
+
 Two maintenance fixes: a submitted leaderboard entry is now re-scored inside a sandbox instead of on the maintainer's machine, and the macOS tests run in their own workflow, so a shortage of GitHub's macOS runners can no longer stop a release. Nothing in the course changes.
 
 - **Leaderboard entries run in a sandbox (`tools/sandbox.py`):** `tools/validate_challenge.py --entry` re-scores an entry by running the learner's code, and it used to run it on the maintainer's machine, where it could read and write files and use the network. The entry, and par, now run in a throwaway Docker container: no network, a read-only copy of the course's tracked files, writable space only in memory, no Linux capabilities, the maintainer's user id, limits on memory (with no swap on top), CPUs, processes and output, and the container removed when it times out or is interrupted. Its result comes back on its output, so nothing it leaves on disk is read on the host, and its own messages stay out of the report. Build the course's image with `cd docker && docker compose build`, then pass `--sandbox-image` or set `SANDBOX_IMAGE`. **Changed:** without a sandbox, re-scoring an entry now refuses to run it; `--unsafe-host` runs it on your machine, for code you have read. Checking only an entry's format (`--schema-only`) runs no submitted code and works as before. CONTRIBUTING's new "Running the monthly challenge (maintainers)" section has the steps.
