@@ -766,5 +766,3 @@ class ShapeCollisionManager(CollisionManager):
     def clear_log(self):
         """Clear the collision log."""
         self.collision_log.clear()
-
-
