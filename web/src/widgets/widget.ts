@@ -4,7 +4,7 @@
  * (cancelled when the element leaves the page), and attribute changes applied only while connected.
  */
 import type { Vec2 } from "../core/planar2link";
-import { followPageScheme } from "./page-theme";
+import { followPageScheme, tapToEdit } from "./page-theme";
 
 // Node (vitest without jsdom, SSR) has no HTMLElement: the module must still load there.
 const BaseElement: typeof HTMLElement =
@@ -13,6 +13,7 @@ const BaseElement: typeof HTMLElement =
 export abstract class Widget extends BaseElement {
   protected readonly root: ShadowRoot = this.attachShadow({ mode: "open" });
   private stopTheme: () => void = () => {};
+  private stopTapToEdit: () => void = () => {};
   private frameId: number | null = null;
 
   /** Read the data-* attributes, recompute and redraw: on connect and on each attribute change while connected. */
@@ -24,11 +25,13 @@ export abstract class Widget extends BaseElement {
 
   connectedCallback(): void {
     this.stopTheme = followPageScheme(this, () => this.themeChanged());
+    this.stopTapToEdit = tapToEdit(this.root);  // touch screens: tap a plot to drag on it, tap elsewhere to scroll
     this.refresh();
   }
 
   disconnectedCallback(): void {
     this.stopTheme();
+    this.stopTapToEdit();
     if (this.frameId !== null) cancelAnimationFrame(this.frameId);
     this.frameId = null;
     this.stop();

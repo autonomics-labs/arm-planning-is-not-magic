@@ -165,3 +165,56 @@ describe("widget lifecycle", () => {
     cancel.mockRestore();
   });
 });
+
+describe("tapToEdit (touch screens)", () => {
+  // jsdom has neither matchMedia nor pointer capture; a MouseEvent with pointerType "touch" stands in for a finger.
+  const touch = (target: EventTarget, type: string, x: number, y: number) =>
+    target.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, composed: true }),
+      { pointerType: "touch", pointerId: 1 }));
+
+  beforeAll(() => {
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    for (const name of ["setPointerCapture", "releasePointerCapture"]) proto[name] ??= () => {};
+    proto.hasPointerCapture ??= () => false;
+  });
+
+  it("a tap on a plot lets it take every drag (chip shown); a drag doesn't; a tap elsewhere hands scrolling back", () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("coarse"), media: query, addEventListener() {}, removeEventListener() {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      document.body.innerHTML = `<cspace-twin></cspace-twin><p id="outside">text</p>`;
+      const el = document.querySelector("cspace-twin")!;
+      const ws = el.shadowRoot!.getElementById("ws-canvas")!;
+      const chip = ws.nextElementSibling as HTMLElement;
+      expect(chip.className).toBe("edit-chip");
+      expect(chip.hidden).toBe(true);
+
+      touch(ws, "pointerdown", 100, 100);
+      touch(ws, "pointerup", 100, 160);            // a 60 px swipe: not a tap
+      expect(ws.hasAttribute("data-editing")).toBe(false);
+
+      touch(ws, "pointerdown", 100, 100);
+      touch(ws, "pointerup", 103, 102);            // a tap
+      expect(ws.hasAttribute("data-editing")).toBe(true);
+      expect(chip.hidden).toBe(false);
+
+      touch(document.getElementById("outside")!, "pointerdown", 5, 5);
+      expect(ws.hasAttribute("data-editing")).toBe(false);
+      expect(chip.hidden).toBe(true);
+
+      document.body.innerHTML = "";                // leaving the page removes the chip again
+      expect(el.shadowRoot!.querySelector(".edit-chip")).toBeNull();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("changes nothing for a mouse or pen (no coarse pointer)", () => {
+    document.body.innerHTML = `<edge-tunnel></edge-tunnel>`;
+    const root = document.querySelector("edge-tunnel")!.shadowRoot!;
+    expect(root.querySelector(".edit-chip")).toBeNull();
+    document.body.innerHTML = "";
+  });
+});

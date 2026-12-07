@@ -178,6 +178,7 @@ export const WIDGET_CSS = `
     gap: 12px;
   }
   .panel {
+    position: relative;   /* anchors the touch "Editing" chip */
     background: var(--w-surface);
     border: 1px solid var(--w-border);
     border-radius: 8px;
@@ -229,11 +230,19 @@ export const WIDGET_CSS = `
     accent-color: var(--w-accent);
     cursor: pointer;
   }
-  /* Touch screens: vertical swipes over a plot scroll the page instead of trapping it. */
+  /* Touch screens: vertical swipes over a plot scroll the page instead of trapping it, until the reader taps the
+     plot (tapToEdit): then it takes every drag, with an outline and an "Editing" chip, until a tap elsewhere. */
   @media (pointer: coarse) {
     canvas { touch-action: pan-y; }
+    canvas[data-editing] { touch-action: none; outline: 2px solid var(--w-accent); outline-offset: 2px; }
     input[type="range"] { min-height: 32px; }
   }
+  .edit-chip {
+    position: absolute; left: 14px; top: 2.3em; z-index: 1; pointer-events: none;
+    padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+    background: var(--w-accent); color: var(--w-bg);
+  }
+  .edit-chip[hidden] { display: none; }
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -300,6 +309,51 @@ export const WIDGET_CSS = `
     * { transition: none !important; animation: none !important; }
   }
 `;
+
+/**
+ * Touch screens (coarse pointers): an interactive plot lets vertical swipes scroll the page (CSS touch-action: pan-y)
+ * until the reader TAPS it. After that tap it takes every drag, vertical ones included (touch-action: none), shows an
+ * outline and an "Editing · tap outside to scroll" chip, and keeps doing so until a tap anywhere else gives the page
+ * its scrolling back. Without this, a vertical drag on a phone scrolled the page and moved the obstacle only part of
+ * the way. Mouse, pen and keyboard are unaffected. Applies to every `canvas[role="application"]` in `root`; returns
+ * a function that undoes it (call it when the widget leaves the page).
+ */
+export function tapToEdit(root: ShadowRoot): () => void {
+  if (typeof matchMedia !== "function" || !matchMedia("(pointer: coarse)").matches) return () => {};
+  const undo: (() => void)[] = [];
+  for (const canvas of root.querySelectorAll<HTMLCanvasElement>('canvas[role="application"]')) {
+    const chip = document.createElement("span");
+    chip.className = "edit-chip";
+    chip.setAttribute("role", "status");
+    chip.hidden = true;
+    chip.textContent = "Editing · tap outside to scroll";
+    canvas.insertAdjacentElement("afterend", chip);
+    const editing = (on: boolean) => {
+      canvas.toggleAttribute("data-editing", on);
+      chip.hidden = !on;
+    };
+    let start: [number, number] | null = null;
+    const down = (e: PointerEvent) => { start = e.pointerType === "touch" ? [e.clientX, e.clientY] : null; };
+    const up = (e: PointerEvent) => {
+      if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 10) editing(true);  // a tap, not a drag
+      start = null;
+    };
+    const elsewhere = (e: Event) => {
+      if (canvas.hasAttribute("data-editing") && !e.composedPath().includes(canvas)) editing(false);
+    };
+    canvas.addEventListener("pointerdown", down);
+    canvas.addEventListener("pointerup", up);
+    document.addEventListener("pointerdown", elsewhere, true);
+    undo.push(() => {
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointerup", up);
+      document.removeEventListener("pointerdown", elsewhere, true);
+      editing(false);
+      chip.remove();
+    });
+  }
+  return () => undo.forEach((f) => f());
+}
 
 /**
  * Speaks into a polite live region, but only once the message has been stable for `delayMs` and only if it
