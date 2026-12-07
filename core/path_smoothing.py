@@ -2,9 +2,15 @@
 
 This module provides functions to smooth jagged paths from sampling-based
 planners (RRT, PRM, etc.) to produce smoother, more natural robot motions.
+
+The default pipeline (see ``smooth_path``) is:
+    shortcut the zig-zag -> fit a smooth curve -> check that curve against
+    collisions and joint limits -> fall back to the polyline if it fails.
+Feed the result to ``ToppraTimeParameterizer`` and the robot sweeps through
+wide, rounded corners instead of stopping at each waypoint.
 """
 
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 from scipy import interpolate
@@ -124,8 +130,8 @@ def spline_smoothing(
     path_array = _path_array(path)
     n_waypoints, dof = path_array.shape
 
-    if n_waypoints < 4:
-        # Not enough points for spline, use linear interpolation
+    if n_waypoints < 3:
+        # Two points define only a straight line.
         t_original = np.linspace(0, 1, n_waypoints)
         t_new = np.linspace(0, 1, num_points)
         smoothed = np.zeros((num_points, dof))
@@ -139,13 +145,14 @@ def spline_smoothing(
 
     t_original = distances / distances[-1]
 
-    # Fit B-spline to each joint
+    # Fit a B-spline to each joint. Cubic needs 4 points; a shortcut often leaves
+    # only 3, and a quadratic through them still rounds the middle corner.
+    degree = min(3, n_waypoints - 1)
     t_new = np.linspace(0, 1, num_points)
     smoothed = np.zeros((num_points, dof))
 
     for j in range(dof):
-        # Create B-spline representation
-        tck = interpolate.splrep(t_original, path_array[:, j], s=smoothing_factor, k=3)
+        tck = interpolate.splrep(t_original, path_array[:, j], s=smoothing_factor, k=degree)
         smoothed[:, j] = interpolate.splev(t_new, tck)
 
     smoothed[0], smoothed[-1] = path_array[0], path_array[-1]
@@ -158,41 +165,66 @@ def smooth_path(
     shortcut_iterations: int = 50,
     spline_points: int = 100,
     step_size: float = 0.05,
+    joint_limits: Optional[Tuple[np.ndarray, np.ndarray]] = None,
 ) -> np.ndarray:
     """
-    Full path smoothing pipeline: shortcut + spline smoothing.
+    Full path smoothing pipeline: shortcut, then a checked smooth curve.
+
+    A spline through the shortcut waypoints rounds every corner, which is what
+    lets the robot keep moving through them. But rounding a corner means leaving
+    the straight segments the planner checked: the curve can bulge into an
+    obstacle or past a joint limit. So the curve is checked again, and if any
+    part of it is invalid we fall back to the (already valid) polyline.
 
     Args:
         path: Original path from planner
-        collision_check: Collision checking function (optional, for shortcutting)
+        collision_check: Returns True if a configuration is in collision
+            (optional; used for shortcutting and for checking the curve)
         shortcut_iterations: Number of shortcut smoothing iterations
         spline_points: Number of points in final smoothed path
         step_size: Step size for collision checking
+        joint_limits: Optional ``(lower, upper)`` arrays, e.g.
+            ``robot.joint_limits()``; the curve must stay inside them
 
     Returns:
-        Smoothed path as numpy array. If smoothing introduces a collision,
+        Smoothed path as numpy array. If the curve hits an obstacle or a limit,
         return a piecewise-linear fallback that preserves the original corners.
         The fallback may contain more than spline_points samples to preserve
         corners and the requested collision-checking resolution.
 
     Raises:
-        ValueError: If neither the candidate nor original path is clear at
+        ValueError: If neither the candidate nor original path is valid at
             step_size resolution, or if the input is empty/nonfinite.
     """
     _validate_step_size(step_size)
     path = _path_array(path)
-    # Step 1: Shortcut smoothing (if collision checker provided)
-    if collision_check is not None and shortcut_iterations > 0:
-        path = shortcut_smoothing(path, collision_check, shortcut_iterations, step_size)
+    is_invalid = _validity_check(collision_check, joint_limits)
 
-    # Step 2: Spline smoothing
+    # Step 1: Shortcut smoothing (needs a collision checker to know what's allowed)
+    if collision_check is not None and shortcut_iterations > 0:
+        path = shortcut_smoothing(path, is_invalid, shortcut_iterations, step_size)
+
+    # Step 2: Fit a smooth curve through the remaining waypoints
     smoothed = spline_smoothing(path, spline_points)
 
-    # Step 3: If collision checker provided, verify and fix any collisions
-    if collision_check is not None:
-        smoothed = _fix_collisions(smoothed, collision_check, path, step_size)
+    # Step 3: Check the curve itself; fall back to the polyline if it is invalid
+    if is_invalid is not None:
+        smoothed = _fix_collisions(smoothed, is_invalid, path, step_size)
 
     return smoothed
+
+
+def _validity_check(collision_check, joint_limits):
+    """Combine collision checking and joint limits into one 'is invalid?' test."""
+    if joint_limits is None:
+        return collision_check
+    lower, upper = (np.asarray(limit, dtype=float) for limit in joint_limits)
+
+    def is_invalid(q):
+        outside_limits = np.any(q < lower) or np.any(q > upper)
+        return outside_limits or (collision_check is not None and collision_check(q))
+
+    return is_invalid
 
 
 def _fix_collisions(

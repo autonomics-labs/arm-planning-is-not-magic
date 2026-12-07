@@ -213,7 +213,8 @@ def test_toppra_preserves_joint_limits_and_every_polyline_corner():
     path = np.zeros((4, 6))
     path[:, 0] = [2.5, 2.5, hi[0], hi[0]]
     path[:, 1] = [0., 1., 1., 0.]
-    t, q = ToppraTimeParameterizer(np.ones(6), np.ones(6), n_samples=200).compute(path)
+    t, q = ToppraTimeParameterizer(np.ones(6), np.ones(6), n_samples=200,
+                                   mode="stop_at_waypoints").compute(path)
     assert np.all(q >= lo-1e-9) and np.all(q <= hi+1e-9)
     assert np.all(np.diff(t) > 0)
     for corner in path:
@@ -226,7 +227,8 @@ def test_toppra_preserves_joint_limits_and_every_polyline_corner():
 @skip_toppra
 def test_toppra_preserves_corners_even_when_sample_budget_is_small():
     path = np.array([[0., 0.], [0., 1.], [1., 1.], [1., 0.]])
-    t, q = ToppraTimeParameterizer(np.ones(2), np.ones(2), n_samples=2).compute(path)
+    t, q = ToppraTimeParameterizer(np.ones(2), np.ones(2), n_samples=2,
+                                   mode="stop_at_waypoints").compute(path)
     assert len(t) == len(path)
     np.testing.assert_array_equal(q, path)
 
@@ -235,12 +237,92 @@ def test_toppra_preserves_corners_even_when_sample_budget_is_small():
 def test_toppra_segment_timing_respects_velocity_and_acceleration_limits():
     path = np.array([[0., 0.], [.3, -.7], [.1, .2]])
     v, a = np.array([.5, 1.]), np.array([.8, 1.2])
-    t, q = ToppraTimeParameterizer(v, a, n_samples=2000).compute(path)
+    t, q = ToppraTimeParameterizer(v, a, n_samples=2000, mode="stop_at_waypoints").compute(path)
     dt = np.diff(t)
     velocity = np.diff(q, axis=0) / dt[:, None]
     acceleration = np.diff(velocity, axis=0) / ((dt[:-1]+dt[1:])/2)[:, None]
     assert np.all(np.abs(velocity) <= v*1.01)
     assert np.all(np.abs(acceleration) <= a*1.01)
+
+
+# ---------------------------------------------------------------------------
+# TOPP-RA modes: one smooth curve (default) vs. a full stop at every waypoint
+# ---------------------------------------------------------------------------
+
+# A quarter circle sampled at 40 waypoints: geometrically smooth, but a polyline.
+ARC = np.column_stack([np.cos(np.linspace(0, np.pi/2, 40)), np.sin(np.linspace(0, np.pi/2, 40))])
+
+
+def _speeds(t, q):
+    return np.linalg.norm(np.diff(q, axis=0), axis=1) / np.diff(t)
+
+
+def _distance_to_polyline(q, polyline):
+    best = np.inf
+    for a, b in zip(polyline, polyline[1:]):
+        u = np.clip(np.dot(q - a, b - a) / np.dot(b - a, b - a), 0, 1)
+        best = min(best, np.linalg.norm(q - (a + u*(b - a))))
+    return best
+
+
+@skip_toppra
+def test_toppra_default_keeps_moving_through_waypoints():
+    """Regression for #43: the default must not stop at each of the 40 waypoints."""
+    t, q = ToppraTimeParameterizer(np.ones(2), np.ones(2), n_samples=400).compute(ARC)
+    t_stop, _ = ToppraTimeParameterizer(np.ones(2), np.ones(2), n_samples=400,
+                                        mode="stop_at_waypoints").compute(ARC)
+    speeds = _speeds(t, q)
+    interior = speeds[len(speeds)//4: -len(speeds)//4]  # skip the start/stop ramps
+    assert interior.min() > 0.5, "the robot should cruise through the waypoints"
+    assert t[-1] < 0.3 * t_stop[-1], "40 full stops must cost far more time than none"
+
+
+@skip_toppra
+def test_toppra_smooth_mode_respects_velocity_and_acceleration_limits():
+    v, a = np.array([.5, 1.]), np.array([.8, 1.2])
+    t, q = ToppraTimeParameterizer(v, a, n_samples=2000).compute(ARC)
+    dt = np.diff(t)
+    velocity = np.diff(q, axis=0) / dt[:, None]
+    acceleration = np.diff(velocity, axis=0) / ((dt[:-1]+dt[1:])/2)[:, None]
+    assert np.all(np.abs(velocity) <= v*1.02)
+    assert np.all(np.abs(acceleration) <= a*1.05)
+
+
+@skip_toppra
+def test_toppra_smooth_mode_stays_on_a_sharp_polyline():
+    """Refinement pins the curve: a sharp corner is rounded by only ~max_deviation."""
+    corner = np.array([[0., 0.], [1., 0.], [1., 1.]])
+    tp = ToppraTimeParameterizer(np.ones(2), np.ones(2), n_samples=2000)
+    _, q = tp.compute(corner)
+    worst = max(_distance_to_polyline(p, corner) for p in q)
+    assert worst < 1.5 * tp.max_deviation
+    assert np.all(q >= corner.min(axis=0) - 1.5*tp.max_deviation)
+    assert np.all(q <= corner.max(axis=0) + 1.5*tp.max_deviation)
+
+
+@skip_toppra
+def test_toppra_rejects_unknown_mode():
+    with pytest.raises(ValueError, match="mode"):
+        ToppraTimeParameterizer(V_MAX, A_MAX, mode="fast")
+
+
+@skip_toppra
+def test_default_pipeline_smooth_path_then_toppra():
+    """#43 pipeline: shortcut -> checked smooth curve -> one TOPP-RA solve."""
+    from core.path_smoothing import smooth_path
+
+    zigzag = np.array([[0., 0.], [.5, .4], [1., -.1], [1.5, .5], [2., 0.]])
+    lower, upper = np.array([-.2, -.3]), np.array([2.1, .6])
+    curve = smooth_path(zigzag, collision_check=lambda q: False, shortcut_iterations=0,
+                        joint_limits=(lower, upper))
+    t, q = ToppraTimeParameterizer(np.ones(2), np.ones(2), n_samples=500).compute(curve)
+    # The #43 bug: timing these 100 curve samples with a stop at each one took ~10x longer.
+    t_stop, _ = ToppraTimeParameterizer(np.ones(2), np.ones(2),
+                                        mode="stop_at_waypoints").compute(curve)
+    assert np.all(q >= lower) and np.all(q <= upper)
+    speeds = _speeds(t, q)
+    assert speeds[len(speeds)//10: -len(speeds)//10].min() > 0.1, "no full stop mid-path"
+    assert t[-1] < 0.25 * t_stop[-1]
 
 
 @skip_ruckig
@@ -302,23 +384,13 @@ def test_ruckig_stationary_path_has_one_sample():
 
 
 @skip_ruckig
-def test_ruckig_invalid_dt_rejected_in_bounded_subprocess():
-    import subprocess
-    import sys
-
-    code = '''
-import numpy as np
-from parameterization import RuckigTimeParameterizer
-r = RuckigTimeParameterizer(np.ones(1), np.ones(1), np.ones(1))
-for dt in [0, -.1, np.nan, np.inf, -np.inf]:
-    try:
+@pytest.mark.parametrize('dt', [0, -.1, np.nan, np.inf, -np.inf])
+def test_ruckig_rejects_invalid_dt(dt):
+    # Before #17 a bad dt could spin the Ruckig update loop forever. The loop is gone,
+    # so this runs in-process; pytest-timeout (pyproject.toml) still bounds any regression.
+    r = RuckigTimeParameterizer(np.ones(1), np.ones(1), np.ones(1))
+    with pytest.raises(ValueError, match='dt'):
         r.compute([[0.], [1.]], dt=dt)
-    except ValueError:
-        continue
-    raise AssertionError(f"dt={dt} was accepted")
-'''
-    result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=3)
-    assert result.returncode == 0, result.stderr
 
 
 @skip_ruckig
@@ -350,3 +422,24 @@ def test_ruckig_segment_timing_respects_all_joint_derivative_limits():
     for order, factor, limit in zip([1, 2, 3], [1, 2, 6], limits):
         divided_difference = np.diff(divided_difference, axis=0) / (t[order:]-t[:-order])[:, None]
         assert np.all(np.abs(factor*divided_difference) <= limit*1.001)
+
+
+@skip_toppra
+def test_doc06_timing_example_prints_what_the_doc_says():
+    """docs/06 section 12 quotes durations; run its snippet and compare."""
+    import contextlib
+    import io
+    import re
+    from pathlib import Path
+
+    doc = (Path(__file__).resolve().parents[1] / "docs" / "06_toppra.md").read_text()
+    section = doc.split("## 12. In This Repo")[1]
+    code = re.search(r"```python\n(.*?)```", section, re.S).group(1)
+    expected = re.search(r"```text\n(.*?)```", section, re.S).group(1)
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        exec(code, {})
+    for doc_line, run_line in zip(expected.splitlines(), out.getvalue().splitlines(), strict=True):
+        assert doc_line.split()[0] == run_line.split()[0]
+        assert float(run_line.split()[1]) == pytest.approx(float(doc_line.split()[1]), rel=0.02)

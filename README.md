@@ -57,7 +57,7 @@ anywhere without a wheel, use the Docker image (`cd docker && make build && make
 import numpy as np
 
 from core.collision_manager import ShapeCollisionManager, Sphere
-from core.path_smoothing import shortcut_smoothing
+from core.path_smoothing import shortcut_smoothing, smooth_path
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
@@ -75,30 +75,40 @@ q_start = np.array([0.0, -1.2, 1.2, -1.57, -1.57, 0.0])
 q_goal = np.array([1.2, -1.2, 1.2, -1.57, -1.57, 0.0])
 raw = OMPLPlanner(space, "RRT-Connect", seed=1).plan(q_start, q_goal, timeout=2.0)
 
-# 3. Post-process: shortcut the zig-zag down to a few waypoints
-short = shortcut_smoothing(raw, collision_check=lambda q: not space.is_valid(q), max_iterations=500)
+# 3. Post-process: shortcut the zig-zag, then fit a smooth curve that is
+#    re-checked against collisions and joint limits
+in_collision = lambda q: not space.is_valid(q)
+short = shortcut_smoothing(raw, collision_check=in_collision, max_iterations=500)
+curve = smooth_path(short, collision_check=in_collision, shortcut_iterations=0,
+                    joint_limits=robot.joint_limits())
 
-# 4. Add time: TOPP-RA under velocity/acceleration limits
-toppra = ToppraTimeParameterizer(v_max=np.full(6, 1.0), a_max=np.full(6, 2.0))
-for name, path in [("raw RRT-Connect", raw), ("shortcut", short)]:
-    t, _ = toppra.compute(path)
+# 4. Add time: TOPP-RA under velocity/acceleration limits, two ways
+limits = dict(v_max=np.full(6, 1.0), a_max=np.full(6, 2.0))
+stop = ToppraTimeParameterizer(**limits, mode="stop_at_waypoints")  # full stop at each waypoint
+smooth = ToppraTimeParameterizer(**limits)                          # default: one smooth curve
+print(f"{'':15s} {'waypoints':>9s} {'length':>9s} {'stop at each':>13s} {'one curve':>10s}")
+for name, path in [("raw RRT-Connect", raw), ("shortcut", short), ("smooth_path", curve)]:
     length = sum(np.linalg.norm(b - a) for a, b in zip(path, path[1:]))
-    print(f"{name:16s} {len(path):3d} waypoints  {length:5.2f} rad  ->  {t[-1]:5.2f} s")
+    t_stop, t_smooth = stop.compute(path)[0][-1], smooth.compute(path)[0][-1]
+    print(f"{name:15s} {len(path):9d} {length:5.2f} rad {t_stop:11.2f} s {t_smooth:8.2f} s")
 ```
 
 With those seeds you should see (OMPL 2.0.1; other versions or platforms may differ slightly):
 
 ```text
-raw RRT-Connect   42 waypoints   7.84 rad  ->  19.00 s
-shortcut           3 waypoints   7.47 rad  ->   5.20 s
+                waypoints    length  stop at each  one curve
+raw RRT-Connect        41  7.80 rad       23.62 s     8.01 s
+shortcut                3  5.10 rad        5.53 s     5.57 s
+smooth_path           100  5.20 rad       28.93 s     5.54 s
 ```
 
-Almost the same length, **almost 4× faster** to execute. The raw planner output is a zig-zag of 42 waypoints, and this
-TOPP-RA wrapper brings the arm to a full stop at each one, so every corner costs time. Shortcutting replaces it
-with 3 waypoints. Change the seeds and the numbers change, because sampling planners are random. *Why* the raw
-path looks like that, how to smooth it without hitting anything, and why the arm needs time parameterization at
-all is what this repo teaches.
-<!-- TODO(#43): once TOPP-RA runs over a smoothed curve instead of stopping at every waypoint, re-run this example and update the output and this paragraph. -->
+Read the right-hand columns first. The same geometry takes **23.6 s** if the arm stops at each of the raw path's 41
+waypoints, but **8.0 s** if TOPP-RA times it as one smooth curve, which is the default. Waypoints are geometry, not
+places to stop. Shortcutting then removes the detours, leaving 3 waypoints. `smooth_path` rounds the remaining corner
+and re-checks the curve against obstacles and joint limits. Its 100 samples would mean 100 stops (28.9 s), but as one
+curve they take 5.5 s, **4× faster than the raw path**. Change the seeds and the numbers change, because sampling
+planners are random. *Why* the raw path looks like that, how to smooth it without hitting anything, and why the arm
+needs time parameterization at all is what this repo teaches.
 
 ## What you'll learn
 
@@ -148,9 +158,9 @@ Read the chapters in this order. Each ends with exercises: do them before moving
 > [!NOTE]
 > The doc file numbers are older than this order. Path smoothing (`11_…`) is read fifth, right after
 > planning; renumbering is tracked in [#38](https://github.com/sshaizkhan/arm-planning-is-not-magic/issues/38).
-> The IK chapter uses the OPW solver, which is only an approximation for the UR5 (it has no spherical
-> wrist); the notebook shows the residuals honestly, and an exact UR solver is tracked in
-> [#33](https://github.com/sshaizkhan/arm-planning-is-not-magic/issues/33).
+> The IK chapter uses an exact, closed-form UR solver (`URKinematics`, after Hawkins 2013). It inverts the
+> same URDF joint chain that forward kinematics uses, so each of the up to eight arm shapes it returns reaches
+> the target pose to floating-point precision. The notebook checks that residual for every branch.
 
 ## Demos
 
@@ -167,9 +177,6 @@ open a 3D view in your browser (Meshcat).
 | [08_meshcat_visualization](demos/08_meshcat_visualization.py) | Browser 3D, one Enter key-press per step: an IK goal, a plan around two obstacles, playback with an end-effector trail |
 | [**09_meshcat_collision_planning**](demos/09_meshcat_collision_planning.py) | **Start here.** The arm swings 90° around three obstacles |
 | [10_meshcat_multi_planner](demos/10_meshcat_multi_planner.py) | Several planners' paths overlaid in one scene (`--planners`, `--execute` to animate) |
-| [06_pybullet_visualization](demos/06_pybullet_visualization.py), [07_multi_planner_visualization](demos/07_multi_planner_visualization.py) | PyBullet versions of 08 and 10. Needs `pip install -e ".[pybullet]"`, which compiles from source on platforms without a wheel |
-
-<!-- TODO(#43): durations printed by demos 01/09/10 are long because TOPP-RA currently stops at every waypoint; revisit wording once the smooth-path pipeline lands. -->
 
 ## Notebooks
 
@@ -197,7 +204,7 @@ jupyter notebook notebooks/       # or run them all headless: python -m pytest -
 | [`core/`](core) | Robot model and kinematics, C-space, collision checking, path smoothing |
 | [`planners/`](planners) | One table-driven wrapper around OMPL's sampling-based planners |
 | [`parameterization/`](parameterization) | TOPP-RA and Ruckig: path to trajectory |
-| [`visualization/`](visualization) | Matplotlib plots, Meshcat and PyBullet viewers |
+| [`visualization/`](visualization) | Matplotlib plots and the Meshcat browser viewer |
 | [`robots/ur5/`](robots/ur5) | The UR5 URDF everything is modelled on |
 | [`tests/`](tests) | pytest suite (OMPL-dependent tests are marked `ompl`) |
 
