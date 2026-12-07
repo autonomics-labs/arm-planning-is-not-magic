@@ -20,7 +20,8 @@ by running, plotting and breaking every step yourself.**
 <sub>The start-here demo, captured from Meshcat: the UR5 plans, smooths and times a 90° swing around three obstacles.
 Click it for a still image; with "reduce motion" switched on, you only see the still.
 What you're looking at: Universal Robots' own UR5 meshes, for display only; planning uses the simple capsule model of
-<a href="docs/04_collision_checking.md">chapter 04</a>.</sub>
+<a href="docs/04_collision_checking.md">chapter 04</a>, sized to enclose these meshes, so a planned path keeps the drawn arm
+clear of every obstacle.</sub>
 
 </div>
 
