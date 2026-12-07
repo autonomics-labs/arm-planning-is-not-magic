@@ -250,6 +250,26 @@ and replace every `<...>` before posting:
   > Welcome, and thanks! CI runs the same checks as `pre-commit run --files <your files>` and `pytest`. A draft PR
   > early is fine. @<mentor> will review.
 
+## Running the monthly challenge (maintainers)
+
+Entries are learners' code, so they never run on your machine directly.
+
+1. **Once:** build the course's image, `cd docker && docker compose build` (tagged `arm-planning-is-not-magic:latest`).
+2. **Open the thread** in Discussions → Show and tell, with the month's seeds: fresh, never seed 0.
+3. **Validate each entry** from its post (the pasted JSON) and its linked `my_challenges.py`:
+
+   ```bash
+   SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
+     python tools/validate_challenge.py comment.md --entry my_challenges.py --seeds S1 S2 S3 --handle THEIR_HANDLE
+   ```
+
+   The entry runs in the sandbox (`tools/sandbox.py`): no network, a read-only course and entry, one writable
+   folder, limits on memory, CPUs, processes and time. Par runs there too, so both are scored on the same (Linux)
+   system. Without `SANDBOX_IMAGE` (or `--sandbox-image`) the validator refuses to run the entry; `--unsafe-host`
+   runs it on your machine instead, as you, so use it only for code you have read.
+4. **Rank only what is verified.** A report marks each challenge `verified`. A fewest-checks count is HELD when the
+   entry touches the scorer or the collision checker: read that entry before it ranks on fewest-checks.
+
 ## How to Add a New Planner
 
 1. Add one entry mapping a display name to the OMPL class in `PLANNERS` in `planners/ompl.py`.

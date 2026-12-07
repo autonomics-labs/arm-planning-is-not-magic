@@ -245,3 +245,10 @@ jobs:
             -w /workspace/arm-planning-is-not-magic \
             arm-planning-is-not-magic:ci \
             pytest tests/ -v
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Leaderboard sandbox, real Docker (an honest entry scores as on the host; a hostile one is contained)
+        run: |
+          pip install -e ".[test]"
+          SANDBOX_IMAGE=arm-planning-is-not-magic:ci python -m pytest tests/test_sandbox.py -v

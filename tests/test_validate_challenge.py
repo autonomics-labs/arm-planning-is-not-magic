@@ -133,6 +133,7 @@ def test_deterministic_rescore_catches_tampered_par_and_verifies_real_entry(vali
         expected_seeds=[1],
         handle="octocat",
         course_root=ROOT,
+        unsafe_host=True,
     )
     assert report["valid"], report["errors"]
     assert report["entry_verified"] is True
@@ -150,7 +151,7 @@ def test_deterministic_rescore_catches_tampered_par_and_verifies_real_entry(vali
     forged = copy.deepcopy(valid_payload)
     forged["challenges"]["fewest-checks"]["per_seed"] = [12]
     forged["challenges"]["fewest-checks"]["score"] = 12
-    forged_report = vc.validate(json.dumps(forged), entry_path=ENTRY_REF, course_root=ROOT)
+    forged_report = vc.validate(json.dumps(forged), entry_path=ENTRY_REF, course_root=ROOT, unsafe_host=True)
     assert not forged_report["valid"]
     assert any(".score is 12" in e for e in forged_report["errors"])
 
@@ -158,7 +159,7 @@ def test_deterministic_rescore_catches_tampered_par_and_verifies_real_entry(vali
 def test_entry_sha256_mismatch_and_disqualified_entry_fail(valid_payload, tmp_path):
     other_entry = tmp_path / "my_challenges.py"
     other_entry.write_text(ENTRY_REF.read_text(encoding="utf-8") + "\n# modified\n", encoding="utf-8")
-    mismatch = vc.validate(json.dumps(valid_payload), entry_path=other_entry, course_root=ROOT)
+    mismatch = vc.validate(json.dumps(valid_payload), entry_path=other_entry, course_root=ROOT, unsafe_host=True)
     assert not mismatch["valid"]
     assert any("entry_sha256 mismatch" in e for e in mismatch["errors"])
 
@@ -180,7 +181,7 @@ def test_entry_sha256_mismatch_and_disqualified_entry_fail(valid_payload, tmp_pa
     )
     par = challenges.score(importlib.import_module("exercises.solutions.my_challenges"), seeds=(1,))
     bad_json = challenges.result_json(scores, par, (1,), bad_entry)
-    bad_report = vc.validate(bad_json, entry_path=bad_entry, course_root=ROOT)
+    bad_report = vc.validate(bad_json, entry_path=bad_entry, course_root=ROOT, unsafe_host=True)
     assert not bad_report["valid"]
     assert any("disqualified" in e for e in bad_report["errors"])
 
@@ -192,7 +193,7 @@ def test_cross_os_tolerance_allows_small_blas_delta_and_updates_authoritative_sc
     cross["challenges"]["fewest-checks"]["score"] += 1
     cross["challenges"]["fewest-checks"]["par"] += 1
 
-    report = vc.validate(json.dumps(cross), entry_path=ENTRY_REF, course_root=ROOT)
+    report = vc.validate(json.dumps(cross), entry_path=ENTRY_REF, course_root=ROOT, unsafe_host=True)
     assert report["valid"], report["errors"]
     assert report["warnings"]
     assert report["challenges"]["fewest-checks"]["score"] == valid_payload["challenges"]["fewest-checks"]["score"]
@@ -249,7 +250,7 @@ def test_an_entry_that_rewrites_the_scorer_cannot_forge_its_scores(valid_payload
     fake = {name: {"score": value, "per_seed": [value], "problem": None}
             for name, value in (("fewest-checks", 1), ("shortest-path", 0.5), ("fastest-trajectory", 0.25))}
     par = challenges.score(importlib.import_module("exercises.solutions.my_challenges"), seeds=(1,))
-    report = vc.validate(challenges.result_json(fake, par, (1,), entry), entry_path=entry, course_root=ROOT)
+    report = vc.validate(challenges.result_json(fake, par, (1,), entry), entry_path=entry, course_root=ROOT, unsafe_host=True)
     assert not report["valid"]
     assert any("shortest-path'].score is 0.5 but re-scored" in e for e in report["errors"])
     assert any("fastest-trajectory'].score is 0.25 but re-scored" in e for e in report["errors"])
@@ -272,7 +273,7 @@ def test_entry_flags_mark_what_could_fake_a_check_count_and_spare_ordinary_plann
 
 
 def test_reference_entry_counts_are_rankable(valid_payload):
-    report = vc.validate(json.dumps(valid_payload), entry_path=ENTRY_REF, course_root=ROOT)
+    report = vc.validate(json.dumps(valid_payload), entry_path=ENTRY_REF, course_root=ROOT, unsafe_host=True)
     assert report["valid"], report["errors"]
     assert report["checks_rankable"] is True
 
@@ -303,7 +304,7 @@ def test_an_unverifiable_check_count_is_held_not_printed_as_valid(tmp_path):
     scores = challenges.score(module, seeds=(1,))
     assert scores["fewest-checks"]["score"] == 0                       # the counter really was rewritten
     par = challenges.score(importlib.import_module("exercises.solutions.my_challenges"), seeds=(1,))
-    report = vc.validate(challenges.result_json(scores, par, (1,), entry), entry_path=entry, course_root=ROOT)
+    report = vc.validate(challenges.result_json(scores, par, (1,), entry), entry_path=entry, course_root=ROOT, unsafe_host=True)
     assert report["valid"], report["errors"]
     assert report["checks_rankable"] is False and "fewest-checks" in report["held"]
     assert report["challenges"]["fewest-checks"]["verified"] is False

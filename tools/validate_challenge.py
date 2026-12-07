@@ -9,7 +9,11 @@
 Reads raw JSON or the ```json fenced block inside a GitHub Discussion comment, checks the
 ``arm-planning-is-not-magic/challenge-result/1`` schema and version, and deterministically re-scores
 from the submitted ``scene_seeds`` (always re-scoring ``par``, and ``my_challenges.py`` when ``--entry``
-is given). Run untrusted entries inside Docker (``--network none``), never directly on a maintainer's machine.
+is given).
+
+An entry is untrusted code, so it runs in the course's sandbox (tools/sandbox.py: Docker, no network, read-only
+course, one writable folder, resource limits), with the image from ``--sandbox-image`` or ``$SANDBOX_IMAGE``.
+Without one, re-scoring an entry refuses to run, unless ``--unsafe-host`` says to run its code on this machine.
 
 What is verified (#94): the entry runs in its own subprocess, which only returns its paths, trajectories and
 check counts as data; this process, which never imports the entry, re-checks every path and trajectory and
@@ -37,11 +41,16 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from exercises import challenges  # noqa: E402
+from tools import sandbox  # noqa: E402
 
 TOP_KEYS = frozenset({"format", "course_version", "entry_sha256", "scene_seeds", "challenges", "environment"})
 ENTRY_KEYS = frozenset({"score", "per_seed", "problem", "unit", "par"})
 ENV_KEYS = frozenset({"python", "numpy", "machine", "system"})
 CHALLENGE_SPECS = {name: (unit, decimals) for name, _label, unit, _scorer, _key, decimals in challenges.CHALLENGES}
+
+REFUSAL = ("refusing to run the entry: its code is untrusted, and no sandbox is set. Build the course's image "
+           "(cd docker && docker compose build) and pass --sandbox-image arm-planning-is-not-magic:latest (or set "
+           "$SANDBOX_IMAGE), or pass --unsafe-host to run it on this machine")
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:[.\-+][A-Za-z0-9.\-]+)?$")
@@ -278,21 +287,26 @@ def validate_schema(
     return errors
 
 
-def _run_python(code: str, args: list[str], course_root: Path, timeout: int, what: str) -> dict:
-    """Run ``code`` in a clean Python subprocess; it writes JSON to the file passed as its last argument."""
-    env = {k: v for k, v in os.environ.items() if k not in ("EXERCISES_SOLUTIONS", "PYTHONPATH", "PYTHONSTARTUP")}
-    env.update(
-        PYTHONPATH=str(course_root),
-        PYTHONDONTWRITEBYTECODE="1",
-        PYTHONNOUSERSITE="1",
-        MPLBACKEND="Agg",
-        MPLCONFIGDIR=tempfile.gettempdir(),
-    )
+def _run_python(code: str, args: list[str], course_root: Path, timeout: int, what: str, *,
+                entry: Path | None = None, sandbox_image: str | None = None) -> dict:
+    """Run ``code`` with ``args`` (then ``entry``'s path, if any, then an output file it writes JSON to) in a clean
+    Python: in the sandbox when ``sandbox_image`` is given, else in a subprocess on this machine."""
     with tempfile.TemporaryDirectory(prefix="validate-challenge-") as tmp:
         out_file = Path(tmp) / "out.json"
-        cmd = [sys.executable, "-c", code, *args, str(out_file)]
         try:
-            run = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True, timeout=timeout)
+            if sandbox_image:
+                (Path(tmp) / "run.py").write_text(code, encoding="utf-8")
+                ro = [(course_root, "/course")] + ([(entry, f"/entry/{entry.name}")] if entry else [])
+                argv = ["python3", "/work/run.py", *args, *([f"/entry/{entry.name}"] if entry else []), "/work/out.json"]
+                run = sandbox.run(sandbox_image, argv, timeout=timeout, ro=ro, rw=[(tmp, "/work")],
+                                  env={"PYTHONPATH": "/course", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
+                                       "MPLBACKEND": "Agg"})
+            else:
+                env = {k: v for k, v in os.environ.items() if k not in ("EXERCISES_SOLUTIONS", "PYTHONPATH", "PYTHONSTARTUP")}
+                env.update(PYTHONPATH=str(course_root), PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1",
+                           MPLBACKEND="Agg", MPLCONFIGDIR=tempfile.gettempdir())
+                cmd = [sys.executable, "-c", code, *args, *([str(entry.resolve())] if entry else []), str(out_file)]
+                run = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError(f"{what} timed out after {timeout} s") from exc
         if run.returncode != 0 or not out_file.exists():
@@ -306,16 +320,19 @@ def _score_in_subprocess(
     entry_path: Path | None = None,
     course_root: Path = ROOT,
     timeout: int = 120,
+    sandbox_image: str | None = None,
 ) -> dict:
     """Re-score par (in a subprocess with no entry) and the entry (#94): its plans and trajectories come back from a
     subprocess as plain data, and are verified and scored here, where the entry's code never ran."""
-    par = _run_python(_PAR_RUNNER, [json.dumps(seeds)], course_root, timeout, "re-scoring par")
+    # Par runs where the entry runs, so both are measured on the same system (check counts can differ by OS).
+    par = _run_python(_PAR_RUNNER, [json.dumps(seeds)], course_root, timeout, "re-scoring par",
+                      sandbox_image=sandbox_image)
     entry = None
     if entry_path is not None:
-        runs = _run_python(_ENTRY_RUNNER, [json.dumps(seeds), str(entry_path.resolve())], course_root, timeout,
-                           "re-score")
+        runs = _run_python(_ENTRY_RUNNER, [json.dumps(seeds)], course_root, timeout, "re-score",
+                           entry=entry_path, sandbox_image=sandbox_image)
         entry = challenges.score_runs(runs, tuple(seeds))
-    return {"par": par, "entry": entry, "scored_system": platform.system()}
+    return {"par": par, "entry": entry, "scored_system": "Linux" if sandbox_image else platform.system()}
 
 
 def _check_tolerance(actual: int, same_os: bool, cross_os_tolerance: int | None) -> int:
@@ -332,6 +349,7 @@ def rescore_submission(
     timeout: int = 120,
     allow_disqualified: bool = False,
     cross_os_check_tolerance: int | None = None,
+    sandbox_image: str | None = None,
 ) -> tuple[list[str], list[str], dict]:
     """Deterministically re-score par (and entry, if given) on data['scene_seeds']."""
     errors: list[str] = []
@@ -351,7 +369,8 @@ def rescore_submission(
         warnings.append("fewest-checks can't be trusted without a maintainer reading the entry, which touches the "
                         "scorer or the collision checker: " + "; ".join(flags[:5]) + (" ..." if len(flags) > 5 else ""))
     try:
-        scored = _score_in_subprocess(data["scene_seeds"], entry_path=entry_path, course_root=course_root, timeout=timeout)
+        scored = _score_in_subprocess(data["scene_seeds"], entry_path=entry_path, course_root=course_root, timeout=timeout,
+                                      sandbox_image=sandbox_image)
     except RuntimeError as exc:
         return [str(exc)], warnings, {}
 
@@ -443,8 +462,13 @@ def validate(
     course_root: Path = ROOT,
     timeout: int = 120,
     cross_os_check_tolerance: int | None = None,
+    sandbox_image: str | None = None,
+    unsafe_host: bool = False,
 ) -> dict:
-    """Validate pasted challenge JSON text and return a PII-free report dict."""
+    """Validate pasted challenge JSON text and return a PII-free report dict.
+
+    Re-scoring an entry runs its code: in the sandbox (``sandbox_image``), or on this machine only with
+    ``unsafe_host``. With neither, the report is invalid and says so; nothing of the entry runs."""
     errors = validate_handle(handle)
     warnings: list[str] = []
     data = None
@@ -465,6 +489,8 @@ def validate(
         )
 
     rescore_info: dict = {}
+    if not errors and not schema_only and entry_path is not None and not sandbox_image and not unsafe_host:
+        errors.append(REFUSAL)
     if not errors and not schema_only:
         r_errors, r_warnings, rescore_info = rescore_submission(
             data,
@@ -473,6 +499,7 @@ def validate(
             timeout=timeout,
             allow_disqualified=allow_disqualified,
             cross_os_check_tolerance=cross_os_check_tolerance,
+            sandbox_image=sandbox_image,
         )
         errors.extend(r_errors)
         warnings.extend(r_warnings)
@@ -549,6 +576,10 @@ def main(argv=None) -> int:
     parser.add_argument("--schema-only", action="store_true", help="validate schema and version only (skip re-scoring)")
     parser.add_argument("--timeout", type=int, default=120, help="subprocess timeout in seconds (default: %(default)s)")
     parser.add_argument("--json", action="store_true", help="print the validated result as JSON")
+    parser.add_argument("--sandbox-image", default=os.environ.get(sandbox.ENV_VAR),
+                        help=f"Docker image to run the entry in (default: ${sandbox.ENV_VAR}); see tools/sandbox.py")
+    parser.add_argument("--unsafe-host", action="store_true",
+                        help="run the entry's code on this machine, without the sandbox: only for code you trust")
     args = parser.parse_args(argv)
 
     text = sys.stdin.read() if args.submission == "-" else Path(args.submission).read_text(encoding="utf-8")
@@ -562,6 +593,8 @@ def main(argv=None) -> int:
         schema_only=args.schema_only,
         handle=args.handle,
         timeout=args.timeout,
+        sandbox_image=args.sandbox_image,
+        unsafe_host=args.unsafe_host,
     )
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
