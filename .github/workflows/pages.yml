@@ -81,6 +81,13 @@ jobs:
       - name: Page-weight budget
         run: python tools/site_budget.py site --profiles mobile --check --json site-budget.json
 
+      # "Run in your browser (beta)": the notebooks that run under Pyodide, as a JupyterLite site under /lite/.
+      # Built after the checks above, so it is a separate path that never counts against the docs' page budget.
+      - name: Build the browser notebooks (JupyterLite)
+        run: |
+          pip install -e ".[lite]"
+          python tools/build_lite.py --output-dir site/lite   # serves Pyodide from /lite/: zero third-party requests
+
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.event_name != 'pull_request'
         with:

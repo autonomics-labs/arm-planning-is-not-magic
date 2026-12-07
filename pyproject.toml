@@ -37,6 +37,11 @@ site = [
     "beautifulsoup4>=4.12",           # tools/site_pdf.py: collect rendered chapters and notebook outputs
     "nbconvert>=7",                  # tools/site_prep.py: notebooks -> Markdown + PNG plots
 ]
+lite = [                             # tools/build_lite.py: "Run in your browser (beta)" (JupyterLite + Pyodide)
+    "jupyterlite-core==0.8.8",
+    "jupyterlite-pyodide-kernel==0.8.7",
+    "jupyter-server>=2.21,<3",       # `jupyter lite build --contents` needs it to read the notebooks
+]
 test = [
     "pytest>=7.0",
     "pytest-timeout",

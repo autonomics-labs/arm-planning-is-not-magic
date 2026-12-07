@@ -249,6 +249,8 @@ It treats time parameterization as a global problem along a fixed path, not a lo
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb)
 
+*Not in the browser beta: this notebook uses the real toppra's solver internals, which the browser's teaching port doesn't have, so use Colab or a local install.*
+
 [Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#08-toppra) — TOPP-RA: which limit sets the time? (36 s, narrated, with captions).
 
 Notebook 08 opens the solver on this chapter's path and plots each step of section 9 on the phase plane: the

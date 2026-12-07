@@ -1,18 +1,32 @@
+import sys
+import warnings
 from typing import List, Tuple
 
 import numpy as np
 
 
 def _toppra():
-    """Import TOPP-RA on first use rather than at the top: it also loads matplotlib (~0.3 s)."""
+    """Import TOPP-RA on first use rather than at the top: it also loads matplotlib (~0.3 s).
+
+    In the browser (Pyodide, where ``sys.platform`` is "emscripten"), where the real ``toppra`` can't be installed,
+    fall back to ``toppra_lite``, the course's small pure-NumPy teaching port of the same algorithm, and say so once.
+    Anywhere else a missing or broken toppra is an error, never a silent switch to the port.
+    """
     try:
         import toppra
         import toppra.algorithm
         import toppra.constraint
-    except ImportError as e:
-        raise ImportError(
-            "TOPP-RA is required. Install via: pip install toppra"
-        ) from e
+    except ImportError:
+        if sys.platform != "emscripten":
+            raise
+        from parameterization import toppra_lite
+
+        if not getattr(toppra_lite, "_announced", False):
+            warnings.warn("toppra isn't installed here, so this uses toppra-lite: the course's pure-NumPy teaching port "
+                          "of TOPP-RA (same algorithm, checked against toppra to within 1e-5). For the real library: "
+                          "pip install toppra", stacklevel=3)
+            toppra_lite._announced = True
+        return toppra_lite
     return toppra
 
 
