@@ -1,6 +1,6 @@
 # Exercises: write the function, get instant feedback
 
-Every chapter from 01 to 10, and the optional chapter 11, has one small file to edit. Each function you write is a real piece of a motion
+Every chapter from 01 to 10, the optional chapter 11 and appendix A1 have one small file to edit. Each function you write is a real piece of a motion
 planner, and the checks tell you right away whether it works.
 
 | Chapter | Your file | You write |
@@ -16,6 +16,7 @@ planner, and the checks tell you right away whether it works.
 | 09 Ruckig vs TOPP-RA | `ch09_ruckig_vs_toppra.py` | `jerk_limited_ramp_time`: what a jerk limit costs (checked against Ruckig) |
 | 10 Controllers and execution | `ch10_controllers_and_execution.py` | `control_torque` (PD + feedforward) and `delay_error` (what command latency costs) |
 | 11 Constrained motion (optional) | `ch11_constrained_motion.py` | `edge_on_manifold` and `shortcut_on_manifold` (shortcuts that keep a constraint) |
+| A1 Trajectory optimisation (optional) | `a1_trajectory_optimization.py` | `obstacle_cost`: CHOMP's clearance cost and its slope (then it plans demo 00) |
 
 ## How it works
 

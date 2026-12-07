@@ -217,7 +217,7 @@ topic comes up in your own work.
 |---|---|---|---|---|---|
 | 11 | [Constrained & Cartesian motion](docs/11_constrained_motion.md) | ~60 min | | [11_constrained_motion](demos/11_constrained_motion.py) | [`shortcut_on_manifold`](exercises/ch11_constrained_motion.py) |
 | Capstone | [Pick and place, every chapter at once](docs/capstone.md) | ~2–3 h | | | [`pick_and_place`](exercises/my_capstone.py) |
-| A1 | [Appendix: Ceres & trajectory optimization](docs/A1_ceres_and_trajectory_optimization.md) | ~25 min | | | |
+| A1 | [Appendix: trajectory optimization (CHOMP) & Ceres](docs/A1_ceres_and_trajectory_optimization.md) | ~50 min | | [A1_chomp_ur5](demos/A1_chomp_ur5.py) | [`obstacle_cost`](exercises/a1_trajectory_optimization.py) |
 | A2 | [Appendix: Seidel & linear programming](docs/A2_seidel_and_linear_programming.md) | ~20 min | | | |
 | A3 | [Appendix: nearest neighbours](docs/A3_nearest_neighbours.md) | ~25 min | | | |
 | A4 | [Appendix: from this course to MoveIt 2](docs/A4_moveit_bridge.md) (optional ROS 2 walkthrough) | ~15 min | | | |

@@ -176,4 +176,4 @@ LPs it solves and whether the limit will hold. Then try Exercise 1 below against
 
 ---
 
-**Previous:** [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md) · **Next:** [A3 Nearest Neighbours](A3_nearest_neighbours.md)
+**Previous:** [A1 Trajectory Optimization (CHOMP)](A1_ceres_and_trajectory_optimization.md) · **Next:** [A3 Nearest Neighbours](A3_nearest_neighbours.md)

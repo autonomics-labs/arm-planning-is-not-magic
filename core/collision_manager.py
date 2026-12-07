@@ -425,6 +425,16 @@ class ShapeCollisionManager(CollisionManager):
             return self._link_radii
         return np.asarray(self.robot.link_radii, dtype=float)
 
+    @property
+    def floor_capsules(self) -> List[int]:
+        """Indices of the capsules checked against the floor (chain capsules first, then housings)."""
+        return list(self._floor_capsules)
+
+    @property
+    def self_collision_pairs(self) -> List[tuple]:
+        """The capsule pairs checked against each other, as ``(a, b)`` indices; empty without self-collision."""
+        return [tuple(pair) for pair in self._all_self_pairs] if self.self_collision else []
+
     def add_shape(self, shape: CollisionShape):
         self.shapes.append(shape)
 

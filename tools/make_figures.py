@@ -719,6 +719,56 @@ def draw_11_constrained_motion(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+def draw_A1_chomp(out_path: Path) -> None:
+    """Appendix A1: CHOMP vs RRT-Connect + smooth_path on demo 00's scene: clearance along each path, and how
+    CHOMP's cost falls. Deterministic: CHOMP has no randomness, and the sampling planner and shortcuts are seeded."""
+    from planners.chomp import ObstacleCost, chomp, densify, signed_distance
+
+    demo00 = importlib.import_module("demos.00_start_here")
+    robot = UR5RobotModel()
+    checker = demo00.SCENE.apply_collision(robot)
+    body = ObstacleCost(checker).body
+    start, goal = demo00.Q_START, demo00.Q_GOAL
+    raw, _ = rrt_connect(JointStateSpace(robot), start, goal, seed=1)
+    np.random.seed(0)
+    smoothed = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits())
+    from_line, polished = chomp(checker, start, goal), chomp(checker, start, goal, initial=smoothed)
+
+    def clearance_cm(path):
+        """Closest capsule-to-obstacle distance along the path, every 0.01 rad (the floor left out)."""
+        points = body.locate(densify(path, 0.01))[0]
+        d = signed_distance(points.reshape(-1, 3), checker.shapes)[0].reshape(points.shape[:2])
+        return 100 * (d - body.radius).min(axis=1)
+
+    def length(path):
+        return float(np.linalg.norm(np.diff(np.asarray(path), axis=0), axis=1).sum())
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    runs = [("straight line", np.array([start, goal]), "#9ca3af"),
+            ("RRT-Connect + smooth_path", np.array(smoothed), "#1f77b4"),
+            ("CHOMP from the straight line", from_line.path, "#d62728"),
+            ("RRT-Connect + smooth_path, then CHOMP", polished.path, "#2ca02c")]
+    for name, path, color in runs:
+        c = clearance_cm(path)
+        ax1.plot(np.linspace(0, 1, len(c)), c, color=color, lw=2, label=f"{name} ({length(path):.2f} rad)")
+    ax1.axhline(0, color="black", lw=1)
+    ax1.axhline(5, color="black", lw=1, ls=":", label="CHOMP's 5 cm margin")
+    ax1.set(xlabel="progress along the path", ylabel="closest capsule to an obstacle [cm]",
+            title="Clearance along each path (demo 00's scene)")
+    ax1.legend(fontsize=8, loc="lower right")
+    ax1.grid(alpha=0.25)
+    for name, result, color in [("from the straight line", from_line, "#d62728"),
+                                ("after RRT-Connect + smooth_path", polished, "#2ca02c")]:
+        ax2.loglog(np.arange(1, len(result.cost_history) + 1), np.maximum(result.cost_history, 1e-3), color=color,
+                   lw=2, label=f"CHOMP {name}")
+    ax2.set(xlabel="iteration (log scale)", ylabel="obstacle + self-collision cost",
+            title="CHOMP's cost: most of the work is in the first steps")
+    ax2.legend(fontsize=8)
+    ax2.grid(alpha=0.25, which="both")
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
 FIGURES: Dict[str, Tuple[str, object]] = {
     "01": ("01_cspace_2link_twin.png", draw_01_cspace_twin),
     "02": ("02_fk_jacobian.png", draw_02_fk_jacobian),
@@ -730,6 +780,7 @@ FIGURES: Dict[str, Tuple[str, object]] = {
     "08": ("08_toppra_phase_profile.png", draw_08_toppra_phase),
     "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
     "11": ("11_constrained_motion.png", draw_11_constrained_motion),
+    "A1": ("A1_chomp_ur5.png", draw_A1_chomp),
 }
 
 

@@ -28,6 +28,7 @@ CHAPTERS = {
     "09": "ch09_ruckig_vs_toppra",
     "10": "ch10_controllers_and_execution",
     "11": "ch11_constrained_motion",  # optional chapter
+    "A1": "a1_trajectory_optimization",  # optional appendix
 }
 
 
