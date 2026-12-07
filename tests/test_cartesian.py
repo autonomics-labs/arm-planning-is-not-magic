@@ -112,3 +112,32 @@ def test_plan_constrained_rejects_an_unknown_method():
 
     with pytest.raises(ValueError, match="atlas"):
         plan_constrained(None, None, 2, None, None, method="lattice")
+
+
+def test_plan_constrained_refuses_an_end_off_the_constraint_at_once():
+    """#97: a start that tilts the cup used to make OMPL search for the whole timeout and return None."""
+    pytest.importorskip("ompl")
+    import time
+
+    from core.cartesian import tool_pose
+    from core.kinematics.ur_kinematics import URKinematics
+    from planners.constrained import plan_constrained
+
+    robot = UR5RobotModel()
+    robot.set_collision_manager(ShapeCollisionManager(robot, [Box([0.45, 0.0, 0.25], [0.30, 0.04, 0.50])]))
+    space = JointStateSpace(robot)
+    lower, upper = robot.joint_limits()
+    q_start, q_goal = (min((q for q in URKinematics(robot.kinematics).inverse_kinematics(tool_pose(p))
+                            if np.all(q >= lower) and np.all(q <= upper)), key=lambda q: np.linalg.norm(q - SEED))
+                       for p in ([0.45, 0.30, 0.30], [0.45, -0.30, 0.30]))
+    tilted = q_start.copy()
+    tilted[3] += 0.15                                          # wrist 1: the cup leans about 8.6 degrees
+    t0 = time.perf_counter()
+    with pytest.raises(ValueError, match="q_start is .* off the constraint"):
+        plan_constrained(space, upright(robot), 2, tilted, q_goal, timeout=30.0)
+    with pytest.raises(ValueError, match="q_goal is .* off the constraint"):
+        plan_constrained(space, upright(robot), 2, q_start, tilted, timeout=30.0)
+    with pytest.raises(ValueError, match="q_goal is not valid"):
+        plan_constrained(space, upright(robot), 2, q_start, q_goal, timeout=30.0,
+                         is_valid=lambda q: not np.array_equal(q, q_goal))
+    assert time.perf_counter() - t0 < 5.0

@@ -58,9 +58,21 @@ def plan_constrained(state_space, error, equations: int, q_start, q_goal, *, met
     None when no path was found in ``timeout`` seconds. The states are on the surface, but the robot moves between
     them in straight joint-space lines, so every edge is re-checked every ``edge_step`` rad, like the rest of the
     course's planners (chapter 04). A path with a colliding edge is not returned (None).
+
+    Raises ``ValueError`` at once if an endpoint is more than ``tolerance`` off the constraint, or not valid: OMPL
+    would otherwise search until the timeout and return nothing, which looks like "no path exists" (#97).
     """
     if method not in ("atlas", "projection"):
         raise ValueError('method must be "atlas" or "projection"')
+    is_valid = is_valid if is_valid is not None else state_space.is_valid
+    for name, q in (("q_start", q_start), ("q_goal", q_goal)):
+        q = np.asarray(q, dtype=float)
+        off = float(np.abs(np.asarray(error(q), dtype=float)).max())
+        if not off <= tolerance:                           # also catches NaN
+            raise ValueError(f"{name} is {off:.2e} off the constraint (tolerance {tolerance:g}): both ends must "
+                             "satisfy it, e.g. by IK for the constrained tool pose")
+        if not is_valid(q):
+            raise ValueError(f"{name} is not valid: it collides or is outside the joint limits")
     seed_once(seed)                                        # before any OMPL object: building charts samples too
     lower, upper = state_space.lower, state_space.upper
     dimension = len(lower)
@@ -75,7 +87,6 @@ def plan_constrained(state_space, error, equations: int, q_start, q_goal, *, met
     space = (ob.AtlasStateSpace if method == "atlas" else ob.ProjectedStateSpace)(ambient, constraint)
     space.setDelta(delta)
     si = ob.ConstrainedSpaceInformation(space)
-    is_valid = is_valid if is_valid is not None else state_space.is_valid
     checker = _Validity(si, is_valid, dimension)           # keep a reference: OMPL holds it only weakly
     si.setStateValidityChecker(checker)
     si.setup()
