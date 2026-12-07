@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [0.6.0] - 2026-12-07
+
+- Consolidate all real OMPL planners into `planners/ompl.py` (`PLANNERS`, `OMPLPlanner`, `benchmark`, `compute_path_length`) with `ompl.util.RNG.setSeed` support and drop the fake `BiTRRT`/`EST` classes (#35)
+- Wire Demo 08's drawn obstacles into `ShapeCollisionManager` and print the live Meshcat `viz.url` in Demos 09 and 10 (#41)
+
+
 ## [0.5.0] - 2026-12-07
 
 - Add Code of Conduct, CITATION.cff and issue forms; fill in the LICENSE holder; fix CHANGELOG ordering and add the missing 0.3.0 section (#44)
