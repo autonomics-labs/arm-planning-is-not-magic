@@ -26,25 +26,7 @@ from core.collision_manager import Box, NullCollisionManager, ShapeCollisionMana
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners import (
-    OMPLBiTRRTPlanner,
-    OMPLESTPlanner,
-    OMPLKPIECE1Planner,
-    OMPLPRMPlanner,
-    OMPLRRTConnectPlanner,
-    OMPLRRTPlanner,
-    OMPLRRTStarPlanner,
-)
-
-PLANNERS = {
-    "RRT": (OMPLRRTPlanner, {"step_size": 0.1}),
-    "RRT-Connect": (OMPLRRTConnectPlanner, {"step_size": 0.1}),
-    "RRT*": (OMPLRRTStarPlanner, {"step_size": 0.1}),
-    "PRM": (OMPLPRMPlanner, {}),
-    "KPIECE1": (OMPLKPIECE1Planner, {}),
-    "EST": (OMPLESTPlanner, {"step_size": 0.1}),
-    "BiTRRT": (OMPLBiTRRTPlanner, {"step_size": 0.1}),
-}
+from planners import PLANNERS, benchmark
 
 PLANNER_COLORS = {
     "RRT": (0.12, 0.47, 0.71),
@@ -52,8 +34,7 @@ PLANNER_COLORS = {
     "RRT*": (0.17, 0.63, 0.17),
     "PRM": (0.84, 0.15, 0.16),
     "KPIECE1": (0.58, 0.40, 0.74),
-    "EST": (0.55, 0.34, 0.29),
-    "BiTRRT": (0.89, 0.47, 0.76),
+    "BKPIECE1": (0.55, 0.34, 0.29),
 }
 
 
@@ -73,58 +54,28 @@ def create_environment_boundaries(floor_height=0.0, wall_distance=0.8, wall_heig
     return obstacles
 
 
-def compute_path_length(path):
-    if path is None or len(path) < 2:
-        return 0.0
-    return sum(np.linalg.norm(path[i + 1] - path[i]) for i in range(len(path) - 1))
-
-
-def run_planner(name, state_space, q_start, q_goal, timeout=2.0):
-    planner_class, kwargs = PLANNERS[name]
-    try:
-        planner = planner_class(state_space, **kwargs)
-    except TypeError:
-        planner = planner_class(state_space)
-
-    t0 = time.time()
-    path = planner.plan(q_start, q_goal, timeout=timeout)
-    planning_time = time.time() - t0
-
-    if path is None:
-        return {"success": False, "path": None, "trajectory": None, "timestamps": None,
-                "planning_time": planning_time, "path_length": 0.0, "duration": 0.0,
-                "num_waypoints": 0}
-
-    v_max = np.ones(state_space.dim) * 1.0
-    a_max = np.ones(state_space.dim) * 2.0
-    try:
-        timestamps, trajectory = ToppraTimeParameterizer(v_max, a_max).compute(path)
-        duration = float(timestamps[-1])
-    except Exception as e:
-        print(f"  Warning: parameterization failed for {name}: {e}")
-        timestamps = trajectory = None
-        duration = 0.0
-
-    return {"success": True, "path": path, "trajectory": trajectory, "timestamps": timestamps,
-            "planning_time": planning_time, "path_length": compute_path_length(path),
-            "duration": duration, "num_waypoints": len(path)}
-
-
-def run_all_planners(state_space, q_start, q_goal, planners=None, timeout=2.0):
+def run_all_planners(state_space, q_start, q_goal, planners=None, timeout=2.0, seed=1):
     if planners is None:
         planners = list(PLANNERS.keys())
-    results = {}
-    for name in planners:
-        if name not in PLANNERS:
-            print(f"  Unknown planner: {name}")
-            continue
-        print(f"  {name}...", end=" ", flush=True)
-        r = run_planner(name, state_space, q_start, q_goal, timeout)
+    v_max = np.ones(state_space.dim) * 1.0
+    a_max = np.ones(state_space.dim) * 2.0
+    param = ToppraTimeParameterizer(v_max, a_max)
+    results = benchmark(
+        state_space,
+        q_start,
+        q_goal,
+        planners=planners,
+        n_runs=1,
+        timeout=timeout,
+        seed=seed,
+        step_size=0.1,
+        parameterizer=param,
+    )
+    for name, r in results.items():
         if r["success"]:
-            print(f"OK (plan: {r['planning_time']:.3f}s, exec: {r['duration']:.2f}s)")
+            print(f"  {name}: OK (plan: {r['planning_time']:.3f}s, exec: {r['duration']:.2f}s)")
         else:
-            print(f"FAILED ({r['planning_time']:.3f}s)")
-        results[name] = r
+            print(f"  {name}: FAILED ({r['planning_time']:.3f}s)")
     return results
 
 

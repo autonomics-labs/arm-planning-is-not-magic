@@ -9,11 +9,14 @@ and into meshcat (so you can see them in the browser).
 The arm sweeps 90° (base rotation) and must navigate around three obstacles
 that block the direct joint-space path.
 
-Run inside Docker:
+Run locally:
+    python demos/09_meshcat_collision_planning.py
+
+The script prints the Meshcat viewer URL to open in your browser.
+
+Or optionally inside Docker:
     docker run --rm -p 7000:7000 arm-planning-is-not-magic:ci \\
         python3 demos/09_meshcat_collision_planning.py
-
-Then open http://localhost:7000/static/ in your browser.
 """
 
 import time
@@ -26,7 +29,7 @@ from core.path_smoothing import smooth_path
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
+from planners import OMPLPlanner
 
 try:
     from visualization.meshcat_visualizer import MeshcatVisualizer
@@ -88,7 +91,7 @@ def main():
     # --- Start meshcat ---
     viz = MeshcatVisualizer(open_browser=False)
     print()
-    print("==> Open in browser: http://localhost:7000/static/")
+    print(f"==> Open in browser: {viz.url}")
     print("    Waiting 6s before continuing...")
     time.sleep(6)
 
@@ -115,7 +118,7 @@ def main():
     # --- Plan ---
     print("\nPlanning with RRT-Connect (timeout 20s)...")
     t0 = time.time()
-    planner = OMPLRRTConnectPlanner(state_space)
+    planner = OMPLPlanner(state_space, "RRT-Connect")
     result = planner.plan(Q_START, Q_GOAL, timeout=20.0)
     print(f"Planning took {time.time() - t0:.1f}s")
 
