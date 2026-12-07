@@ -1,0 +1,33 @@
+name: Release check
+
+# The version bump travels inside the pull request (see .github/scripts/release.py),
+# so post-merge never has to push to master. This check makes sure the PR's release
+# box matches the version in pyproject.toml and the CHANGELOG.md section.
+# It also reruns when the PR description is edited, because the box lives there.
+on:
+  pull_request:
+    branches: [master, main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # the base commit's pyproject.toml is compared too
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Release box matches pyproject.toml and CHANGELOG.md
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python .github/scripts/release.py check
