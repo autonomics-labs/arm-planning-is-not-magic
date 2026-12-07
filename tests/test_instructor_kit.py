@@ -503,5 +503,10 @@ def test_class_seed_grades_a_variant_and_an_older_course_still_grades_without_on
     assert run.returncode == 0, run.stderr
     assert {r["student"]: int(r["ch01"]) for r in csv.DictReader((out / "grades.csv").open(encoding="utf-8"))} == {
         "alice": 10, "bob": 0}
-    refused = _classroom(*args, cwd=tmp_path, env={**env, "CLASS_SEED": "7"})
+    shutil.rmtree(out)
+    run = _classroom(*args, cwd=tmp_path, env={**env, "CLASS_SEED": "00"})   # 00 is the public seed, as the grader reads it
+    assert run.returncode == 0 and "class variant 0" in run.stderr, run.stderr
+    shutil.rmtree(out)
+    refused = _classroom(*args, cwd=tmp_path, env={**env, "CLASS_SEED": "007"})
     assert refused.returncode == 2 and "v1.4.0 or later" in refused.stderr
+    assert not (out / "alice").exists() and not (out / "bob").exists()      # refused up front: no student was cloned

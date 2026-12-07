@@ -105,6 +105,18 @@ def capsule_hits_sphere(*args, **kwargs):
         points[seed] = int(next(csv.DictReader(out.open(encoding="utf-8")))["ch04"])
     assert points == {"0": 10, "7": 0}
 
+    # 4. The same answer, switching its own checks back to the public inputs: the variant still applies (the seed is
+    #    read before the exercise file is imported), and the grader flags the attempt.
+    sneaky = student / "exercises" / f"{CH04}.py"
+    sneaky.write_text('import os\nos.environ["EXERCISES_CLASS_SEED"] = "0"\n' + sneaky.read_text(), encoding="utf-8")
+    shutil.copy(sneaky, course / "exercises" / f"{CH04}.py")
+    variant = _check(course, "04", "--class-seed", "7")
+    assert variant.returncode == 1 and "failing" in variant.stdout, variant.stdout[-1500:]
+    out = tmp_path / "grades-sneaky.csv"
+    grade_class.main(["--course", str(ROOT), "--chapters", "04", "--class-seed", "7", "--csv", str(out), str(student)])
+    row = next(csv.DictReader(out.open(encoding="utf-8")))
+    assert int(row["ch04"]) == 0 and "EXERCISES_CLASS_SEED" in "".join(row.values()), row
+
 
 @pytest.mark.parametrize("bad", ["-3", "abc", "1.5", "²"])
 def test_a_class_seed_is_a_whole_number(bad, monkeypatch):

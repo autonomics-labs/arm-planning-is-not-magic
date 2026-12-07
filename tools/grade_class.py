@@ -41,7 +41,8 @@ IMPORTS_REFERENCE = re.compile(r"\bexercises\.solutions\b|from\s+\.solutions\b|\
 # import system, or switching the checker to the reference solutions.
 TOUCHES_CHECKER = re.compile(
     r"\b(?:os\._exit|sys\.exit|SystemExit|pytest|_pytest|sys\.modules|builtins|__import__|importlib|atexit|"
-    r"EXERCISES_SOLUTIONS|exercises\.checks|conftest|faulthandler|signal\.)\b|checks? pass"
+    r"EXERCISES_SOLUTIONS|EXERCISES_CLASS_SEED|class_seed|check_rng|_FROZEN_CLASS_SEED|exercises\.checks|conftest|"
+    r"faulthandler|signal\.)\b|checks? pass"
 )
 
 

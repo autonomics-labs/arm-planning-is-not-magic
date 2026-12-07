@@ -2,6 +2,20 @@
 
 import pytest
 
+from exercises import freeze_class_seed
+
+
+def pytest_configure(config):
+    """The class seed, fixed before any test module imports an exercise file (see exercises.freeze_class_seed)."""
+    try:
+        freeze_class_seed()
+    except ValueError as exc:
+        raise pytest.UsageError(f"EXERCISES_CLASS_SEED: {exc}") from None
+
+
+def pytest_unconfigure(config):
+    freeze_class_seed(frozen=False)   # this run is over: the next one reads the seed afresh
+
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):

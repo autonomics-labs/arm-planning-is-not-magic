@@ -43,6 +43,19 @@ def class_seed() -> int:
     return parse_class_seed(os.environ.get("EXERCISES_CLASS_SEED") or "0")
 
 
+_FROZEN_CLASS_SEED = None
+
+
+def freeze_class_seed(frozen: bool = True) -> int:
+    """For one run of the checks: read the class seed before any exercise file is imported, and use that value until
+    the run ends (the checks' conftest calls this at the start and with frozen=False at the end). Code in an exercise
+    file that sets EXERCISES_CLASS_SEED can't switch its own checks back to the public inputs. (Code in the same process
+    can still reach this module; the grader flags any submission that mentions the class seed, as EXERCISES_SOLUTIONS.)"""
+    global _FROZEN_CLASS_SEED
+    _FROZEN_CLASS_SEED = class_seed() if frozen else None
+    return _FROZEN_CLASS_SEED or 0
+
+
 def parse_class_seed(text: str) -> int:
     """A class seed is a whole number >= 0 (NumPy rejects negative seeds, so -3 would fail even the reference)."""
     if not str(text).isascii() or not str(text).isdigit():
@@ -56,7 +69,7 @@ def check_rng(public_seed: int):
     the same on every machine, the challenges' convention (exercises/challenges.py: scene)."""
     import numpy as np
 
-    seed = class_seed()
+    seed = _FROZEN_CLASS_SEED if _FROZEN_CLASS_SEED is not None else class_seed()
     return np.random.default_rng(public_seed if seed == 0 else [seed, public_seed])
 
 

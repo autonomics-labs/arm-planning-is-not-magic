@@ -107,6 +107,7 @@ collect)
   tag=${COURSE_REF:?Set COURSE_REF to the course tag the class uses}
   seed=${CLASS_SEED:-0}   # a class variant of the checks' random inputs, picked at grading time (0: the public one)
   [[ "$seed" =~ ^[0-9]+$ ]] || { echo "CLASS_SEED must be a whole number" >&2; exit 2; }
+  seed=${seed#"${seed%%[!0]*}"}; seed=${seed:-0}   # 00 is the public seed and 007 is 7, as the grader reads them
   seed_args=()            # passed only when set: COURSE_REF's grader may predate class variants (v1.3.x)
   if [[ -z "${SANDBOX_IMAGE:-}" && $host == 0 ]]; then
     echo "Refusing to grade: student code is untrusted code, and nothing would contain it. Set SANDBOX_IMAGE (see" >&2
@@ -118,6 +119,11 @@ collect)
   course="$out/_course"
   rm -rf "${course:?}"   # always a fresh clone of COURSE_REF: a kept copy could be another tag, or edited
   git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" "${COURSE_CLONE:-$COURSE_URL}" "$course"
+  if [[ $seed != 0 ]]; then   # up front, before any student is cloned
+    grep -q -- "--class-seed" "$course/tools/grade_class.py" || {
+      echo "CLASS_SEED needs a course with class variants (v1.4.0 or later): $tag's grader has none." >&2; exit 2; }
+    seed_args=(--class-seed "$seed")
+  fi
   # Each student is graded from fresh copies of the course and of their own submission, made from archives whose
   # checksums only this shell knows. One student's code can't change what the next one is graded with unnoticed:
   # a changed archive stops the run. (On the host, a process a student leaves running can still interfere while the
@@ -158,11 +164,6 @@ collect)
     sums+=("$(sum "$vault/$user.tar")")
   done < <(roster "$list")
   if ((${#dirs[@]} == 0)); then echo "Nothing to grade." >&2; exit 1; fi
-  if [[ $seed != 0 ]]; then
-    grep -q -- "--class-seed" "$course/tools/grade_class.py" || {
-      echo "CLASS_SEED needs a course with class variants (v1.4.0 or later): $tag's grader has none." >&2; exit 2; }
-    seed_args=(--class-seed "$seed")
-  fi
   echo "Grading with the course at $tag (your own copy: $course), class variant $seed" >&2
   rm -rf "$out/_results"
   rm -f "$out/grades.csv" "$out/grades.md"
