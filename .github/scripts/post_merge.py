@@ -58,8 +58,8 @@ def changelog_entries(body):
 
 
 def insert_changelog(changelog, version, date, entries):
-    """Insert a release section above the first existing `## [` section."""
-    m = re.search(r"^## \[", changelog, re.MULTILINE)
+    """Insert a release section above the latest release (below `## [Unreleased]`)."""
+    m = re.search(r"^## \[(?!Unreleased\])", changelog, re.MULTILINE)
     at = m.start() if m else len(changelog)
     return f"{changelog[:at]}## [{version}] - {date}\n\n{entries}\n\n\n{changelog[at:]}"
 

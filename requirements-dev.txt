@@ -1,9 +1,2 @@
--r requirements.txt
-pytest>=7.0
-pytest-timeout
-pytest-cov
-pre-commit
-ruff==0.17.6  # keep in sync with .pre-commit-config.yaml
-mypy>=1.0
-jupyter
-ipykernel
+# Development install, defined in pyproject.toml. Run from the repo root.
+-e .[dev]
