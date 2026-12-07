@@ -12,6 +12,9 @@ The referee trusts nothing an entry says about itself. It rejects an entry when
 - the gripper isn't within 1 mm and 1 degree of the cup when it closes, or of the place pose when it opens;
 - the cup is dropped in mid-air (a segment without the cup between two with it);
 - any edge, sampled every 0.01 rad, is in collision or outside the joint limits, the cup included while it is held;
+- the arm passes through the cup: standing on the shelf before the grasp, held, or standing on the table after the
+  release, the cup must stay clear of the arm's links up to wrist 2 (only the gripper, wrist 3 and the tool, may reach
+  into it);
 - the TRACKED motion collides: each segment is timed with TOPP-RA (1 rad/s, 2 rad/s^2 per joint) and run through
   chapter 10's controller (PD + feedforward, 10 % model error, 1 kHz), and the arm's actual motion is checked.
 A valid entry is scored on trajectory duration, collision checks (every call into the course's collision checker
@@ -29,7 +32,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from core.collision_manager import Box, ShapeCollisionManager
+from core.collision_manager import Box, ShapeCollisionManager, segment_segment_distance
 from core.kinematics.ur_kinematics import URKinematics
 from core.path_smoothing import shortcut_smoothing, smooth_path
 from core.robot_model import UR5RobotModel
@@ -91,16 +94,46 @@ def cup_clearance(robot, shapes, q):
     return min(float(type(s).segment_distances([s], a[None], b[None])[0, 0]) for s in shapes) - CUP_RADIUS
 
 
+GRIPPER_LINK = 5                                      # links 5 and 6 (wrist 3, the tool) hold the cup
+
+
+def cup_hits_arm(robot, q, axis):
+    """Does the arm, apart from the gripper, overlap a cup whose axis is the points ``axis`` (``cup_axis``)?
+
+    The cup standing on the shelf or the table is an obstacle like any other, and the held cup is part of the robot:
+    either way, the arm's capsules on links 0 to 4 must stay clear of it. Only the gripper side (links 5 and 6, which
+    surround the cup when it grasps it) may reach into it (#96).
+    """
+    starts, ends = robot.capsule_segments(q)
+    links = list(robot.CAPSULE_LINKS) + list(robot.housings[0])
+    radii = np.concatenate((robot.link_radii, robot.housings[1]))
+    a, b = np.asarray(axis)[0].tolist(), np.asarray(axis)[-1].tolist()
+    return any(segment_segment_distance(starts[k].tolist(), ends[k].tolist(), a, b) <= radii[k] + CUP_RADIUS
+               for k in range(len(links)) if links[k] < GRIPPER_LINK)
+
+
+def standing_cups(scene):
+    """The cup's axis where it stands: on the shelf before the grasp, on the table after the release."""
+    return {"shelf": cup_axis(Scene.pose(scene.cup_pick, R_PICK)),
+            "table": cup_axis(Scene.pose(scene.cup_place, R_PLACE))}
+
+
 def plan_free(scene, q_a, q_b, holding, seed, cup_collides):
     """Chapters 05 and 06: RRT-Connect from q_a to q_b, then shortcut and smooth. With ``holding``, every check also
-    asks ``cup_collides(scene, q)``: the cup is part of the robot."""
+    asks ``cup_collides(scene, q)``: the cup is part of the robot. Like the referee, it keeps the arm out of the cup,
+    held or standing (where it stands on the shelf and on the table both count: it is in one of them)."""
+    standing = list(standing_cups(scene).values())
 
     class Space:
         def __init__(self, space):
             self._space = space
 
         def is_valid(self, q):
-            return self._space.is_valid(q) and not (holding and cup_collides(scene, q))
+            if not self._space.is_valid(q):
+                return False
+            if holding:
+                return not cup_collides(scene, q) and not cup_hits_arm(scene.robot, q, cup_axis(scene.robot.fk(q)))
+            return not any(cup_hits_arm(scene.robot, q, axis) for axis in standing)
 
         def __getattr__(self, name):
             return getattr(self._space, name)
@@ -121,7 +154,8 @@ class Scene:
     """Everything an entry needs.
 
     ``space`` checks the ARM only (joint limits, the shelf, the table, the floor, itself). Carrying the cup is your
-    job: see ``cup_collides`` in my_capstone.py.
+    job: see ``cup_collides`` in my_capstone.py. The referee also keeps the arm out of the cup, standing or held:
+    ``cup_hits_arm`` asks the same question, and ``plan_free`` already does.
     """
 
     seed: int
@@ -219,21 +253,30 @@ def referee(segments, seed=PUBLIC_SEED):
     if not _reached(robot, segments[last][1][-1], scene.cup_place, R_PLACE):
         return _invalid("the cup is not at its place on the table (1 mm, 1 degree) when the gripper opens")
 
-    def valid(q, holding):
-        return scene.space.is_valid(q) and (not holding or cup_clearance(robot, shapes, q) > 0)
+    # Where the cup is during each segment: on the shelf, in the gripper, or on the table.
+    standing = standing_cups(scene)
+    phases = ["shelf" if i < first else "held" if i <= last else "table" for i in range(len(segments))]
+    notes = {"held": " (the cup counts: it is held)", "shelf": " (the cup standing on the shelf counts)",
+             "table": " (the cup standing on the table counts)"}
 
-    for name, path, holding in segments:
+    def valid(q, phase):
+        if not scene.space.is_valid(q):
+            return False
+        if phase == "held":
+            return cup_clearance(robot, shapes, q) > 0 and not cup_hits_arm(robot, q, cup_axis(robot.fk(q)))
+        return not cup_hits_arm(robot, q, standing[phase])
+
+    for (name, path, _holding), phase in zip(segments, phases):
         for a, b in zip(path, path[1:]):
             for s in np.linspace(0.0, 1.0, max(2, int(np.ceil(np.abs(b - a).max() / EDGE_STEP)) + 1)):
                 q = a + s * (b - a)
-                if not valid(q, holding):                     # is_valid checks the joint limits too
-                    return _invalid(f"'{name}': collision or joint limit near {np.round(q, 2).tolist()}"
-                                    + (" (the cup counts: it is held)" if holding else ""))
+                if not valid(q, phase):                       # is_valid checks the joint limits too
+                    return _invalid(f"'{name}': collision or joint limit near {np.round(q, 2).tolist()}" + notes[phase])
 
     demo10 = importlib.import_module("demos.10_tracking_controller")
     v, a = V_MAX, A_MAX
     total, worst, tilt = 0.0, 0.0, 0.0
-    for name, path, holding in segments:
+    for (name, path, holding), phase in zip(segments, phases):
         path = [q for i, q in enumerate(path) if i == 0 or np.abs(q - path[i - 1]).max() > 1e-9]
         if len(path) < 2:
             continue                                  # a grasp or a release: no motion
@@ -242,7 +285,7 @@ def referee(segments, seed=PUBLIC_SEED):
         actual = demo10.simulate(*demo10.what_the_controller_receives(t, q, 0.0, 0.0), feedforward=True,
                                  model_error=0.1)
         every = max(1, len(actual) // TRACKED_SAMPLES)
-        if not all(valid(x, holding) for x in actual[::every]):
+        if not all(valid(x, phase) for x in actual[::every]):
             return _invalid(f"'{name}': the TRACKED motion collides (the plan passes too close to an obstacle)")
         total += float(t[-1])
         worst = max(worst, float(np.degrees(np.abs(actual - q).max())))

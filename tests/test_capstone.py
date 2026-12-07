@@ -189,3 +189,19 @@ def test_cli_with_the_untouched_stub_says_waiting_and_fails():
                          cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=300)
     assert out.returncode == 1
     assert "8 check(s) waiting" in out.stdout and "not started yet" in out.stdout
+
+
+def test_the_arm_may_not_pass_through_the_cup_standing_or_held():
+    """#96: the referee checked the cup only against the shelf and the table, and only while it was held. Now the
+    arm's links up to wrist 2 must stay clear of it everywhere; the gripper may reach into it to grasp it."""
+    scene = capstone.make_scene(0)
+    robot = scene.robot
+    on_shelf = capstone.standing_cups(scene)["shelf"]
+    segments = reference.pick_and_place(scene)
+    grasp = segments[[holding for *_, holding in segments].index(True)][1][0]
+    assert not capstone.cup_hits_arm(robot, grasp, on_shelf)                         # gripper only: allowed
+    through_standing = np.array([0.024, -1.063, 1.034, -0.599, 1.914, -4.002])
+    assert scene.space.is_valid(through_standing) and capstone.cup_hits_arm(robot, through_standing, on_shelf)
+    held_in_arm = np.array([-0.62, -0.69, 0.37, -0.66, 3.14, -3.14])               # accepted before the fix
+    assert scene.space.is_valid(held_in_arm) and capstone.cup_clearance(robot, scene.shapes, held_in_arm) > 0
+    assert capstone.cup_hits_arm(robot, held_in_arm, capstone.cup_axis(robot.fk(held_in_arm)))

@@ -71,6 +71,8 @@ trusts nothing your entry says about itself. It **rejects** an entry when:
 - the gripper isn't within 1 mm and 1° of the cup when it closes, or of the place pose when it opens;
 - the cup is dropped in mid-air: a segment without the cup between two with it;
 - any edge, sampled every 0.01 rad, is in collision or outside the joint limits, **the cup included** while it is held;
+- the arm passes through the cup: standing on the shelf before the grasp, held, or standing on the table after the
+  release, the cup must stay clear of the arm's links up to wrist 2 (only the gripper may reach into it);
 - the **tracked** motion collides. Each segment is timed with TOPP-RA (1 rad/s and 2 rad/s² per joint) and run
   through Chapter 10's controller (PD + feedforward, 10 % model error, 1 kHz), and the arm's *actual* motion is
   checked, not just the plan.
@@ -103,7 +105,9 @@ macOS.
   half of this.
 - **The attached cup ([Chapter 04](04_collision_checking.md)).** After the gripper closes, every check must include
   the cup. At the grasp, lowering the tool 1.5 cm is fine for the empty arm, but with the cup held it pushes the
-  cup 1 cm into the board. The capsule is the same shape as the robot's links in Chapter 04.
+  cup 1 cm into the board. The capsule is the same shape as the robot's links in Chapter 04. `plan_free` already keeps
+  the arm out of the cup; the reference's straight lines are short enough that only the gripper comes near it. Check
+  yours with `cup_hits_arm(scene.robot, q, cup_axis(...))`.
 - **Straight lines ([Chapter 03](03_ik_vs_planning.md)).** One joint-space move from pre-grasp to grasp does not
   keep the tool on a line; inside the shelf it has to. Solve IK at every step and take the solution closest to the
   previous one, or the arm flips branch halfway in.
