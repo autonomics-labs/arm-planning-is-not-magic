@@ -11,27 +11,26 @@ Usage:
     from visualization import MeshcatVisualizer, Scene, SceneObstacle
 """
 
-from visualization.path_3d import (
-    plot_ee_path_3d,
-    plot_ee_path_with_waypoints,
-)
-from visualization.robot_visualizer import (
-    RobotVisualizer,
-    animate_trajectory,
-)
 from visualization.scene import (
     HeadlessVisualizer,
     Scene,
     SceneObstacle,
 )
-from visualization.trajectory_plots import (
-    plot_acceleration_profile,
-    plot_joint_comparison,
-    plot_joint_trajectory,
-    plot_phase_portrait,
-    plot_velocity_profile,
-)
 
+# The plotting helpers need matplotlib, which takes a few tenths of a second to load, so
+# they are imported on first use (see __getattr__ below). `from visualization import
+# plot_joint_trajectory` works exactly as before; scripts that only need Scene skip it.
+_PLOTTING = {
+    "plot_ee_path_3d": "visualization.path_3d",
+    "plot_ee_path_with_waypoints": "visualization.path_3d",
+    "RobotVisualizer": "visualization.robot_visualizer",
+    "animate_trajectory": "visualization.robot_visualizer",
+    "plot_acceleration_profile": "visualization.trajectory_plots",
+    "plot_joint_comparison": "visualization.trajectory_plots",
+    "plot_joint_trajectory": "visualization.trajectory_plots",
+    "plot_phase_portrait": "visualization.trajectory_plots",
+    "plot_velocity_profile": "visualization.trajectory_plots",
+}
 
 def _installed(module: str) -> bool:
     """True if a module can be located. Treats already-imported modules
@@ -48,14 +47,18 @@ def _installed(module: str) -> bool:
 
 
 def _meshcat_available() -> bool:
-    return _installed("meshcat") and _installed("yourdfpy")
+    return _installed("meshcat")
 
 
 MESHCAT_AVAILABLE = _meshcat_available()
 
 
 def __getattr__(name):
-    """Lazily import MeshcatVisualizer only when first accessed."""
+    """Lazily import MeshcatVisualizer and the plotting helpers only when first accessed."""
+    if name in _PLOTTING:
+        import importlib
+
+        return getattr(importlib.import_module(_PLOTTING[name]), name)
     if name == "MeshcatVisualizer":
         if not MESHCAT_AVAILABLE:
             return None

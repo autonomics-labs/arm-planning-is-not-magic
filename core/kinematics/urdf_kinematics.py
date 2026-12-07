@@ -151,9 +151,10 @@ class URDFKinematics:
                  + (1-np.cos(q))[:, None, None]*self._cosine_terms)
         frames = np.empty((len(self._frame_names), 4, 4))
         frames[0] = self._identity
+        # out= writes each product straight into its slot: no temporary 4x4 per joint.
         for i, transform in enumerate(local, start=1):
-            frames[i] = frames[i-1] @ transform
-        frames[-1] = frames[-2] @ self._tool.origin
+            np.matmul(frames[i-1], transform, out=frames[i])
+        np.matmul(frames[-2], self._tool.origin, out=frames[-1])
         return frames
 
     def link_transforms(self, q):
@@ -237,3 +238,51 @@ def _capsule_radii(path):
     radii[3] = max(radii[2], radii[4])
     radii.setflags(write=False)
     return radii
+
+
+@dataclass(frozen=True)
+class Visual:
+    """One <visual> of a URDF link: what to draw, where in the link frame, and in which colour.
+
+    `shape` is "mesh", "box", "cylinder" or "sphere"; only that shape's fields are set. `filename` is relative to
+    the URDF file. `rgba` is the visual's own colour, else its named material's colour, else None.
+    """
+
+    link: str
+    shape: str
+    origin: np.ndarray
+    rgba: tuple | None = None
+    filename: str | None = None
+    size: tuple | None = None
+    radius: float | None = None
+    length: float | None = None
+
+
+def urdf_visuals(path=DEFAULT_URDF_PATH):
+    """Every link's visuals, in the order the URDF lists them (what a visualizer draws)."""
+    root = ET.parse(path).getroot()
+    named_colors = {m.get('name'): m.find('color').get('rgba')
+                    for m in root.findall('material') if m.find('color') is not None}
+    visuals = []
+    for link in root.findall('link'):
+        for visual in link.findall('visual'):
+            geometry = visual.find('geometry')
+            shape = next((child for child in geometry if child.tag in ('mesh', 'box', 'cylinder', 'sphere')), None)
+            if shape is None:
+                continue
+            material = visual.find('material')
+            rgba = None
+            if material is not None:
+                color = material.find('color')
+                rgba = color.get('rgba') if color is not None else named_colors.get(material.get('name'))
+            if shape.tag == 'mesh':
+                dimensions = {'filename': shape.get('filename')}
+            elif shape.tag == 'box':
+                dimensions = {'size': _vector(shape, 'size')}
+            else:
+                dimensions = {'radius': float(shape.get('radius'))}
+                if shape.tag == 'cylinder':
+                    dimensions['length'] = float(shape.get('length'))
+            visuals.append(Visual(link.get('name'), shape.tag, _origin(visual.find('origin')),
+                                  tuple(float(v) for v in rgba.split()) if rgba else None, **dimensions))
+    return visuals

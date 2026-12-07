@@ -1,0 +1,27 @@
+/**
+ * Single ES module entrypoint built into `web/dist/widgets.js` for MkDocs Pages embed.
+ *
+ * Registers custom elements when loaded in a browser environment.
+ */
+
+export * from "./core/index";
+export { CSpaceTwinElement, registerCSpaceTwin } from "./widgets/cspace-twin";
+export { EdgeTunnelElement, registerEdgeTunnel } from "./widgets/edge-tunnel";
+export { PathSmoothingElement, registerPathSmoothing } from "./widgets/path-smoothing";
+export { ToppraPhasePlaneElement, registerToppraPhasePlane } from "./widgets/toppra-phase-plane";
+export { Ur5ViewerElement, registerUr5Viewer } from "./widgets/ur5-viewer";
+export { PlannerStepperElement, registerPlannerStepper } from "./widgets/planner-stepper";
+
+import { registerCSpaceTwin } from "./widgets/cspace-twin";
+import { registerEdgeTunnel } from "./widgets/edge-tunnel";
+import { registerPathSmoothing } from "./widgets/path-smoothing";
+import { registerToppraPhasePlane } from "./widgets/toppra-phase-plane";
+import { registerUr5Viewer } from "./widgets/ur5-viewer";
+import { registerPlannerStepper } from "./widgets/planner-stepper";
+
+registerCSpaceTwin();
+registerEdgeTunnel();
+registerPathSmoothing();
+registerToppraPhasePlane();
+registerUr5Viewer();
+registerPlannerStepper();

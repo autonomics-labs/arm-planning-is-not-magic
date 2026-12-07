@@ -33,12 +33,6 @@ from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPL_AVAILABLE, ScratchPlanner
 from visualization.scene import HeadlessVisualizer, Scene, SceneObstacle
 
-try:
-    from visualization.meshcat_visualizer import MeshcatVisualizer
-except ImportError:
-    MeshcatVisualizer = None
-
-
 UR5_VEL_LIMITS = np.array([2.0, 2.0, 2.0, 2.0, 2.0, 2.0])
 UR5_ACC_LIMITS = np.array([1.5, 1.5, 1.5, 1.5, 1.5, 1.5])
 
@@ -74,9 +68,13 @@ def main():
     args = parser.parse_args()
     headless = args.headless or bool(os.environ.get("HEADLESS"))
 
-    if not headless and MeshcatVisualizer is None:
-        print("ERROR: pip install meshcat yourdfpy")
-        raise SystemExit(1)
+    if not headless:
+        # Imported only when the browser view is wanted: meshcat takes a noticeable fraction of a second.
+        try:
+            from visualization.meshcat_visualizer import MeshcatVisualizer
+        except ImportError:
+            print("ERROR: pip install meshcat")
+            raise SystemExit(1)
 
     print("=== Demo 00 (start here): Meshcat Collision-Aware Planning ===\n")
 

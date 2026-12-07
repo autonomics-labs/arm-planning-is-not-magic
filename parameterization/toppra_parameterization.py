@@ -2,14 +2,19 @@ from typing import List, Tuple
 
 import numpy as np
 
-try:
-    import toppra as ta
-    import toppra.algorithm as algo
-    import toppra.constraint as constraint
-except ImportError as e:
-    raise ImportError(
-        "TOPP-RA is required. Install via: pip install toppra"
-    ) from e
+
+def _toppra():
+    """Import TOPP-RA on first use rather than at the top: it also loads matplotlib (~0.3 s)."""
+    try:
+        import toppra
+        import toppra.algorithm
+        import toppra.constraint
+    except ImportError as e:
+        raise ImportError(
+            "TOPP-RA is required. Install via: pip install toppra"
+        ) from e
+    return toppra
+
 
 MODES = ("smooth", "stop_at_waypoints")
 GRID_STEP = 0.005  # radians of path between TOPP-RA gridpoints in "smooth" mode
@@ -119,6 +124,7 @@ class ToppraTimeParameterizer:
     def _compute_stop_at_waypoints(self, waypoints: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         # A spline through exactly two points is a straight line, and each one is
         # timed from rest to rest, so the robot stops fully at every waypoint.
+        ta = _toppra()
         segments = [self._solve(ta.SplineInterpolator([0, 1], pair))
                     for pair in zip(waypoints, waypoints[1:])]
         durations = np.array([segment.duration for segment in segments])
@@ -150,11 +156,12 @@ class ToppraTimeParameterizer:
 
     def _solve(self, geometric_path, gridpoints=None):
         """One TOPP-RA solve from rest (ṡ = 0) to rest under the joint limits."""
+        ta = _toppra()
         constraints = [
-            constraint.JointVelocityConstraint(self.v_max),
-            constraint.JointAccelerationConstraint(self.a_max),
+            ta.constraint.JointVelocityConstraint(self.v_max),
+            ta.constraint.JointAccelerationConstraint(self.a_max),
         ]
-        instance = algo.TOPPRA(
+        instance = ta.algorithm.TOPPRA(
             constraints, geometric_path, gridpoints=gridpoints, solver_wrapper="seidel",
             parametrizer="ParametrizeConstAccel",
         )
@@ -174,6 +181,7 @@ def _spline_near_polyline(waypoints: np.ndarray, max_deviation: float, max_round
     Each round probes a few points inside every segment and splits the segments
     where the curve strays more than ``max_deviation`` from the straight chord.
     """
+    ta = _toppra()
     probes = np.linspace(0, 1, 10)[1:-1]
     for _ in range(max_rounds):
         s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(waypoints, axis=0), axis=1))]
