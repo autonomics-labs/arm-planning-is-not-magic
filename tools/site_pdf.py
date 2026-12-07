@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 from static_server import serve
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE_URL = "https://autonomics-labs.github.io/arm-planning-is-not-magic/"
+SITE_URL = "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/"   # pages live under a version
 FALLBACKS = {
     "jacobian-ellipse": "figures/02_fk_jacobian.png",
     "ur5-viewer": "figures/03_ik_branches.png",

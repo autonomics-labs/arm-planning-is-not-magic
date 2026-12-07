@@ -8,7 +8,9 @@
   arm-planning-is-not-magic-<version>.pdf        the whole course, printed by tools/site_pdf.py
   arm-planning-is-not-magic-<version>-site.zip   the site in one folder, with OFFLINE.txt on how to open it
 
-The zip is the same, byte for byte, for the same site: sorted entries, fixed times and permissions. Each file must
+The PDF's links to the course site point at the release's own version folder (/v1/ for 1.x, /dev/ for dev), which
+stays online after later releases. In the zip, links between pages name their index.html, so the pages also open
+straight from disk. The zip is the same, byte for byte, for the same site: sorted entries, fixed times and permissions. Each file must
 fall in its SIZE_MB range, or nothing is written and the release job stops, so a broken build can't publish an empty
 or a runaway download. Needs Playwright and Chromium for the PDF, like site_pdf.py.
 """
@@ -23,9 +25,11 @@ NAME = "arm-planning-is-not-magic"
 SIZE_MB = {"pdf": (2, 50), "zip": (2, 100)}       # measured for 1.3.0: PDF 6.6 MB, zip 6.9 MB
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)                  # the earliest time a zip can hold: no build time leaks in
 VERSION = re.compile(r"\d+\.\d+\.\d+|dev")
+SITE_URL = "https://autonomics-labs.github.io/arm-planning-is-not-magic/"
 OFFLINE = """Arm Planning Is Not Magic {version}: the course website, to read offline.
 
-Browsers don't run the interactive widgets or the search from pages opened as files, so serve this folder:
+To read, open {folder}/index.html in your browser: the chapters, figures and math work from disk.
+Browsers don't run the interactive widgets or the search from pages opened as files; for those, serve this folder:
 
     python3 -m http.server 8000 --directory {folder}
 
@@ -39,6 +43,32 @@ The course online: https://autonomics-labs.github.io/arm-planning-is-not-magic/
 def file_names(version: str) -> tuple[str, str]:
     """The PDF's and the zip's file names for `version`, the same on every release."""
     return f"{NAME}-{version}.pdf", f"{NAME}-{version}-site.zip"
+
+
+def site_url(version: str) -> str:
+    """Where the PDF's links to the site go: the release's own major version folder (/v1/ for 1.3.0), which keeps
+    serving 1.x after 2.0 ships, or /dev/ for a dev build."""
+    return SITE_URL + ("dev/" if version == "dev" else f"v{version.split('.')[0]}/")
+
+
+HREF = re.compile(r'href="([^"]*)"')
+
+
+def file_links(html: str) -> str:
+    """Point links to a folder (`./08_toppra/`, `./..`) at its index.html, which a browser opens from disk (file://),
+    where it would show a folder instead. Anchors and queries stay; absolute, root and file links are untouched."""
+    def to_file(match: re.Match) -> str:
+        path, tail = re.fullmatch(r"([^?#]*)(.*)", match.group(1)).groups()
+        if not path or re.match(r"[a-zA-Z][\w+.-]*:|/", path):
+            return match.group(0)
+        if path.endswith("/"):
+            path += "index.html"
+        elif path.rsplit("/", 1)[-1] in (".", ".."):
+            path += "/index.html"
+        else:
+            return match.group(0)
+        return f'href="{path}{tail}"'
+    return HREF.sub(to_file, html)
 
 
 def write_zip(site: Path, out: Path, version: str) -> None:
@@ -57,7 +87,10 @@ def write_zip(site: Path, out: Path, version: str) -> None:
 
         add("OFFLINE.txt", OFFLINE.format(version=version, folder=folder).encode())
         for path in files:
-            add(path.relative_to(site).as_posix(), path.read_bytes())
+            data = path.read_bytes()
+            if path.suffix == ".html":
+                data = file_links(data.decode("utf-8")).encode("utf-8")
+            add(path.relative_to(site).as_posix(), data)
 
 
 def check_size(path: Path, kind: str) -> float:
@@ -69,22 +102,22 @@ def check_size(path: Path, kind: str) -> float:
     return size
 
 
-def print_pdf(site: Path, path: Path) -> None:
-    """The course as one PDF, by tools/site_pdf.py (imported here: it needs Playwright)."""
+def print_pdf(site: Path, path: Path, url: str) -> None:
+    """The course as one PDF, by tools/site_pdf.py (imported here: it needs Playwright), its site links under `url`."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import site_pdf
-    site_pdf.export(site, path, site_pdf.SITE_URL, site_pdf.ROOT / "mkdocs.yml")
+    site_pdf.export(site, path, url, site_pdf.ROOT / "mkdocs.yml")
 
 
 def build(site: Path, out: Path, version: str, pdf_export=print_pdf) -> dict:
-    """Write both downloads into `out`; return {file name: size in MB}. `pdf_export(site, path)` writes the PDF."""
+    """Write both downloads into `out`; return {file name: size in MB}. `pdf_export(site, path, url)` writes the PDF."""
     if not VERSION.fullmatch(version):
         raise ValueError(f"version must look like 1.3.0 (or be 'dev'), not {version!r}")
     pdf_name, zip_name = file_names(version)
     out.mkdir(parents=True, exist_ok=True)
     staged = {kind: out / f".{name}.partial" for kind, name in (("pdf", pdf_name), ("zip", zip_name))}
     try:
-        pdf_export(site, staged["pdf"])
+        pdf_export(site, staged["pdf"], site_url(version))
         write_zip(site, staged["zip"], version)
         sizes = {name: check_size(staged[kind], kind) for kind, name in (("pdf", pdf_name), ("zip", zip_name))}
         staged["pdf"].replace(out / pdf_name)

@@ -99,14 +99,19 @@ def test_the_atlas_planner_keeps_the_cup_upright_around_a_wall():
             if path is not None:
                 return path
 
-    path = plan()
+    # Every returned edge is re-checked every `edge_step` rad, and only that is promised: at the course's 0.05 rad, about
+    # one path in 30 grazes the wall (0.55 mm deep) between two checked states, which a finer check finds. So ask for
+    # the resolution this test checks at; the planner's re-check, not luck, then keeps every edge clear.
+    edge_step = 0.005
+    path = plan(edge_step=edge_step)
     assert path is not None
     np.testing.assert_allclose(path[0], q_start, atol=1e-6)
     np.testing.assert_allclose(path[-1], q_goal, atol=1e-6)
     assert all(space.is_valid(q) for q in path)
     assert max(tilt_deg(robot, q) for q in path) < 0.05      # within the 1e-4 constraint tolerance
-    for a, b in zip(path, path[1:]):                          # every returned edge was re-checked at 0.05 rad
-        assert all(space.is_valid(a + (b - a) * k / 10) for k in range(11))
+    for a, b in zip(path, path[1:]):
+        steps = max(1, int(np.ceil(np.linalg.norm(b - a) / edge_step)))
+        assert all(space.is_valid(a + (b - a) * k / steps) for k in range(steps + 1))
 
     # A validity callable can add a rule the state space doesn't know: here, keep the tool above 20 cm.
     def high_enough(q):

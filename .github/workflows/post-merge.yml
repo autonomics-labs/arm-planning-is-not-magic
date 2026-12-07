@@ -106,6 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write  # create the tag and the GitHub Release (tags are not covered by the branch ruleset)
+      actions: write   # start the docs deploy once the tag exists (below)
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -119,3 +120,12 @@ jobs:
         run: |
           gh release create "v$VERSION" dist/* release-assets/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "v$VERSION" \
             --notes-file release-notes.md
+
+      # The docs site's /v1/ is the newest release tag, so it must be rebuilt now that the tag exists: the Pages run of
+      # the merge push started before it, and a tag created with GITHUB_TOKEN triggers no workflow (only
+      # workflow_dispatch and repository_dispatch do). On master, because the github-pages environment deploys only
+      # from master; pages.yml's concurrency group queues this run behind any deploy in progress, so it lands last.
+      - name: Rebuild the docs site with the new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref master

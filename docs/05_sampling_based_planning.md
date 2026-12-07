@@ -298,7 +298,7 @@ scene, OMPL RRT\* found no path in 7 of 10 runs even with 10 s. Both demo 05 scr
 solves either box in well under 0.1 s. Demo 00, the Break it below and the exercises keep the URDF's full ±2π limits.
 
 Two parts of this chapter are interactive on the
-[course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/05_sampling_based_planning/) (GitHub shows
+[course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/05_sampling_based_planning/) (GitHub shows
 a still figure or a note instead). The figure in section 9 becomes a planner stepper: step RRT, RRT-Connect, RRT\*
 and PRM one event at a time, with the collision-check counter and RRT\* rewires visible. The widget below shows why
 edge checks need a fine resolution (Break it 2): drag the edge step and watch a coarse check pass straight through a

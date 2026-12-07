@@ -57,6 +57,16 @@ def test_versions_json_and_redirects():
     assert 'url=v1/"' in html and '"v1/" + location.search + location.hash' in html
 
 
+def test_a_missing_path_gets_the_latest_releases_404_page(tmp_path):
+    """GitHub Pages serves the root 404.html for any missing path: it is the latest release's, links absolute."""
+    stage = tmp_path / "site"
+    (stage / "v1").mkdir(parents=True)
+    (stage / "v1" / "404.html").write_text('<a href="/repo/v1/">Home</a>', encoding="utf-8")
+    assert vs.root_404(stage, "v1")
+    assert (stage / "404.html").read_text(encoding="utf-8") == '<a href="/repo/v1/">Home</a>'
+    assert not vs.root_404(stage, "dev")                     # no 404 page in that version: nothing copied
+
+
 def test_prepare_config_sets_versioned_site_url_and_handles_pre_e1(tmp_path):
     pre_cfg = tmp_path / "mkdocs.yml"
     pre_cfg.write_text(
@@ -104,8 +114,21 @@ def test_mkdocs_yml_and_pages_workflow_are_wired_for_versioned_docs():
     # PyYAML parses bare `on:` as boolean True
     triggers = workflow[True]
     assert triggers["push"]["branches"] == ["master"]
-    assert any("v[" in pat for pat in triggers["push"]["tags"])
-    assert "startsWith(github.ref, 'refs/tags/v')" in workflow["jobs"]["deploy"]["if"]
+    assert "tags" not in triggers["push"]               # a tag pushed with GITHUB_TOKEN triggers nothing
+    assert "workflow_dispatch" in triggers              # Post-Merge starts the deploy after a release
+    assert workflow["jobs"]["deploy"]["if"] == "github.event_name != 'pull_request' && github.ref == 'refs/heads/master'"
+    assert workflow["concurrency"]["group"].endswith("|| 'deploy' }}")  # deploys queue, none runs twice at once
+    assert workflow["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+    # After it creates the tag, Post-Merge rebuilds the site on master, so /v1/ is the new release (after 1.3.0's
+    # merge, /v1/ showed 1.2.2 until a manual run).
+    post_merge = yaml.safe_load((ROOT / ".github" / "workflows" / "post-merge.yml").read_text(encoding="utf-8"))
+    release = post_merge["jobs"]["release"]
+    assert release["permissions"]["actions"] == "write"
+    runs = [step.get("run", "") for step in release["steps"]]
+    create = next(i for i, run in enumerate(runs) if "gh release create" in run)
+    dispatch = next(i for i, run in enumerate(runs) if "gh workflow run pages.yml" in run)
+    assert create < dispatch and "--ref master" in runs[dispatch]
 
     steps_run = "\n".join(s.get("run", "") for s in workflow["jobs"]["site"]["steps"])
     assert "tools/versioned_site.py" in steps_run
@@ -160,6 +183,38 @@ def test_assembled_versioned_layout_and_budget_prefix(tmp_path, monkeypatch):
     assert 'url=../v1/"' in (out / "latest" / "index.html").read_text(encoding="utf-8")
     assert (out / "v1" / "01_configuration_space" / "index.html").is_file()
     assert (out / "dev" / "01_configuration_space" / "index.html").is_file()
+
+
+def test_every_page_of_the_latest_release_answers_at_latest_and_at_its_old_unversioned_url(tmp_path, monkeypatch):
+    """v1.3.1: README, video and bookmarked links like /01_configuration_space/ 404ed once the site was versioned.
+    Every page of the latest release now has a redirect at /<page>/ and /latest/<page>/; site_smoke checks it."""
+    def fake_build_version(target, *, repo, out_dir, site_url_base, engine, widgets_dir=None):
+        for page in ("", "01_configuration_space/", "notebooks/01_configuration_space/"):
+            (out_dir / page).mkdir(parents=True, exist_ok=True)
+            (out_dir / page / "index.html").write_text(f"<h1>{target['version']} {page}</h1>\n", encoding="utf-8")
+
+    monkeypatch.setattr(vs, "detect_engine", lambda requested="auto": "mkdocs")
+    monkeypatch.setattr(vs, "git_tags", lambda repo=ROOT: ["v1.3.0"])
+    monkeypatch.setattr(vs, "build_version", fake_build_version)
+    out = tmp_path / "site"
+    vs.build_site(out, repo=ROOT)
+    for stub, target in (("01_configuration_space", "../v1/01_configuration_space/"),
+                         ("latest/01_configuration_space", "../../v1/01_configuration_space/"),
+                         ("notebooks/01_configuration_space", "../../v1/notebooks/01_configuration_space/"),
+                         ("latest/notebooks/01_configuration_space", "../../../v1/notebooks/01_configuration_space/")):
+        html = (out / stub / "index.html").read_text(encoding="utf-8")
+        assert f'url={target}"' in html and "location.search + location.hash" in html      # query and anchor kept
+        assert '<meta name="robots" content="noindex">' in html
+        assert f'<link rel="canonical" href="{vs.SITE_URL_BASE.rstrip("/")}/{target.lstrip("./")}">' in html
+    assert (out / "v1" / "index.html").read_text(encoding="utf-8").startswith("<h1>v1")     # versions untouched
+    assert (out / "dev" / "01_configuration_space" / "index.html").read_text(encoding="utf-8").startswith("<h1>dev")
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    smoke = _load("site_smoke")
+    assert smoke.deep_link_problems(out) == []
+    (out / "notebooks" / "01_configuration_space" / "index.html").unlink()                 # a regression
+    assert smoke.deep_link_problems(out) == [
+        "/notebooks/01_configuration_space/: not a redirect to /v1/notebooks/01_configuration_space/ "
+        "(old and /latest/ links must keep working)"]
 
 
 def test_site_budget_checks_one_version_by_prefix(tmp_path, monkeypatch):

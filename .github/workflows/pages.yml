@@ -3,19 +3,22 @@ name: Docs site
 # Builds the versioned docs site (mkdocs.yml, built by Zensical) with the interactive widgets from web/ into one Pages artifact:
 #   /v1/ (latest release per major), /latest/ -> /v1/, /dev/ (master), and /versions.json for the selector.
 # Pull requests: build only, with --strict, smoke test, search eval, and page-weight budget.
-# master or v*.*.* tags: build and deploy to GitHub Pages
+# master: build and deploy to GitHub Pages. Post-Merge starts this workflow again (workflow_dispatch on master) after
+# it creates a release tag, so /v1/ moves to the new release: a tag pushed with GITHUB_TOKEN triggers nothing, and
+# the github-pages environment only deploys from master anyway.
 #   https://autonomics-labs.github.io/arm-planning-is-not-magic/
 on:
   pull_request:
     branches: [master, main]
   push:
     branches: [master]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Every deploy shares one group and none is cancelled while it runs, so the run Post-Merge starts after a release
+# waits for the merge push's run and deploys last; a newer pending run replaces an older one, and is never staler.
 concurrency:
   group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -52,12 +55,7 @@ jobs:
       - run: pip install -e ".[site]"
       # Builds each kept release major (/v1/, /v2/, ...) plus /dev/ (master), versions.json, and root/latest redirects.
       - name: Build the versioned site (strict)
-        run: |
-          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-            python tools/versioned_site.py --engine zensical --out site --tag "${GITHUB_REF_NAME}" --dev-ref origin/master
-          else
-            python tools/versioned_site.py --engine zensical --out site
-          fi
+        run: python tools/versioned_site.py --engine zensical --out site   # finds every release tag itself
       - name: Site build steps' tests (notebook conversion needs the [site] extra's nbconvert)
         run: |
           pip install "pytest>=7.0"
@@ -109,7 +107,7 @@ jobs:
           path: site
 
   deploy:
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     needs: site
     runs-on: ubuntu-latest
     permissions:
