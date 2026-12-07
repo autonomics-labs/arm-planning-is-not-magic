@@ -1,6 +1,6 @@
 """Page-load budget for the built docs site: how much each page downloads, and how fast it shows up.
 
-    python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site
+    python tools/site_prep.py && zensical build --strict && python tools/site_post.py site
     python tools/site_budget.py site                  # report (mobile + desktop)
     python tools/site_budget.py site --check          # also fail when a page goes over budget (CI)
     python tools/site_budget.py site --json out.json  # keep the numbers
@@ -17,7 +17,7 @@ headless Chromium twice:
 For each it reports Largest Contentful Paint (LCP), Total Blocking Time (TBT: the part of every main-thread
 task over 50 ms, from first paint until the page settles), Cumulative Layout Shift (CLS), and the bytes
 actually transferred: the widgets' JavaScript (assets/widgets/), all of the site's own JavaScript (widgets,
-Material, our small scripts), third-party files (KaTeX from unpkg, Google Fonts) and the total. Bytes are
+Zensical, our small scripts), third-party files (KaTeX from unpkg, Google Fonts) and the total. Bytes are
 counted twice: when the page has loaded, and again after scrolling to the bottom, because the interactive
 widgets only load their code when they come near the screen.
 
@@ -48,7 +48,8 @@ BUDGET_KB = {
     "widget_js_none": 2,         # a page without widgets: only the loader (web/dist/widgets.js)
     "widget_js_2d": 30,          # every 2D widget a page holds, with their shared code (largest today: ch05, 23 kB)
     "widget_js_3d": 260,         # a page with <ur5-viewer> (three.js is most of it; 236 kB today)
-    "own_js": 150,               # all of the site's own JavaScript on a 2D page: Material ~35, KaTeX ~75, widgets
+    "own_js": 170,               # Zensical classic adds ~22 kB gzip vs Material; owner-approved #66 switch.
+                                # KaTeX ~75 kB and widget/total/third-party limits stay budgeted separately.
     "third_party": 10,           # everything else from other servers (today the Colab badge, 1.5 kB)
     "total": 650,                # everything a page without <ur5-viewer> downloads (largest today: ch04, ~560 kB)
     "total_3d": 1000,            # everything a page with <ur5-viewer> downloads, meshes included (908 kB today)
