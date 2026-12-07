@@ -33,8 +33,8 @@ smoothing, time parameterization, and finally the controller that executes it) o
 with six joints (six degrees of freedom, "6-DOF"). Every chapter has a short explainer with real figures, a notebook or demo you can run, a
 "Break it" experiment where you change one thing and predict what happens, and exercises that check themselves.
 
-**Who it's for:** you've used (or want to use) MoveIt and OMPL (the Open Motion Planning Library, the planners inside
-MoveIt) and want to know *what they actually do*.
+**Who it's for:** you've used (or want to use) MoveIt and OMPL (the Open Motion Planning Library, MoveIt's default
+planners) and want to know *what they actually do*.
 You need Python 3.10–3.13 and comfort with NumPy and vectors. No ROS, no robot, no GPU.
 **It is not** a MoveIt replacement, a ROS tutorial, or a production planner.
 
@@ -183,7 +183,7 @@ include running the notebook or demo.
 | 01 | Configuration space | ~40 min | [01_configuration_space](docs/01_configuration_space.md) | [01_configuration_space.ipynb](notebooks/01_configuration_space.ipynb) |  |
 | 02 | Forward kinematics & the Jacobian | ~45 min | [02_forward_kinematics](docs/02_forward_kinematics.md) | [02_forward_kinematics.ipynb](notebooks/02_forward_kinematics.ipynb) | [02_fk_jacobian](demos/02_fk_jacobian.py) |
 | 03 | IK is not planning | ~35 min | [03_ik_vs_planning](docs/03_ik_vs_planning.md) | [03_ik_solutions.ipynb](notebooks/03_ik_solutions.ipynb) | [03_ik_goal_meshcat](demos/03_ik_goal_meshcat.py) |
-| 04 | Collision checking | ~30 min | [04_collision_checking](docs/04_collision_checking.md) | [04_collision_checking.ipynb](notebooks/04_collision_checking.ipynb) | [04_collision_checking](demos/04_collision_checking.py) |
+| 04 | Collision checking | ~25 min | [04_collision_checking](docs/04_collision_checking.md) | [04_collision_checking.ipynb](notebooks/04_collision_checking.ipynb) | [04_collision_checking](demos/04_collision_checking.py) |
 | 05 | Sampling-based planning | ~45 min | [05_sampling_based_planning](docs/05_sampling_based_planning.md) | [05_rrt_step_by_step.ipynb](notebooks/05_rrt_step_by_step.ipynb) | [05_compare_planners](demos/05_compare_planners.py), [05_planners_meshcat](demos/05_planners_meshcat.py) |
 | 06 | Path smoothing | ~35 min | [06_path_smoothing](docs/06_path_smoothing.md) | [06_path_smoothing.ipynb](notebooks/06_path_smoothing.ipynb) | [00_start_here](demos/00_start_here.py) |
 | 07 | Path vs trajectory | ~35 min | [07_path_vs_trajectory](docs/07_path_vs_trajectory.md) | [07_path_vs_trajectory.ipynb](notebooks/07_path_vs_trajectory.ipynb) | [07_plan_and_time](demos/07_plan_and_time.py), [07_trajectory_plots](demos/07_trajectory_plots.py) |
@@ -300,6 +300,7 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 - L. E. Kavraki et al., [Probabilistic roadmaps for path planning in high-dimensional configuration spaces](https://doi.org/10.1109/70.508439), 1996 (PRM)
 - J. J. Kuffner & S. M. LaValle, [RRT-Connect: an efficient approach to single-query path planning](https://doi.org/10.1109/ROBOT.2000.844730), 2000
 - S. Karaman & E. Frazzoli, [Sampling-based algorithms for optimal motion planning](https://arxiv.org/abs/1105.1186), 2011 (RRT\*)
+- K. P. Hawkins, [Analytic inverse kinematics for the Universal Robots UR-5/UR-10 arms](https://hdl.handle.net/1853/50782), 2013 (the UR IK in chapter 03)
 - H. Pham & Q.-C. Pham, [A new approach to time-optimal path parameterization based on reachability analysis](https://arxiv.org/abs/1707.07239), 2018 (TOPP-RA)
 - L. Berscheid & T. Kröger, [Jerk-limited real-time trajectory generation with arbitrary target states](https://arxiv.org/abs/2105.04830), 2021 (Ruckig)
 - Libraries used here: [OMPL](https://ompl.kavrakilab.org/), [toppra](https://github.com/hungpham2511/toppra), [Ruckig](https://github.com/pantor/ruckig), [Meshcat](https://github.com/meshcat-dev/meshcat-python). The production stack this demystifies: [MoveIt](https://moveit.ai/)

@@ -114,6 +114,7 @@ in name order follows the course.
 
 ```bash
 python demos/00_start_here.py           # start here: opens a browser tab (Meshcat)
+python demos/02_fk_jacobian.py          # chapter 02
 python demos/03_ik_goal_meshcat.py      # chapter 03, Meshcat
 python demos/04_collision_checking.py   # chapter 04
 python demos/05_compare_planners.py     # chapter 05
@@ -145,14 +146,16 @@ a pillar and a sphere, then plays the motion back. Add `--headless` to run it wi
 > **Break it.** Two quick experiments on `demos/00_start_here.py`. Predict first, then run.
 >
 > 1. **Run it three times** with `python demos/00_start_here.py --headless`. **Predict:** identical output each
->    time? **You should see** the same raw path every run (103 waypoints with OMPL 2.0.1, because the planner is
->    seeded with `seed=1`), but a different number of smoothed waypoints and a different trajectory duration
+>    time? **You should see** the same raw path every run, because the planner is seeded with `seed=1`. Its
+>    waypoint count is fixed per platform: 103 with OMPL 2.0.1 on macOS arm64, 61 in the Docker image (aarch64).
+>    But the number of smoothed waypoints and the trajectory duration change from run to run
 >    (8.2 s, 8.6 s and 11.4 s in our runs). Shortcutting picks random pairs of waypoints, and it is not seeded.
 >    Chapters 05 and 06 explain why randomness is a feature here.
 > 2. **Start inside an obstacle.** Change the first joint of `Q_START` from `0.0` to `0.5`, turning the base
 >    toward the slab. **Predict** what the planner does. **You should see** the demo stop at once with
 >    `AssertionError: BUG: start in collision`. A planner cannot leave a point that is already inside the
->    forbidden region (chapter 01), so every demo checks its start and goal first.
+>    forbidden region (chapter 01), so the planning demos check their start and goal first, and the planners
+>    refuse an invalid start too.
 
 ## Check yourself
 
