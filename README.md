@@ -14,7 +14,7 @@ by running, plotting and breaking every step yourself.**
 <a href="docs/assets/start_here_meshcat.png"><picture>
   <source srcset="docs/assets/start_here_meshcat.png" media="(prefers-reduced-motion: reduce)">
   <img src="docs/assets/hero.gif" width="800"
-       alt="Animation captured from demos/00_start_here.py in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes in grey, blue and black, starts beside a red slab, lifts its forearm up and over the slab and an orange pillar, and lowers to the goal on the other side, following its planned path drawn as a thin orange line.">
+       alt="Animation captured from demos/00_start_here.py in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes in grey, blue and black, starts beside a red slab, raises its forearm, swings back away from the obstacles, then reaches up and over the slab and an orange pillar to the goal on the other side, following its planned path drawn as a thin orange line.">
 </picture></a>
 
 <sub>The start-here demo, captured from Meshcat: the UR5 plans, smooths and times a 90° swing around three obstacles.
@@ -60,7 +60,7 @@ Every picture is a real capture of this repo running (regenerate them with `pyth
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="demos/00_start_here.py"><img src="docs/assets/start_here_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, mid-motion with its arm raised over a red slab and its planned path drawn as an orange line"></a><br><b>3D in your browser:</b> demo 00 mid-motion (<a href="docs/06_path_smoothing.md">chapter 06</a>)</td>
+<td align="center" width="50%"><a href="demos/00_start_here.py"><img src="docs/assets/start_here_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, mid-motion, its arm swung back and raised away from a red slab and an orange pillar and its planned path drawn as an orange line"></a><br><b>3D in your browser:</b> demo 00 mid-motion (<a href="docs/06_path_smoothing.md">chapter 06</a>)</td>
 <td align="center" width="50%"><a href="demos/05_planners_meshcat.py"><img src="docs/assets/planners_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, beside a blue sphere obstacle, with four colored end-effector paths from RRT-Connect, RRT*, KPIECE1 and BKPIECE1"></a><br><b>Four planners, one problem:</b> demo 05 overlays their paths (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
 </tr>
 <tr>
@@ -123,19 +123,19 @@ With those seeds, on macOS arm64 with OMPL 2.0.1, you should see:
 
 ```text
                 waypoints    length  stop at each  one curve
-raw RRT-Connect        40 11.23 rad       23.21 s     7.95 s
-shortcut                3  5.05 rad        4.11 s     4.15 s
-smooth_path           100  5.15 rad       24.41 s     4.11 s
+raw RRT-Connect       227 11.23 rad       55.88 s     7.95 s
+shortcut                3  3.66 rad        3.20 s     3.24 s
+smooth_path           100  3.76 rad       21.09 s     3.21 s
 ```
 
-On another OS or CPU the same seeds can give a different raw path (on Linux x86-64 we got 44 waypoints and 12.3 rad,
-on Linux aarch64 45 and 12.3 rad), and with it every number. The pattern stays the same.
+On another OS or CPU the same seeds can give a different raw path (on Linux, x86-64 and aarch64 alike, we got 249
+waypoints and 12.28 rad), and with it every number. The pattern stays the same.
 
-Read the right-hand columns first. The same geometry takes **23.2 s** if the arm stops at each of the raw path's 40
+Read the right-hand columns first. The same geometry takes **55.9 s** if the arm stops at each of the raw path's 227
 waypoints, but **8.0 s** if TOPP-RA times it as one smooth curve, which is the default. Waypoints are geometry, not
 places to stop. Shortcutting then removes the detours, leaving 3 waypoints. `smooth_path` rounds the remaining corner
-and re-checks the curve against obstacles and joint limits. Its 100 samples would mean 100 stops (24.4 s), but as one
-curve they take 4.1 s: **about 2× faster than the raw path timed the same way** (8.0 s), and more than 5× faster than
+and re-checks the curve against obstacles and joint limits. Its 100 samples would mean 100 stops (21.1 s), but as one
+curve they take 3.2 s: **about 2.5× faster than the raw path timed the same way** (8.0 s), and more than 15× faster than
 stopping at each raw waypoint. Change the seeds and the numbers change, because sampling
 planners are random. *Why* the raw path looks like that, how to smooth it without hitting anything, and why the arm
 needs time parameterization at all is what this repo teaches.
