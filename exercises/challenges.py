@@ -213,6 +213,11 @@ def verify_timing(raw, seed=PUBLIC_SEED):
 
     if q.ndim != 2 or q.shape[1] != 6 or len(t) != len(q) or len(t) < 3:
         return bad("return (t, q) with t of shape (N,) and q of shape (N, 6)")
+    # Every check below compares numbers, and a comparison with NaN is always false (#98).
+    if not (np.all(np.isfinite(t)) and np.all(np.isfinite(q))):
+        return bad("time stamps and positions must be finite numbers")
+    if t[0] != 0.0:
+        return bad("the trajectory must start at t = 0 (its duration is the last time stamp)")
     if np.any(np.diff(t) <= 0):
         return bad("time stamps must strictly increase")
     if not (np.allclose(q[0], path[0]) and np.allclose(q[-1], path[-1])):

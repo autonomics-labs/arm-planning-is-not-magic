@@ -148,3 +148,21 @@ def test_scoring_from_raw_runs_matches_scoring_in_place():
     runs = challenges.run_entry(reference, seeds=(1,))
     assert json.loads(json.dumps(runs)) == runs                     # plain data: it survives a trip through JSON
     assert challenges.score_runs(json.loads(json.dumps(runs)), seeds=(1,)) == challenges.score(reference, seeds=(1,))
+
+
+def test_fastest_trajectory_rejects_nan_time_stamps_and_a_clock_started_early():
+    """#98: NaN time stamps passed every check (comparisons with NaN are false), and the duration was t[-1] even when
+    t[0] < 0: either way an entry scored 1 ms."""
+    def nan_times(path, v_max, a_max):
+        q = np.vstack([a + (b - a) * s for a, b in zip(path, path[1:]) for s in np.linspace(0, 1, 20)[:-1]] + [path[-1]])
+        t = np.full(len(q), np.nan)
+        t[0], t[-1] = 0.0, 0.001
+        return t, q
+
+    def early_clock(path, v_max, a_max):
+        t, q = reference.time_path(path, v_max, a_max)
+        return np.asarray(t) - t[-1] + 0.001, q
+
+    assert "finite" in challenges.score_timing(nan_times, seed=1)["problem"]
+    assert "t = 0" in challenges.score_timing(early_clock, seed=1)["problem"]
+    assert challenges.score_timing(reference.time_path, seed=1)["problem"] is None
