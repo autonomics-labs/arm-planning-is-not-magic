@@ -26,7 +26,7 @@ from core.pose_utils import IKSolver
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
+from planners import OMPLPlanner
 
 try:
     from visualization.pybullet_visualizer import PyBulletVisualizer
@@ -241,7 +241,7 @@ def main():
     print("\n[6] Planning path...")
 
     state_space = JointStateSpace(robot)
-    planner = OMPLRRTConnectPlanner(state_space, step_size=0.05)
+    planner = OMPLPlanner(state_space, "RRT-Connect", step_size=0.05)
     path = planner.plan(q_start, q_goal, timeout=10.0)
 
     if path is None:
