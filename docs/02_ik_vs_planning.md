@@ -168,8 +168,9 @@ This is a **connectivity problem**, not an inversion problem.
 In real systems:
 
 1. IK generates **candidate goal configurations**
-2. The planner tries to **connect** start → goal
-3. Failed IK solutions are discarded
+2. Verify each candidate's pose with the robot's FK, then check joint limits and collisions
+3. The planner tries to **connect** start → a validated goal
+4. Candidates that fail those checks or cannot be connected are discarded
 
 ### Visual intuition
 
@@ -192,7 +193,7 @@ Planning *selects* among IK solutions.
 * Closed‑form
 * Deterministic
 * Extremely fast
-* Returns all valid solutions
+* Enumerates solution branches when the robot matches the solver's geometric assumptions
 
 ### Numerical IK
 
@@ -204,20 +205,24 @@ Planning *selects* among IK solutions.
 
 ---
 
-## 9. Why OPW Kinematics Fits Here
+## 9. OPW's Model and the Current UR5 Mismatch
 
-OPW kinematics:
+OPW is a closed-form solver for a particular family of industrial-arm geometries. It enumerates up to eight analytical branches **for that model**. Closed-form arithmetic does not make an incompatible robot model accurate.
 
-* Solves IK for common 6‑DOF industrial arms
-* Exploits their specific geometry
-* Produces up to 8 exact solutions
+**In this repository, OPW is an approximation for the UR5, with substantial model error.** `UR5RobotModel.fk()` uses the bundled URDF chain, while `OPWParameters.make_ur5()` describes a different geometry. A finite OPW candidate is therefore not automatically a solution for the URDF robot.
 
-It fits **here** in the stack:
+For the notebook's known configuration `q = [0.5, -0.5, 0.3, -0.7, 0.2, 0.0]`, the URDF target position is approximately `[0.646879, 0.571558, 0.324815]` m. Evaluating its eight finite OPW candidates with URDF FK gives position errors from **0.572251 to 1.098508 m**. Even the best candidate misses by about 57 cm; these errors are not floating-point noise.
+
+[Notebook 02](../notebooks/02_ik_solutions.ipynb) computes and displays these residuals. [Issue #33](https://github.com/sshaizkhan/arm-planning-is-not-magic/issues/33) tracks replacing OPW with a UR5-compatible IK solver; that replacement is still pending. The current solver can illustrate branch enumeration, but its candidates must pass an independent FK pose-tolerance check before being used as Cartesian goals. `IKSolver.solve()` currently checks finiteness, joint limits, and collisions; it does **not** perform this pose-residual check for the caller.
+
+The intended stack is:
 
 ```
 Pose goal
-   ↓ OPW IK
+   ↓ IK
 Joint candidates
+   ↓ FK pose check + joint limits + collision check
+Validated goal configurations
    ↓ OMPL / planner
 Collision‑free path
 ```
@@ -263,11 +268,11 @@ That is the job of **collision checking**.
 
 ## Exercises
 
-1. **Counting IK solutions.** Call `OPWKinematics.inverse_kinematics()` for a pose directly above the robot (high Z, zero XY offset, wrist pointing straight down). How many valid solutions are returned? Now tilt the wrist 45 degrees. Does the count change? What geometric property of the arm determines the maximum number of discrete solutions?
+1. **Counting IK candidates.** Call `OPWKinematics.inverse_kinematics()` for a pose directly above the robot (high Z, zero XY offset, wrist pointing straight down). How many finite candidates are returned? Now tilt the wrist 45 degrees. Compare every candidate with `robot.fk()` before calling it a UR5 solution. Why can OPW's own FK agree while the URDF FK disagrees?
 
 2. **When IK fails on reachable poses.** IK can return no solutions even when a pose is geometrically reachable. Give two distinct reasons this can happen. (Hint: one involves the solution falling outside joint limits, the other involves the numerical structure of the solver.) For each reason, describe a concrete UR5 configuration that would trigger it.
 
-3. **IK interpolation is not planning.** Take two reachable poses that are close in Cartesian space. Call IK on each, select the closest solutions by joint distance, and linearly interpolate between them in joint space. Write a test that checks whether every interpolated configuration is collision-free using the robot's `in_collision()` method. How often does this "naive path" fail the collision check, and why?
+3. **IK interpolation is not planning.** Take two reachable poses that are close in Cartesian space. First verify that your chosen IK candidates reach the requested poses under the same robot FK model; the current OPW/UR5 pair may fail this step (see #33 above). With a matching solver, select the closest solutions by joint distance and linearly interpolate between them in joint space. Write a test that checks every interpolated configuration with the robot's `in_collision()` method. Why can this naive path still collide?
 
 4. **IK solution selection matters.** A single Cartesian goal can have up to 8 IK solutions for a 6-DOF arm. Write a function that takes a current joint configuration `q_current` and a list of IK solutions, and returns the solution that minimizes joint-space distance to `q_current`. Run it on a demo scene. Does the closest-by-joints solution always correspond to the most intuitive motion?
 
