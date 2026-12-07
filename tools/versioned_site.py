@@ -116,14 +116,19 @@ def versions_json(targets: list[dict]) -> str:
     return json.dumps(payload, indent=2) + "\n"
 
 
-def redirect_html(target_url: str) -> str:
-    """Small JS + noscript redirect that preserves query strings and `#anchors`."""
+def redirect_html(target_url: str, canonical: str | None = None) -> str:
+    """A redirect page: JavaScript replaces the location keeping the ?query and #anchor; without JavaScript a meta
+    refresh goes to the page. noindex keeps it out of search engines; `canonical` (an absolute URL) names the real
+    page, so a search engine that indexed the old address moves its result there."""
+    link = f'  <link rel="canonical" href="{canonical}">\n' if canonical else ""
     return (
         "<!DOCTYPE html>\n"
         '<html lang="en">\n'
         "<head>\n"
         '  <meta charset="utf-8">\n'
         "  <title>Redirecting</title>\n"
+        '  <meta name="robots" content="noindex">\n'
+        f"{link}"
         f'  <noscript><meta http-equiv="refresh" content="0; url={target_url}"></noscript>\n'
         f'  <script>window.location.replace({json.dumps(target_url)} + location.search + location.hash);</script>\n'
         "</head>\n"
@@ -311,6 +316,29 @@ def build_version(
         subprocess.run([sys.executable, str(post if post.exists() else fallback_post), str(out_dir)], cwd=snap, check=True)
 
 
+def page_redirects(stage: Path, landing: str, site_url_base: str = SITE_URL_BASE) -> int:
+    """Deep links to the latest release, for every one of its pages: /latest/<page>/, the stable form to link to, and
+    the unversioned /<page>/ the site served before versioned docs (README links, bookmarks, search results, videos).
+    Each is a redirect to /<landing>/<page>/, keeping the #anchor and query. A name the site already uses at its root
+    (a version, latest/, versions.json; /lite/ is added later) is never shadowed, and no page is overwritten. Returns
+    how many redirects were written."""
+    reserved = {entry.name for entry in stage.iterdir()} | {"lite"}
+    written = 0
+    for page in sorted((stage / landing).rglob("index.html")):
+        rel = page.parent.relative_to(stage / landing)
+        if rel == Path("."):
+            continue                                   # / and /latest/ themselves already redirect
+        for folder, depth in ((stage / "latest" / rel, len(rel.parts) + 1), (stage / rel, len(rel.parts))):
+            if folder.parent == stage and rel.parts[0] in reserved or (folder / "index.html").exists():
+                continue
+            folder.mkdir(parents=True, exist_ok=True)
+            page = f"{landing}/{rel.as_posix()}/"
+            canonical = f"{site_url_base.rstrip('/')}/{page}"
+            (folder / "index.html").write_text(redirect_html("../" * depth + page, canonical), encoding="utf-8")
+            written += 1
+    return written
+
+
 def build_site(
     out: Path,
     *,
@@ -347,6 +375,7 @@ def build_site(
             latest_dir = stage / "latest"
             latest_dir.mkdir(exist_ok=True)
             (latest_dir / "index.html").write_text(redirect_html(f"../{landing}/"), encoding="utf-8")
+            page_redirects(stage, landing, site_url_base)
 
         if out.exists():
             shutil.rmtree(out)

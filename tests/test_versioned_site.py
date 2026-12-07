@@ -175,6 +175,38 @@ def test_assembled_versioned_layout_and_budget_prefix(tmp_path, monkeypatch):
     assert (out / "dev" / "01_configuration_space" / "index.html").is_file()
 
 
+def test_every_page_of_the_latest_release_answers_at_latest_and_at_its_old_unversioned_url(tmp_path, monkeypatch):
+    """v1.3.1: README, video and bookmarked links like /01_configuration_space/ 404ed once the site was versioned.
+    Every page of the latest release now has a redirect at /<page>/ and /latest/<page>/; site_smoke checks it."""
+    def fake_build_version(target, *, repo, out_dir, site_url_base, engine, widgets_dir=None):
+        for page in ("", "01_configuration_space/", "notebooks/01_configuration_space/"):
+            (out_dir / page).mkdir(parents=True, exist_ok=True)
+            (out_dir / page / "index.html").write_text(f"<h1>{target['version']} {page}</h1>\n", encoding="utf-8")
+
+    monkeypatch.setattr(vs, "detect_engine", lambda requested="auto": "mkdocs")
+    monkeypatch.setattr(vs, "git_tags", lambda repo=ROOT: ["v1.3.0"])
+    monkeypatch.setattr(vs, "build_version", fake_build_version)
+    out = tmp_path / "site"
+    vs.build_site(out, repo=ROOT)
+    for stub, target in (("01_configuration_space", "../v1/01_configuration_space/"),
+                         ("latest/01_configuration_space", "../../v1/01_configuration_space/"),
+                         ("notebooks/01_configuration_space", "../../v1/notebooks/01_configuration_space/"),
+                         ("latest/notebooks/01_configuration_space", "../../../v1/notebooks/01_configuration_space/")):
+        html = (out / stub / "index.html").read_text(encoding="utf-8")
+        assert f'url={target}"' in html and "location.search + location.hash" in html      # query and anchor kept
+        assert '<meta name="robots" content="noindex">' in html
+        assert f'<link rel="canonical" href="{vs.SITE_URL_BASE.rstrip("/")}/{target.lstrip("./")}">' in html
+    assert (out / "v1" / "index.html").read_text(encoding="utf-8").startswith("<h1>v1")     # versions untouched
+    assert (out / "dev" / "01_configuration_space" / "index.html").read_text(encoding="utf-8").startswith("<h1>dev")
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    smoke = _load("site_smoke")
+    assert smoke.deep_link_problems(out) == []
+    (out / "notebooks" / "01_configuration_space" / "index.html").unlink()                 # a regression
+    assert smoke.deep_link_problems(out) == [
+        "/notebooks/01_configuration_space/: not a redirect to /v1/notebooks/01_configuration_space/ "
+        "(old and /latest/ links must keep working)"]
+
+
 def test_site_budget_checks_one_version_by_prefix(tmp_path, monkeypatch):
     pytest.importorskip("playwright")          # site_budget drives a browser; [all,test] (Docker) has no Playwright
     out = tmp_path / "site"

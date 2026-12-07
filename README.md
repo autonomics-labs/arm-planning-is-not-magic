@@ -35,7 +35,7 @@ clear of every obstacle.</sub>
 Pick the one that fits your next ten minutes. They go deeper in this order, and you can switch any time.
 
 1. **Read and play, nothing to install.** Open
-   [chapter 01 on the course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/01_configuration_space/)
+   [chapter 01 on the course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/)
    and drag the arm in its configuration-space widget: a round obstacle becomes a curved band in joint space.
    Chapters 01–06, 08 and 10 have widgets like it. *The widget is ready in under a second (about 2.5 s on a slow mobile
    connection).*

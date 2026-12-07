@@ -141,6 +141,11 @@ def axe_problems(browser, pages: list) -> list:
     for width, scheme, palette in AXE_VIEWS:
         context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme,
                                       reduced_motion="reduce")
+        # Off-site requests (badges, the GitHub API) are aborted, as in the main pass: axe checks this site's pages,
+        # and a stalled third party would hold `networkidle` past the timeout.
+        local = pages[0].split("/")[0] + "//" + pages[0].split("/")[2] + "/" if pages else ""
+        context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(local)
+                      else route.abort())
         for url in pages:
             page = context.new_page()
             page.goto(url, wait_until="networkidle")
@@ -152,15 +157,42 @@ def axe_problems(browser, pages: list) -> list:
     return problems
 
 
+KEEP = "?from=smoke#smoke"
+
+
+def deep_link_problems(site_dir: Path) -> list:
+    """On a versioned site, every page of the latest release must be reachable at /latest/<page>/, the address to link
+    to, and at the old unversioned /<page>/ (README and video links, bookmarks, search results): a redirect stub to it
+    at both (tools/versioned_site.py: page_redirects). Static, so it runs without a browser."""
+    listing = site_dir / "versions.json"
+    if not listing.is_file():
+        return []                             # a single-version site: pages live at their own URLs
+    latest = next((v["version"] for v in json.loads(listing.read_text()) if "latest" in v["aliases"]), None)
+    if latest is None:
+        return ["versions.json: no version is marked latest"]
+    problems = []
+    for page in sorted((site_dir / latest).rglob("index.html")):
+        rel = page.parent.relative_to(site_dir / latest)
+        if rel == Path("."):
+            continue
+        target = f"{latest}/{rel.as_posix()}/"
+        for stub in (site_dir / "latest" / rel / "index.html", site_dir / rel / "index.html"):
+            text = stub.read_text(encoding="utf-8") if stub.is_file() else ""
+            if REDIRECT not in text or f"{target}\"" not in text:
+                where = stub.parent.relative_to(site_dir).as_posix()
+                problems.append(f"/{where}/: not a redirect to /{target} (old and /latest/ links must keep working)")
+    return problems
+
+
 def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -> list:
     # Imported here, so frozen_versions() can be tested without a browser.
     from playwright.sync_api import sync_playwright
 
     pages = sorted(site_dir.rglob("index.html"))
     frozen = frozen_versions(site_dir)
+    problems = deep_link_problems(site_dir)
     versioned = (site_dir / "versions.json").is_file()
     server, base = serve(site_dir)
-    problems = []
     widgets_seen = {tag: 0 for tag in WIDGETS}
     axe_pages = []          # the pages built from this tree (dev/ on a versioned site), for axe
     try:
@@ -185,10 +217,14 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                         and errors.append(f"request failed ({req.failure}): {req.url}"))
                 page.on("response", lambda r: r.status >= 400 and r.url.startswith(base)
                         and errors.append(f"HTTP {r.status}: {r.url}"))
-                page.goto(url, wait_until="networkidle")
-                if REDIRECT in html.read_text(encoding="utf-8"):
+                stub = REDIRECT in html.read_text(encoding="utf-8")
+                # A redirect is loaded with a query and an anchor, which an old link may carry: both must survive.
+                page.goto(url + (KEEP if stub else ""), wait_until="networkidle")
+                if stub:
                     if page.url.split("#")[0].split("?")[0] == url:
                         errors.append("redirect page did not redirect")
+                    elif not page.url.endswith(KEEP):
+                        errors.append(f"redirect lost the query or anchor: landed on {page.url}")
                     problems += [f"{url}: {e}" for e in errors]   # the target's own errors were caught above
                     page.close()
                     continue
