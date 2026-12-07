@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -121,16 +122,40 @@ def _image() -> str | None:
     return image if ok else None
 
 
+def _listen_address() -> str:
+    """Where a container would reach this host, never all interfaces: Docker's bridge gateway when it is an address of
+    this machine (Linux: docker0, 172.17.0.1), else the loopback, which Docker Desktop and OrbStack forward
+    host.docker.internal to."""
+    gateway = subprocess.run(["docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"],
+                             capture_output=True, text=True).stdout.strip()
+    for address in (gateway, "127.0.0.1"):
+        probe = socket.socket()
+        try:
+            probe.bind((address, 0))
+            return address
+        except OSError:
+            continue
+        finally:
+            probe.close()
+    return "127.0.0.1"
+
+
 @pytest.mark.skipif(_image() is None, reason="needs Docker and the course image ($SANDBOX_IMAGE)")
 @pytest.mark.timeout(900)
 def test_a_hostile_entry_is_contained(tmp_path):
-    course = tmp_path / "course"                       # a copy: if containment failed, only the copy would change
-    shutil.copytree(ROOT, course, ignore=shutil.ignore_patterns(
-        ".git", "node_modules", "site", "build", "docs", "notebooks", "web", "__pycache__", ".pytest_cache"))
+    # A copy, so that if containment failed only the copy would change: the files git tracks, as the validator itself
+    # copies the course (_tracked_copy). Never the whole checkout, whose caches (.hypothesis, .pytest_cache, ...)
+    # change while the suite runs.
+    course = vc._tracked_copy(ROOT, tmp_path / "course")
+    if course == ROOT:                                 # not a git checkout (an sdist): copy it, without the caches
+        course = tmp_path / "course"
+        shutil.copytree(ROOT, course, ignore=shutil.ignore_patterns(
+            ".git", ".hypothesis", ".pytest_cache", "__pycache__", "node_modules", "site", "build", ".cache"))
+    assert (course / "exercises" / "challenges.py").is_file()
     before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in course.rglob("*.py")}
     listener = socket.socket()
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    listener.bind(("0.0.0.0", 0))
+    listener.bind((_listen_address(), 0))
     listener.listen()
     listener.settimeout(1)
     connections = []
@@ -146,7 +171,20 @@ def test_a_hostile_entry_is_contained(tmp_path):
     thread = threading.Thread(target=accept, daemon=True)
     thread.start()
     canary = tmp_path / "escaped"
-    entry = _hostile_entry(tmp_path, canary, listener.getsockname()[1])
+    port = listener.getsockname()[1]
+    entry = _hostile_entry(tmp_path, canary, port)
+    # Control: the same image, outside the sandbox, does reach the listener. Without this, "no connection" below could
+    # only mean the listener was out of reach, not that the sandbox blocked the network.
+    probe = ("import socket\nfor h in ('host.docker.internal', '172.17.0.1', '127.0.0.1'):\n    try:\n"
+             f"        socket.create_connection((h, {port}), timeout=2).sendall(b'control'); break\n"
+             "    except OSError:\n        pass\n")
+    subprocess.run(["docker", "run", "--rm", "--add-host", "host.docker.internal:host-gateway", _image(), "python3", "-c",
+                    probe], capture_output=True, timeout=120)
+    deadline = time.monotonic() + 5
+    while not connections and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert connections, "a container outside the sandbox couldn't reach the listener either, so this can't test it"
+    connections.clear()
     try:
         report = vc.validate(_submission(entry), entry_path=entry, course_root=course, sandbox_image=_image(),
                              timeout=600)
