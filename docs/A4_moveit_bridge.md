@@ -98,7 +98,7 @@ reasons: the capsules' margin, and MoveIt skipping every pair its Setup Assistan
 
 **Planning (RRT-Connect, 20 runs).** All 20 runs return a plan, each in about 0.1 s (0.06–0.10 s where we timed
 it). After TOTG and Ruckig, a trajectory takes **3.4–6.0 s** (median 4.25 s). The course's demo 00 (OMPL RRT-Connect, shortcutting, TOPP-RA, same velocity and
-acceleration limits, no jerk limit) takes 4.4–5.9 s on the same scene. MoveIt's RRT\* found no path within 5 s in
+acceleration limits, no jerk limit) takes 3.4–6.5 s (median 5.3 s, 20 runs) on the same scene. MoveIt's RRT\* found no path within 5 s in
 2 of 2 runs: the single-tree weakness from [05](05_sampling_based_planning.md).
 
 **MoveIt checks the waypoints, not the motion.** All 20 plans were re-checked every 0.01 rad with MoveIt's own

@@ -101,17 +101,17 @@ python demos/00_start_here.py
 ```
 
 Open the `==> Open in browser: http://127.0.0.1:…/static/` link it prints. The UR5 plans a 90° swing around a slab,
-a pillar and a sphere, then plays the motion back. Add `--headless` to run it without a browser. The very first run
+a pillar and a sphere, then plays the motion back. That is a harder scene than the one-sphere example on the
+[home page](../README.md#your-first-plan-step-by-step), so its numbers differ from that example's. Add `--headless` to run it without a browser. The very first run
 in a fresh environment can pause for 20–30 s while Matplotlib builds its font cache; that happens once.
 
 > [!TIP]
 > **Break it.** Two quick experiments on `demos/00_start_here.py`. Predict first, then run.
 >
 > 1. **Run it three times** with `python demos/00_start_here.py --headless`. **Predict:** identical output each
->    time? **You should see** the same raw path every run, because the planner is seeded with `seed=1`. Its
->    waypoint count is fixed per platform: 229 with OMPL 2.0.1 on macOS arm64, 460 in the Docker image (aarch64).
->    But the trajectory duration changes from run to run
->    (6.4 s, 6.2 s and 6.3 s in our runs). Shortcutting picks random pairs of waypoints, and it is not seeded.
+>    time? **You should see** the same `Raw path: … waypoints` line every run, because the planner is seeded with
+>    `seed=1` (the count itself depends on your OS and CPU). But the `Trajectory: … s` duration changes from run to
+>    run, by up to a few seconds. Shortcutting picks random pairs of waypoints, and it is not seeded.
 >    Chapters 05 and 06 explain why randomness is a feature here.
 > 2. **Start inside an obstacle.** Change the first joint of `Q_START` from `0.0` to `0.5`, turning the base
 >    toward the slab. **Predict** what the planner does. **You should see** the demo stop at once with

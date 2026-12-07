@@ -150,8 +150,8 @@ shortcut                3  3.66 rad        3.20 s     3.24 s
 smooth_path           100  3.76 rad       21.09 s     3.21 s
 ```
 
-On another OS or CPU the same seeds can give a different raw path (on Linux, x86-64 and aarch64 alike, we got 249
-waypoints and 12.28 rad), and with it every number. The pattern stays the same.
+On another OS or CPU the same seeds can give a different raw path, and with it every number. The pattern stays the
+same.
 
 Read the right-hand columns first. The same geometry takes **55.9 s** if the arm stops at each of the raw path's 227
 waypoints, but **8.0 s** if TOPP-RA times it as one smooth curve, which is the default. Waypoints are geometry, not
