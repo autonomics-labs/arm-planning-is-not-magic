@@ -11,6 +11,10 @@
    - a task list's disabled checkboxes (the README's "What you'll learn"), which axe reports as unlabelled form fields;
    - the code blocks' empty line-number anchors (`anchor_linenums`), which keep working as link targets but are not
      announced or tab stops. Material's CSS happens to hide them; Zensical's doesn't (axe "link-name", ~88 a page).
+5. "Edit this page" opens the file the page is made from. The engine points every page at docs/<page>.md, but
+   site_prep writes the home page, the exercises page and the notebook pages from README.md, exercises/README.md and
+   notebooks/*.ipynb (site_prep._repo_path), so their button is re-pointed there. A notebook page loses it: GitHub's
+   editor shows a notebook as raw JSON, and the page has its own "Download this notebook" button.
 
 Engine-independent on purpose (see tools/site_prep.py): it only reads and writes the built .html files.
 """
@@ -92,6 +96,23 @@ def quiet_decorations(html: str) -> str:
     return _LINE_ANCHOR.sub(r'<a id="\1" name="\1" href="#\1" aria-hidden="true" tabindex="-1"></a>', html)
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_prep import _repo_path  # noqa: E402  (one place knows which repo file each site page comes from)
+
+_EDIT_LINK = re.compile(r'<a href="([^"]*/edit/[^/"]+/)docs/([^"]+\.md)"([^>]*\brel="edit"[^>]*>.*?</a>)', re.DOTALL)
+
+
+def edit_links(html: str) -> str:
+    """Point "Edit this page" at the page's real source, or drop it for a notebook (step 5)."""
+    def repoint(match):
+        prefix, page_src, rest = match.groups()
+        repo_path = _repo_path(page_src)
+        if repo_path.endswith(".ipynb"):
+            return ""
+        return f'<a href="{prefix}{repo_path}"{rest}'
+    return _EDIT_LINK.sub(repoint, html)
+
+
 def finish(site: Path) -> int:
     """Apply every step to every page under `site`; return how many pages changed."""
     changed = 0
@@ -100,6 +121,7 @@ def finish(site: Path) -> int:
         new = _ARTICLE.sub(lambda m: gifs_to_videos(lazy_images(m.group(0)), page.parent), html)
         new = pin_third_party(new, page.relative_to(site).as_posix())
         new = quiet_decorations(new)
+        new = edit_links(new)
         if new != html:
             page.write_text(new, encoding="utf-8")
             changed += 1

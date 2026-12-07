@@ -175,3 +175,27 @@ def test_task_boxes_and_code_line_anchors_are_hidden_from_screen_readers():
 def test_other_checkboxes_and_links_are_left_alone():
     html = '<input type="checkbox" id="__toc"><a id="top" href="#top">Top</a><a href="#__codelineno-0-1">line 1</a>'
     assert post.quiet_decorations(html) == html
+
+
+EDIT = "https://github.com/autonomics-labs/arm-planning-is-not-magic/edit/master/"
+
+
+def _edit_button(src):
+    return (f'<a href="{EDIT}docs/{src}" title="Edit this page" class="md-content__button md-icon" rel="edit">'
+            '<svg viewBox="0 0 24 24"><path d="M0 0"/></svg></a>')
+
+
+@pytest.mark.parametrize("page_src,expected", [
+    ("index.md", f'href="{EDIT}README.md"'),                      # the home page is the README
+    ("exercises.md", f'href="{EDIT}exercises/README.md"'),
+    ("01_configuration_space.md", f'href="{EDIT}docs/01_configuration_space.md"'),   # a real docs/ file: unchanged
+])
+def test_edit_this_page_opens_the_file_the_page_is_made_from(page_src, expected):
+    out = post.edit_links("<article>" + _edit_button(page_src) + "</article>")
+    assert expected in out and 'rel="edit"' in out
+    assert post.edit_links(out) == out
+
+
+def test_a_notebook_page_has_no_edit_button():
+    out = post.edit_links("<article>" + _edit_button("notebooks/01_configuration_space.md") + "<p>x</p></article>")
+    assert out == "<article><p>x</p></article>"
