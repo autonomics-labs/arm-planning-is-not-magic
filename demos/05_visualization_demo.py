@@ -13,6 +13,15 @@ Plots are shown interactively one by one. Close each plot window to see the next
 Run with: python demos/05_visualization_demo.py
 """
 
+import argparse
+import os
+import sys
+
+import matplotlib
+
+if "--headless" in sys.argv or os.environ.get("HEADLESS"):
+    matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -21,7 +30,7 @@ from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners import OMPLPlanner
+from planners import OMPL_AVAILABLE, ScratchPlanner
 from visualization.path_3d import (
     plot_ee_components,
     plot_ee_path_3d,
@@ -41,6 +50,12 @@ from visualization.trajectory_plots import (
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Visualization utilities demo")
+    parser.add_argument("--headless", action="store_true", help="Skip blocking plot windows")
+    args = parser.parse_args()
+    headless = args.headless or bool(os.environ.get("HEADLESS"))
+    show_plots = not headless
+
     print("=" * 60)
     print("ARM PLANNING VISUALIZATION DEMO")
     print("=" * 60)
@@ -61,7 +76,12 @@ def main():
     q_goal = np.array([np.pi/2, -np.pi/3, np.pi/4, -np.pi/4, -np.pi/4, np.pi/2])
 
     # Plan path
-    planner = OMPLPlanner(state_space, "RRT-Connect", step_size=0.1)
+    if OMPL_AVAILABLE:
+        from planners import OMPLPlanner
+
+        planner = OMPLPlanner(state_space, "RRT-Connect", step_size=0.1)
+    else:
+        planner = ScratchPlanner(state_space, "RRT-Connect", seed=1)
     path = planner.plan(q_start, q_goal, timeout=3.0)
 
     if path is None:
@@ -91,7 +111,7 @@ def main():
     print(f"    Ruckig:  {time_ruckig[-1]:.3f}s duration, {len(time_ruckig)} samples")
 
     joint_names = ["Base", "Shoulder", "Elbow", "Wrist 1", "Wrist 2", "Wrist 3"]
-    visualizer = RobotVisualizer()
+    visualizer = RobotVisualizer(robot)
 
     # ---------------------------
     # 3. Show plots one by one
@@ -104,7 +124,7 @@ def main():
         time_toppra, traj_toppra,
         joint_names=joint_names,
         title="TOPP-RA Joint Trajectory",
-        show=True
+        show=show_plots
     )
 
     # Plot 2: Comparison
@@ -116,7 +136,7 @@ def main():
         label_2="Ruckig",
         joint_names=joint_names,
         title="TOPP-RA vs Ruckig Trajectory Comparison",
-        show=True
+        show=show_plots
     )
 
     # Plot 3: Velocity profile
@@ -126,7 +146,7 @@ def main():
         v_max=v_max,
         joint_names=joint_names,
         title="TOPP-RA Velocity Profile (green = within limits)",
-        show=True
+        show=show_plots
     )
 
     # Plot 4: Acceleration profile
@@ -136,7 +156,7 @@ def main():
         a_max=a_max,
         joint_names=joint_names,
         title="TOPP-RA Acceleration Profile (green = within limits)",
-        show=True
+        show=show_plots
     )
 
     # Plot 5: Phase portrait
@@ -146,7 +166,7 @@ def main():
         joint_indices=[0, 1, 2],  # First 3 joints
         joint_names=joint_names,
         title="Phase Portrait - First 3 Joints",
-        show=True
+        show=show_plots
     )
 
     # Plot 6: 3D end-effector path
@@ -155,7 +175,7 @@ def main():
         traj_toppra,
         robot.fk,
         title="End-Effector Path in 3D Space",
-        show=True
+        show=show_plots
     )
 
     # Plot 7: Path waypoints vs trajectory
@@ -163,7 +183,7 @@ def main():
     plot_ee_path_with_waypoints(
         path, traj_toppra, robot.fk,
         title="Path Waypoints (orange) vs Smooth Trajectory (blue)",
-        show=True
+        show=show_plots
     )
 
     # Plot 8: EE components over time
@@ -171,7 +191,7 @@ def main():
     plot_ee_components(
         time_toppra, traj_toppra, robot.fk,
         title="End-Effector Position Components",
-        show=True
+        show=show_plots
     )
 
     # Plot 9: Robot start configuration
@@ -179,7 +199,7 @@ def main():
     visualizer.plot_configuration(
         q_start,
         title="Start Configuration",
-        show=True
+        show=show_plots
     )
 
     # Plot 10: Trajectory snapshots
@@ -188,14 +208,17 @@ def main():
         traj_toppra,
         n_snapshots=7,
         title="Trajectory Motion (green=start, red=end)",
-        show=True
+        show=show_plots
     )
 
     # Plot 11: Trajectory animation
     print("    [11/10] Trajectory Animation")
-    viz = RobotVisualizer()
+    viz = RobotVisualizer(robot)
     anim = animate_trajectory(traj_toppra, viz)  # noqa: F841
-    plt.show()
+    if headless:
+        plt.close("all")
+    else:
+        plt.show()
 
     # ---------------------------
     # Summary

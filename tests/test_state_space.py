@@ -25,7 +25,7 @@ from core.state_space import JointStateSpace
 def robot():
     """UR5 with NullCollisionManager — every configuration is collision-free."""
     null_cm = NullCollisionManager()
-    return UR5RobotModel(use_opw=True, collision_manager=null_cm)
+    return UR5RobotModel(collision_manager=null_cm)
 
 
 @pytest.fixture
@@ -71,6 +71,18 @@ def test_sample_within_limits(space):
         q = space.sample_uniform()
         assert np.all(q >= lower), "Sample below lower joint limit"
         assert np.all(q <= upper), "Sample above upper joint limit"
+
+
+def test_sample_uniform_with_seeded_rng_is_deterministic(space):
+    """Passing a seeded np.random.Generator produces reproducible in-limit samples."""
+    lower, upper = space.robot.joint_limits()
+    s1 = [space.sample_uniform(np.random.default_rng(7)) for _ in range(3)]
+    s2 = [space.sample_uniform(np.random.default_rng(7)) for _ in range(3)]
+    s3 = space.sample_uniform(np.random.default_rng(99))
+    for a, b in zip(s1, s2):
+        assert np.allclose(a, b)
+        assert np.all(a >= lower) and np.all(a <= upper)
+    assert not np.allclose(s1[0], s3)
 
 
 # ---------------------------------------------------------------------------
