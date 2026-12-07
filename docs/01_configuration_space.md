@@ -196,7 +196,7 @@ Those come **later**.
 | FK              | Robot model            |
 | Joint limits    | URDF / hardware limits |
 | C‑free          | Collision checker      |
-| Path in C‑space | OMPL output            |
+| Path in C‑space | Planner output (`planners/`) |
 
 If you understand this mapping, MoveIt stops being mysterious.
 
@@ -227,7 +227,7 @@ Read more here:
 
 1. **C-space dimensions.** A 2-DOF arm has C-space ℝ². What is the C-space of a 6-DOF UR5? List each joint's physical meaning (base rotation, shoulder, elbow, etc.) and look up its actual limit range from `core/robot_model.py`. What is the total volume of the bounded C-space in radians⁶?
 
-2. **Sampling bias.** In `core/state_space.py`, modify `sample_uniform()` to only sample configurations where joint 1 (the base rotation) is positive — i.e., clamp `lower[0]` to `max(lower[0], 0)` for sampling only. Run a planning demo before and after. How does restricting the base joint affect the planner's ability to reach goals on the left side of the workspace? Why does this happen geometrically in C-space?
+2. **Sampling bias.** In `core/state_space.py`, modify `sample_uniform()` so joint 1 (the base rotation) only samples positive angles — clamp `lower[0]` to `max(lower[0], 0)` inside `sample_uniform()`. Plan to a left-side goal (e.g. `q_goal = np.array([-1.5, -1.57, 1.57, -1.57, -1.57, 0.0])`) using the from-scratch planners (`planners/scratch.py`, e.g. via `python demos/03_compare_planners.py --backend scratch` or `ScratchPlanner`) before and after your edit. (Notice OMPL samples internally in C++, whereas `planners/scratch.py` calls `JointStateSpace.sample_uniform()` on every iteration.) How does restricting the base joint affect the planner's ability to reach goals on the left side of the workspace, and why does this happen geometrically in C-space?
 
 3. **C-obs is not a simple shape.** If a solid sphere sits at the center of the UR5's workspace, describe (or sketch) what the forbidden region looks like in C-space for joint 1 and joint 2. Is it a circle? Is it a convex region? Why does a simple Cartesian obstacle become a complex shape in joint space? (Hint: think about which `(θ₁, θ₂)` pairs cause a link to pass through the sphere.)
 

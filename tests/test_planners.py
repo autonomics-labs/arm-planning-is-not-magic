@@ -27,7 +27,7 @@ from planners import PLANNERS, OMPLPlanner, benchmark, compute_path_length  # no
 def open_space():
     """UR5 state space with no obstacles — all configurations are valid."""
     null_cm = NullCollisionManager()
-    robot = UR5RobotModel(use_opw=True, collision_manager=null_cm)
+    robot = UR5RobotModel(collision_manager=null_cm)
     return JointStateSpace(robot)
 
 
@@ -71,49 +71,90 @@ def test_unknown_or_fake_planner_rejected(open_space, bad_name):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.ompl
+@pytest.mark.timeout(60)
 def test_same_seed_produces_identical_paths():
-    """Calling OMPLPlanner with the same seed in an obstacle scene is deterministic."""
-    robot = UR5RobotModel(use_opw=False)
-    obs = Box(np.array([0.25, 0.25, 0.45]), np.array([0.2, 0.2, 0.3]))
-    robot.set_collision_manager(ShapeCollisionManager(robot, [obs]))
-    space = JointStateSpace(robot)
+    """OMPLPlanner seeding is deterministic when run in a fresh process (per ou.RNG.setSeed)."""
+    import json
+    import subprocess
+    import sys
 
-    q0 = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
-    q1 = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
+    def make_code(seed: int) -> str:
+        return (
+            "import json, numpy as np; "
+            "from core.collision_manager import Box, ShapeCollisionManager; "
+            "from core.robot_model import UR5RobotModel; "
+            "from core.state_space import JointStateSpace; "
+            "from planners import OMPLPlanner; "
+            "robot = UR5RobotModel(); "
+            "obs = Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3])); "
+            "robot.set_collision_manager(ShapeCollisionManager(robot, [obs])); "
+            "space = JointStateSpace(robot); "
+            "q0 = np.array([0.0, -np.pi/2, np.pi/2, -np.pi/2, -np.pi/2, 0.0]); "
+            "q1 = np.array([np.pi/2, -np.pi/2, np.pi/2, -np.pi/2, -np.pi/2, 0.0]); "
+            f"path = OMPLPlanner(space, algorithm='RRT-Connect', seed={seed}).plan(q0, q1, timeout=5.0); "
+            "print(json.dumps([p.tolist() for p in path]))"
+        )
 
-    path_a = OMPLPlanner(space, algorithm="RRT", seed=42).plan(q0, q1, timeout=TIMEOUT)
-    path_b = OMPLPlanner(space, algorithm="RRT", seed=42).plan(q0, q1, timeout=TIMEOUT)
-    path_c = OMPLPlanner(space, algorithm="RRT", seed=7).plan(q0, q1, timeout=TIMEOUT)
+    # Launch the 3 isolated processes concurrently so startup happens once in wall time.
+    procs = [
+        subprocess.Popen(
+            [sys.executable, "-c", make_code(seed)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for seed in (42, 42, 7)
+    ]
+    paths = []
+    for proc in procs:
+        out, err = proc.communicate(timeout=45)
+        assert proc.returncode == 0, f"Subprocess failed: {err}"
+        paths.append(np.array(json.loads(out.strip().splitlines()[-1])))
 
-    assert_valid_path(path_a, q0, q1)
-    assert_valid_path(path_b, q0, q1)
-    assert_valid_path(path_c, q0, q1)
-    assert len(path_a) == len(path_b)
-    assert np.allclose(np.vstack(path_a), np.vstack(path_b))
-    assert not (len(path_a) == len(path_c) and np.allclose(np.vstack(path_a), np.vstack(path_c)))
+    path_a, path_b, path_c = paths
+    assert len(path_a) >= 2 and len(path_c) >= 2
+    assert path_a.shape == path_b.shape
+    assert np.allclose(path_a, path_b)
+    assert not (path_a.shape == path_c.shape and np.allclose(path_a, path_c))
+
+
+@pytest.mark.ompl
+def test_in_process_reseed_warns_honestly(open_space):
+    """OMPL only honours ou.RNG.setSeed once per process; subsequent seeds must warn."""
+    OMPLPlanner(open_space, algorithm="RRT-Connect").plan(Q_START, Q_GOAL, timeout=TIMEOUT)
+    with pytest.warns(RuntimeWarning, match="setSeed"):
+        OMPLPlanner(open_space, algorithm="RRT-Connect", seed=99).plan(Q_START, Q_GOAL, timeout=TIMEOUT)
 
 
 @pytest.mark.ompl
 def test_benchmark_returns_seeded_summary_stats(open_space):
-    """benchmark() returns reproducible median/IQR and success_rate over multiple runs."""
-    res_1 = benchmark(
+    """benchmark() returns summary stats for OMPL and strictly reproducible runs for scratch."""
+    res_ompl = benchmark(
         open_space, Q_START, Q_GOAL,
         planners=["RRT", "RRT-Connect"],
-        n_runs=3, timeout=TIMEOUT, seed=10,
+        n_runs=3, timeout=TIMEOUT, seed=10, backend="ompl",
     )
-    res_2 = benchmark(
+    res_s1 = benchmark(
         open_space, Q_START, Q_GOAL,
         planners=["RRT", "RRT-Connect"],
-        n_runs=3, timeout=TIMEOUT, seed=10,
+        n_runs=3, timeout=TIMEOUT, seed=10, step_size=None, backend="scratch",
+    )
+    res_s2 = benchmark(
+        open_space, Q_START, Q_GOAL,
+        planners=["RRT", "RRT-Connect"],
+        n_runs=3, timeout=TIMEOUT, seed=10, step_size=None, backend="scratch",
     )
 
     for alg in ("RRT", "RRT-Connect"):
-        assert res_1[alg]["success_rate"] == 1.0
-        assert res_1[alg]["n_runs"] == 3
-        assert res_1[alg]["time_median"] >= 0.0
-        assert res_1[alg]["time_iqr"] >= 0.0
-        assert res_1[alg]["length_median"] == pytest.approx(res_2[alg]["length_median"])
-        assert compute_path_length(res_1[alg]["path"]) > 0.0
+        assert res_ompl[alg]["success_rate"] == 1.0
+        assert res_ompl[alg]["n_runs"] == 3
+        assert res_ompl[alg]["time_median"] >= 0.0
+        assert res_ompl[alg]["time_iqr"] >= 0.0
+        assert compute_path_length(res_ompl[alg]["path"]) > 0.0
+
+        assert res_s1[alg]["success_rate"] == 1.0
+        assert res_s1[alg]["length_median"] == pytest.approx(res_s2[alg]["length_median"])
+        assert compute_path_length(res_s1[alg]["path"]) > 0.0
 
 
 @pytest.mark.ompl
@@ -177,7 +218,7 @@ def test_plan_returns_list_not_dict():
 @pytest.mark.ompl
 def test_plan_return_value_is_list_or_none():
     """plan() return value is a list of arrays or None, never a dict."""
-    robot = UR5RobotModel(use_opw=False, collision_manager=None)
+    robot = UR5RobotModel(collision_manager=None)
     ss = JointStateSpace(robot)
     planner = OMPLPlanner(ss, algorithm="RRT-Connect")
     q0 = np.array([0.0, -1.57, 1.57, -1.57, -1.57, 0.0])
@@ -202,7 +243,7 @@ def test_all_planner_names_importable():
 @pytest.mark.ompl
 def test_plan_rejects_approximate_solution():
     """plan() must return None when the planner cannot exactly reach the goal."""
-    robot = UR5RobotModel(use_opw=False, collision_manager=None)
+    robot = UR5RobotModel(collision_manager=None)
     ss = JointStateSpace(robot)
     planner = OMPLPlanner(ss, algorithm="RRT-Connect")
     q0 = np.array([0.0, -1.57, 1.57, -1.57, -1.57, 0.0])
