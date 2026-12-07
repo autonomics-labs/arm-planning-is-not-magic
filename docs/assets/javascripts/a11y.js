@@ -19,8 +19,21 @@ function a11yFixes() {
 function unlandmarkCodeButtons() {
   document.querySelectorAll(".md-code__nav:not([role])").forEach((el) => el.setAttribute("role", "none"));
 }
-new MutationObserver(unlandmarkCodeButtons).observe(document.documentElement, { childList: true, subtree: true });
-unlandmarkCodeButtons();
+// The version selector (versioned builds) is a button showing "dev (master)" but named "Select version". WCAG 2.5.3
+// (label in name): a speech user says what they see, so the name must contain the visible text. The theme builds the
+// button after loading versions.json, so it is fixed here as it appears.
+function nameVersionButton() {
+  document.querySelectorAll(".md-version__current").forEach((el) => {
+    const name = `${el.textContent.trim()}: select version`;
+    if (el.getAttribute("aria-label") !== name) el.setAttribute("aria-label", name);
+  });
+}
+function fixThemeNodes() {
+  unlandmarkCodeButtons();
+  nameVersionButton();
+}
+new MutationObserver(fixThemeNodes).observe(document.documentElement, { childList: true, subtree: true });
+fixThemeNodes();
 if (typeof document$ !== "undefined") document$.subscribe(() => setTimeout(a11yFixes, 0));
 else document.addEventListener("DOMContentLoaded", a11yFixes);
 window.addEventListener("resize", a11yFixes);

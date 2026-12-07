@@ -210,14 +210,14 @@ def test_site_smoke_follows_redirects_and_checks_a11y_on_current_versions_only(t
     smoke = _load("site_smoke")
     _versioned_site(tmp_path)
     try:
-        problems = smoke.check_site(tmp_path)
+        problems = smoke.check_site(tmp_path, axe=False)
     except Exception as error:                                     # Playwright without its browser installed
         pytest.skip(f"no headless Chromium: {error}")
     failing = sorted({p.split(": ")[0].rstrip("/").rsplit("/", 1)[-1] for p in problems})
     assert failing == ["dev", "v2"], problems                     # v1 is frozen; / and /latest/ redirect fine
 
     shutil.rmtree(tmp_path / "v2")                                 # a redirect whose target is gone
-    problems = smoke.check_site(tmp_path)
+    problems = smoke.check_site(tmp_path, axe=False)
     assert any("HTTP 404" in p and "/latest/" in p.split(": ")[0] for p in problems), problems
 
 
@@ -249,3 +249,27 @@ def test_zensical_prepares_every_release_with_todays_site_prep(tmp_path, monkeyp
     assert calls[-1][1] == str(current) and "--root" in calls[-1]
     vs._run_site_prep(snap, "v1.2.0", fallback_prep=current, engine="mkdocs")
     assert calls[-1][1] == str(snap / "tools" / "site_prep.py")
+
+
+def test_the_axe_gate_flags_a_current_page_and_spares_a_frozen_one(tmp_path, monkeypatch):
+    """site_smoke runs axe-core (WCAG 2.2 AA) at 375/1280 px, light and dark, on the pages built from this tree (dev/):
+    here an empty table header, the A4 finding axe reported before v1.3, is caught on dev. The release folders, latest
+    (v2) included, are built from tags that can't change, so they aren't axed."""
+    pytest.importorskip("playwright")
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    smoke = _load("site_smoke")
+    if not smoke.AXE.is_file():
+        pytest.skip("axe-core not installed (npm --prefix web ci)")
+    _versioned_site(tmp_path)
+    for version in ("v1", "v2", "dev"):
+        (tmp_path / version / "index.html").write_text(
+            "<!DOCTYPE html><html lang='en'><head><title>t</title></head><body><main><h1>t</h1><table><thead><tr>"
+            "<th></th><th>value</th></tr></thead><tbody><tr><td>a</td><td>1</td></tr></tbody></table></main></body>"
+            "</html>\n", encoding="utf-8")
+    try:
+        problems = smoke.check_site(tmp_path)
+    except Exception as error:                                     # Playwright without its browser installed
+        pytest.skip(f"no headless Chromium: {error}")
+    axe = [p for p in problems if ": axe empty-table-header:" in p]
+    assert {p.split("/")[3] for p in axe} == {"dev"}, problems
+    assert len(axe) == 4                                            # dev's page, in all 4 views

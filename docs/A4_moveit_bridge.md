@@ -85,7 +85,7 @@ on UR's own UR5 meshes. The inputs were the files `tools/moveit_export.py` write
 **Same verdicts on the same poses.** The course's capsules and joint housings enclose UR's collision meshes (#86), so
 the two worlds agree where it matters:
 
-| | Course (capsules) | MoveIt (UR's meshes) |
+| Case | Course (capsules) | MoveIt (UR's meshes) |
 |---|---|---|
 | demo 00 as shipped | start valid, goal valid | start valid, goal valid |
 | slab 5 cm closer (y = 0.22, the course's old scene) | start **in collision** | start **in collision** (`CheckStartStateCollision`) |
