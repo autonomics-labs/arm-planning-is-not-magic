@@ -48,7 +48,7 @@ def test_every_link_matches_an_independent_urdf_reader():
 
 def test_stick_figure_collision_endpoints_and_meshcat_use_the_same_frames(monkeypatch):
     pytest.importorskip('meshcat')
-    pytest.importorskip('yourdfpy')
+    yourdfpy = pytest.importorskip('yourdfpy')  # an independent parse of the visuals to check against
     from core.collision_manager import ShapeCollisionManager, Sphere
     from visualization.meshcat_visualizer import MeshcatVisualizer
     from visualization.robot_visualizer import RobotVisualizer
@@ -72,6 +72,7 @@ def test_stick_figure_collision_endpoints_and_meshcat_use_the_same_frames(monkey
 
     collision = ShapeCollisionManager(robot, [CaptureSphere(np.zeros(3), 10.)],
                                       floor_z=None, self_collision=False)
+    reference = yourdfpy.URDF.load(str(URDF), load_meshes=False)
     cylinder_alignment = np.eye(4)
     cylinder_alignment[:3, :3] = [[1, 0, 0], [0, 0, -1], [0, 1, 0]]
     for q in np.random.default_rng(42).uniform(*robot.joint_limits(), size=(20, 6)):
@@ -83,7 +84,7 @@ def test_stick_figure_collision_endpoints_and_meshcat_use_the_same_frames(monkey
         np.testing.assert_allclose(endpoints[0][1], points[1:], atol=1e-9, rtol=0)
         meshcat.set_joint_positions(q)
         frames = robot.kinematics.link_transforms(q)
-        for link in meshcat._robot.link_map.values():
+        for link in reference.link_map.values():
             for i, visual in enumerate(link.visuals):
                 expected = frames[link.name] @ visual.origin
                 if visual.geometry.cylinder is not None:

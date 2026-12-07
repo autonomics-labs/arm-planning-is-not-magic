@@ -4,8 +4,9 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
+from core.kinematics.urdf_kinematics import Visual
+
 meshcat = pytest.importorskip("meshcat", reason="meshcat not installed")
-yourdfpy = pytest.importorskip("yourdfpy", reason="yourdfpy not installed")
 
 
 def test_hex_color_white():
@@ -48,61 +49,24 @@ def test_cylinder_alignment_rotates_y_to_z():
 
 @pytest.fixture
 def mock_viz():
-    """MeshcatVisualizer with meshcat server and yourdfpy mocked out."""
+    """MeshcatVisualizer with the meshcat server and the URDF mocked out."""
     with patch('visualization.meshcat_visualizer.meshcat') as mc, \
-         patch('visualization.meshcat_visualizer.yourdfpy') as yd:
+         patch('visualization.meshcat_visualizer.urdf_visuals', return_value=_mock_visuals()):
 
         mock_server = MagicMock()
         mc.Visualizer.return_value = mock_server
-
-        mock_robot = MagicMock()
-        mock_robot.links = _make_mock_links()
-        mock_robot.joints = []
-        yd.URDF.load.return_value = mock_robot
 
         from visualization.meshcat_visualizer import MeshcatVisualizer
         viz = MeshcatVisualizer(urdf_path="fake.urdf", open_browser=False)
         yield viz, mock_server
 
 
-def _make_mock_links():
-    links = []
-
-    cyl_geom = MagicMock()
-    cyl_geom.box = None
-    cyl_geom.sphere = None
-    cyl_geom.cylinder = MagicMock(radius=0.05, length=0.2)
-    cyl_geom.mesh = None
-
-    cyl_visual = MagicMock()
-    cyl_visual.geometry = cyl_geom
-    cyl_visual.origin = None
-    cyl_visual.material = MagicMock()
-    cyl_visual.material.color = MagicMock()
-    cyl_visual.material.color.rgba = [0.8, 0.2, 0.2, 1.0]
-
-    link_a = MagicMock()
-    link_a.name = "base_link"
-    link_a.visuals = [cyl_visual]
-    links.append(link_a)
-
-    box_geom = MagicMock()
-    box_geom.box = MagicMock(size=[0.1, 0.1, 0.4])
-    box_geom.sphere = None
-    box_geom.cylinder = None
-    box_geom.mesh = None
-
-    box_visual = MagicMock()
-    box_visual.geometry = box_geom
-    box_visual.origin = None
-    box_visual.material = None
-
-    link_b = MagicMock()
-    link_b.name = "shoulder_link"
-    link_b.visuals = [box_visual]
-    links.append(link_b)
-
-    return links
+def _mock_visuals():
+    """A red cylinder on base_link and an uncoloured box (link default colour) on shoulder_link."""
+    return [
+        Visual("base_link", "cylinder", np.eye(4), rgba=(0.8, 0.2, 0.2, 1.0), radius=0.05, length=0.2),
+        Visual("shoulder_link", "box", np.eye(4), size=(0.1, 0.1, 0.4)),
+    ]
 
 
 def test_init_sets_geometry_for_each_link(mock_viz):
@@ -311,11 +275,16 @@ def test_real_meshcat_server_terminates_on_sigint():
                 break
         assert server_pid is not None
         parent.send_signal(signal.SIGINT)
-        parent.wait(timeout=10)
+        parent.wait(timeout=20)  # ~0.3 s normally; generous for a machine busy with other test runs
     finally:
-        if parent.poll() is None:
+        if parent.poll() is None:  # the test is failing: clean up without orphaning the server either
             parent.kill()
             parent.wait(timeout=5)
+            if server_pid is not None:
+                try:
+                    os.kill(server_pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     # Give OS a moment to finalize process reaping.
     for _ in range(20):
@@ -374,3 +343,30 @@ def test_visualize_path_draws_the_dense_tool_path_and_marks_real_waypoints(mock_
     assert len(drawn) > 10 * len(path)
     waypoint_markers = [p for p in viz._path_object_paths if p.startswith("path/waypoints/")]
     assert len(waypoint_markers) == len(path)
+
+
+def _mesh_geom(filename):
+    return Visual("link", "mesh", np.eye(4), filename=filename)
+
+
+def test_mesh_visuals_load_dae_and_stl_relative_to_the_urdf(mock_viz, tmp_path):
+    viz, _ = mock_viz
+    (tmp_path / "meshes").mkdir()
+    (tmp_path / "meshes" / "link.dae").write_text("<COLLADA/>")
+    (tmp_path / "meshes" / "link.stl").write_bytes(b"solid link\nendsolid link\n")
+    viz._urdf_dir = tmp_path
+
+    dae = viz._urdf_geom_to_meshcat(_mesh_geom("meshes/link.dae"))
+    stl = viz._urdf_geom_to_meshcat(_mesh_geom("meshes/link.stl"))
+    assert (dae.mesh_format, dae.contents) == ("dae", "<COLLADA/>")
+    assert stl.mesh_format == "stl"
+    assert viz._urdf_geom_to_meshcat(_mesh_geom("meshes/link.obj")) is None  # unsupported format
+    assert viz._urdf_geom_to_meshcat(_mesh_geom("meshes/missing.dae")) is None  # no crash, no geometry
+
+
+def test_bundled_ur5_shows_universal_robots_meshes():
+    from core.kinematics.urdf_kinematics import DEFAULT_URDF_PATH, urdf_visuals
+
+    meshes = [v.filename for v in urdf_visuals(DEFAULT_URDF_PATH) if v.shape == "mesh"]
+    assert len(meshes) == 7
+    assert all((DEFAULT_URDF_PATH.parent / name).exists() for name in meshes)
