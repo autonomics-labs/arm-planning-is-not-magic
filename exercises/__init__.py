@@ -37,6 +37,29 @@ def use_solutions() -> bool:
     return os.environ.get("EXERCISES_SOLUTIONS") == "1"
 
 
+def class_seed() -> int:
+    """Which variant of the checks' random inputs to use: 0 (the default) is the public one. An instructor picks
+    another at grading time (``check NN --class-seed N``, or EXERCISES_CLASS_SEED), as the challenges' scene seeds do."""
+    return parse_class_seed(os.environ.get("EXERCISES_CLASS_SEED") or "0")
+
+
+def parse_class_seed(text: str) -> int:
+    """A class seed is a whole number >= 0 (NumPy rejects negative seeds, so -3 would fail even the reference)."""
+    if not str(text).isascii() or not str(text).isdigit():
+        raise ValueError(f"a class seed is a whole number >= 0, not {text!r}")
+    return int(text)
+
+
+def check_rng(public_seed: int):
+    """The random inputs of a check that tests against many of them. Class seed 0 gives today's generator
+    (``default_rng(public_seed)``), so the public checks never change; any other class seed gives a variant that is
+    the same on every machine, the challenges' convention (exercises/challenges.py: scene)."""
+    import numpy as np
+
+    seed = class_seed()
+    return np.random.default_rng(public_seed if seed == 0 else [seed, public_seed])
+
+
 def load(name: str):
     """Import a learner module by chapter number ("05") or module name ("my_challenges").
 

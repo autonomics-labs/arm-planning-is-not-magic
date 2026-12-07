@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from exercises import load
+from exercises import check_rng, load
 
 ex = load("04")
 
@@ -36,7 +36,7 @@ def test_zero_length_capsule_is_a_sphere():
 
 
 def test_matches_dense_sampling_along_random_segments():
-    rng = np.random.default_rng(4)
+    rng = check_rng(4)
     for _ in range(100):
         p1, p2, center = rng.uniform(-1, 1, size=(3, 3))
         s = np.linspace(0, 1, 2001)[:, None]

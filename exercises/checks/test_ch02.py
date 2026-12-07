@@ -3,7 +3,7 @@
 import numpy as np
 
 from core.robot_model import UR5RobotModel
-from exercises import load
+from exercises import check_rng, load
 
 ex = load("02")
 
@@ -35,7 +35,7 @@ def test_shape_and_finiteness():
 def test_linear_and_angular_blocks_match_finite_differences():
     robot = UR5RobotModel()
     lower, upper = robot.joint_limits()
-    for q in np.random.default_rng(2).uniform(lower, upper, size=(10, 6)):
+    for q in check_rng(2).uniform(lower, upper, size=(10, 6)):
         J = ex.geometric_jacobian(robot.kinematics, q)
         J_fd = _finite_diff_jacobian(robot.kinematics, q)
         assert np.allclose(J[3:], J_fd[3:], atol=1e-7, rtol=0), (

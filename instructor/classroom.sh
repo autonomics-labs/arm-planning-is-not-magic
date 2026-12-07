@@ -12,6 +12,8 @@
 #       2027-02-10T23:59:00+01:00) and grade <chapters> (e.g. 01,02) with YOUR copy of the course at COURSE_REF.
 #       "Last push" is the last feedback run GitHub started before the deadline (GitHub's clock); a repo with no runs
 #       falls back to the last commit date (the student's clock), and the log says so.
+#       CLASS_SEED=N grades on a class variant of the checks' random inputs (pick N at grading time; default 0, the
+#       public inputs): an answer tuned to the public inputs fails it, a correct one passes.
 #       Student code is untrusted code, so grading needs SANDBOX_IMAGE (the course's Docker image): each student is
 #       graded in tools/sandbox.py's container (no network, read-only, resource limits, GRADE_TIMEOUT s, default 3600;
 #       no folder of yours is writable from it: the grades come back on stdout).
@@ -24,7 +26,7 @@ COURSE_URL=${COURSE_URL:-https://github.com/autonomics-labs/arm-planning-is-not-
 KIT=$(cd "$(dirname "$0")" && pwd)
 PY=${PYTHON:-python3}
 
-usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Read roster lines "user,repo" (blank lines and lines starting with # are skipped).
 roster() { grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#' "$1" | tr -d '\r'; }
@@ -103,6 +105,9 @@ collect)
   [[ $# -ge 5 ]] || usage
   org=$2 list=$3 deadline=$4 chapters=$5 out=${6:-submissions}
   tag=${COURSE_REF:?Set COURSE_REF to the course tag the class uses}
+  seed=${CLASS_SEED:-0}   # a class variant of the checks' random inputs, picked at grading time (0: the public one)
+  [[ "$seed" =~ ^[0-9]+$ ]] || { echo "CLASS_SEED must be a whole number" >&2; exit 2; }
+  seed_args=()            # passed only when set: COURSE_REF's grader may predate class variants (v1.3.x)
   if [[ -z "${SANDBOX_IMAGE:-}" && $host == 0 ]]; then
     echo "Refusing to grade: student code is untrusted code, and nothing would contain it. Set SANDBOX_IMAGE (see" >&2
     echo "instructor/README.md: each student is graded in Docker with no network), or pass --unsafe-host." >&2
@@ -153,7 +158,12 @@ collect)
     sums+=("$(sum "$vault/$user.tar")")
   done < <(roster "$list")
   if ((${#dirs[@]} == 0)); then echo "Nothing to grade." >&2; exit 1; fi
-  echo "Grading with the course at $tag (your own copy: $course)" >&2
+  if [[ $seed != 0 ]]; then
+    grep -q -- "--class-seed" "$course/tools/grade_class.py" || {
+      echo "CLASS_SEED needs a course with class variants (v1.4.0 or later): $tag's grader has none." >&2; exit 2; }
+    seed_args=(--class-seed "$seed")
+  fi
+  echo "Grading with the course at $tag (your own copy: $course), class variant $seed" >&2
   rm -rf "$out/_results"
   rm -f "$out/grades.csv" "$out/grades.md"
   mkdir -p "$out/_results"
@@ -196,10 +206,10 @@ collect)
       "$PY" "$KIT/../tools/sandbox.py" --image "$SANDBOX_IMAGE" --timeout "${GRADE_TIMEOUT:-3600}" \
         --ro "$work/course:/course" --ro "$work/$user:/students/$user" --workdir /tmp -- \
         python3 /course/tools/grade_class.py --course /course --chapters "$chapters" \
-        --csv - "/students/$user" > "$res/stdout" || rc=$?
+        ${seed_args[@]+"${seed_args[@]}"} --csv - "/students/$user" > "$res/stdout" || rc=$?
     else
       (cd "$work" && "$PY" "$work/course/tools/grade_class.py" --course "$work/course" --chapters "$chapters" \
-        --csv - "$work/$user" > "$res/stdout") || rc=$?
+        ${seed_args[@]+"${seed_args[@]}"} --csv - "$work/$user" > "$res/stdout") || rc=$?
     fi
     chmod -R u+w "$work" 2>/dev/null || true
     rm -rf "${work:?}"

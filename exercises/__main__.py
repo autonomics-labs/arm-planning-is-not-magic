@@ -12,7 +12,7 @@ try:
 except ImportError:  # the checks run on pytest; say how to get it instead of a traceback
     sys.exit('The exercise checks need pytest. Install it with:  pip install -e ".[all]"')
 
-from exercises import CHAPTERS
+from exercises import CHAPTERS, class_seed, parse_class_seed
 
 HERE = Path(__file__).resolve().parent
 
@@ -82,7 +82,8 @@ def _run_checks(title, module, test_file, what) -> bool:
 
 
 def check(chapters) -> int:
-    results = [_run_checks(f"Chapter {chapter}", CHAPTERS[chapter], HERE / "checks" / f"test_ch{chapter}.py",
+    variant = f", class variant {class_seed()}" if class_seed() else ""
+    results = [_run_checks(f"Chapter {chapter}{variant}", CHAPTERS[chapter], HERE / "checks" / f"test_ch{chapter}.py",
                            f"chapter {chapter}") for chapter in chapters]
     return 0 if all(results) else 1
 
@@ -158,6 +159,13 @@ def capstone(seeds=None, as_json=False) -> int:
     return 0 if helpers_ok and not yours["capstone-duration"]["problem"] else 1
 
 
+def _class_seed_arg(text: str) -> int:
+    try:
+        return parse_class_seed(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m exercises", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -165,6 +173,8 @@ def main(argv=None) -> int:
     sub.add_parser("progress", help="where you are: every chapter's checks, and the challenges against par")
     check_cmd = sub.add_parser("check", help="check one chapter (e.g. 05) or all")
     check_cmd.add_argument("chapter", choices=[*CHAPTERS, "all"])
+    check_cmd.add_argument("--class-seed", type=_class_seed_arg, metavar="N",
+                           help="check on a class variant of the random inputs (0, the default, is the public one)")
     challenge_cmd = sub.add_parser("challenge", help="score my_challenges.py against par")
     challenge_cmd.add_argument("--scene-seed", type=int, nargs="+", metavar="SEED",
                                help="score on these scene variants (default 1 2 3; 0 is the public demo 00 scene)")
@@ -180,6 +190,8 @@ def main(argv=None) -> int:
 
     if getattr(args, "solutions", False):
         os.environ["EXERCISES_SOLUTIONS"] = "1"
+    if getattr(args, "class_seed", None) is not None:
+        os.environ["EXERCISES_CLASS_SEED"] = str(args.class_seed)
     if args.command == "progress":
         from exercises.progress import progress
         return progress()
