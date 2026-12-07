@@ -68,3 +68,55 @@ def test_other_files_are_left_alone(tmp_path):
     text.write_text("not an image")
     assert optimize_images.main([str(text), str(tmp_path / "missing.png")]) == 0
     assert text.read_text() == "not an image"
+
+
+def _load_tool(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _hook_would_rewrite(path) -> bool:
+    return optimize_images.main(["--check", str(path)]) == 1
+
+
+def test_make_figures_writes_what_the_hook_would_commit(tmp_path, monkeypatch):
+    """Regenerated figures are already optimised: committing them, the optimize-images hook changes nothing."""
+    pytest.importorskip("matplotlib")
+    make_figures = _load_tool("make_figures")
+    filename, builder = make_figures.FIGURES["01"]
+    builder(tmp_path / "plain.png")
+    monkeypatch.setattr("sys.argv", ["make_figures.py", "--out-dir", str(tmp_path), "--only", "01"])
+    assert make_figures.main() == 0
+    written = tmp_path / filename
+    assert not _hook_would_rewrite(written)
+    assert written.stat().st_size < (tmp_path / "plain.png").stat().st_size
+    plain, optimised = Image.open(tmp_path / "plain.png"), Image.open(written)
+    assert (optimised.mode, optimised.tobytes()) == (plain.mode, plain.tobytes())  # lossless, RGBA kept
+
+    # Regenerating an unchanged figure keeps the committed bytes, however they were compressed: git stays clean.
+    committed = io.BytesIO()
+    optimised.save(committed, "PNG", compress_level=9)
+    written.write_bytes(committed.getvalue())
+    assert make_figures.main() == 0
+    assert written.read_bytes() == committed.getvalue()
+
+
+def test_media_tools_write_what_the_hook_would_commit(tmp_path):
+    """capture_readme_media (figures and screenshots) and make_social_preview, same promise."""
+    plt = pytest.importorskip("matplotlib.pyplot")
+    capture = _load_tool("capture_readme_media")
+    fig = plt.figure(figsize=(3, 2), dpi=80)
+    fig.text(0.1, 0.5, "python -m exercises check 05")
+    capture.save_png(fig, tmp_path / "terminal.png")
+    plt.close(fig)
+    capture.save_png(Image.fromarray(np.asarray(Image.open(io.BytesIO(_plot_png())).convert("RGB"))),
+                     tmp_path / "screenshot.png")
+
+    source = tmp_path / "source.png"
+    Image.new("RGB", (900, 700), (200, 210, 220)).save(source)
+    _load_tool("make_social_preview").make(source, 0, tmp_path / "social.png")
+
+    for name in ("terminal.png", "screenshot.png", "social.png"):
+        assert not _hook_would_rewrite(tmp_path / name), name

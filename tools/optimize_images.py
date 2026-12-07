@@ -9,7 +9,9 @@ pixels, colour type (RGBA stays RGBA: make_figures --check and tests/test_make_f
 depth. A result is kept only if it is smaller and decodes to the identical image. In a notebook only the base64 of
 each image/png output changes; the rest of the JSON stays byte-for-byte the same.
 
-Needs `pip install pyoxipng pillow` (pre-commit installs them for the hook).
+Needs `pip install pyoxipng pillow` (pre-commit installs them for the hook). tools/make_figures.py,
+tools/capture_readme_media.py and tools/make_social_preview.py call optimize_file() on every PNG they write, so a
+freshly regenerated image is committed as it is: the hook finds nothing to rewrite.
 """
 
 import argparse
@@ -19,8 +21,12 @@ import json
 import sys
 from pathlib import Path
 
-import oxipng
 from PIL import Image
+
+try:
+    import oxipng
+except ImportError as e:  # the hook gets it from pre-commit; the figure and media tools from the [test] extra
+    raise ImportError("tools/optimize_images.py needs pyoxipng: pip install -e '.[test]'") from e
 
 # Keep the image exactly as it is (no colour-type, bit-depth, palette or grayscale reductions); only the
 # compression changes. Level 2 + libdeflater: on the course figures about 12 % smaller in ~1.4 s of CPU per figure.
@@ -61,6 +67,25 @@ def optimized(path: Path) -> tuple[bytes, bytes]:
     if path.suffix == ".ipynb":
         return before, optimize_notebook(before.decode("utf-8")).encode("utf-8")
     return before, optimize_png(before)
+
+
+def optimize_file(path: Path, previous: bytes | None = None) -> None:
+    """Rewrite a freshly written .png in place exactly as the pre-commit hook would.
+
+    `previous` is the file's content before it was regenerated: if the new image has the same pixels, those bytes
+    are put back, so regenerating an unchanged image leaves git clean.
+    """
+    path = Path(path)
+    before, after = optimized(path)
+    if previous is not None and path.suffix == ".png" and _same_image(previous, after):
+        after = previous
+    if after != before:
+        path.write_bytes(after)
+
+
+def previous_bytes(path: Path) -> bytes | None:
+    """What `path` holds now (None if nothing), to pass to optimize_file() after regenerating it."""
+    return Path(path).read_bytes() if Path(path).is_file() else None
 
 
 def main(argv=None) -> int:

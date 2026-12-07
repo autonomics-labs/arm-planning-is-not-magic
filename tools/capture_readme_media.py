@@ -63,6 +63,19 @@ def load_demo(name):
     return module
 
 
+def save_png(image_or_figure, path, **savefig_kw):
+    """Save a PIL image or a matplotlib figure as PNG, compressed as the optimize-images pre-commit hook would,
+    so committing a fresh capture changes nothing (and an unchanged one keeps its bytes)."""
+    from tools.optimize_images import optimize_file, previous_bytes
+
+    previous = previous_bytes(path)
+    if hasattr(image_or_figure, "savefig"):
+        image_or_figure.savefig(path, **savefig_kw)
+    else:
+        image_or_figure.save(path)
+    optimize_file(path, previous)
+
+
 # ---------------------------------------------------------------------------
 # Meshcat in a headless browser
 # ---------------------------------------------------------------------------
@@ -157,7 +170,7 @@ def capture_hero(playwright):
                 viz.set_joint_positions(q)
                 frames.append(png_to_image(camera.shot(), HERO_CROP))
                 if k == len(times) // 2:
-                    frames[-1].save(OUT / "start_here_meshcat.png", optimize=True)
+                    save_png(frames[-1], OUT / "start_here_meshcat.png")
             viz.set_joint_positions(trajectory[-1])
             frames.append(png_to_image(camera.shot(), HERO_CROP))
         finally:
@@ -232,7 +245,7 @@ def capture_planners(playwright):
         y = 18 + 32 * i
         draw.rectangle([18, y + 8, 52, y + 14], fill=color)
         draw.text((62, y), name, fill=(30, 30, 30), font=font)
-    image.save(OUT / "planners_meshcat.png", optimize=True)
+    save_png(image, OUT / "planners_meshcat.png")
 
 
 def _font(size):
@@ -280,7 +293,7 @@ def terminal_image(blocks, path, width_chars=None):
             color = "#7ee787"
         fig.text(0.02, 1 - (i + 1) / (len(lines) + 1), text, family="monospace", fontsize=10,
                  color=color, va="center")
-    fig.savefig(path, facecolor=fig.get_facecolor())
+    save_png(fig, path, facecolor=fig.get_facecolor())
     plt.close(fig)
 
 
@@ -338,7 +351,7 @@ def capture_controller():
     axes[0].legend([f"joint {j + 1}" for j in range(6)], fontsize=8, ncol=3, loc="upper left")
     fig.suptitle("demos/10_tracking_controller.py: tracking error per joint", fontsize=11)
     fig.tight_layout()
-    fig.savefig(OUT / "tracking_controller.png")
+    save_png(fig, OUT / "tracking_controller.png")
     plt.close(fig)
 
 

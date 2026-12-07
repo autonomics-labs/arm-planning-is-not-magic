@@ -9,12 +9,15 @@ same on every machine. Upload it under Settings -> General -> Social preview.
 """
 
 import argparse
+import sys
 from pathlib import Path
 
 from matplotlib import font_manager
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 WIDTH, HEIGHT = 1280, 640
 PANEL = 640                      # width of the text panel on the left
 MARGIN = 56                      # GitHub crops a little at small sizes: keep text clear of the edges
@@ -66,7 +69,10 @@ def make(source: Path, index: int, out: Path) -> None:
         y += 34 if line else 14
     draw.text((MARGIN, HEIGHT - MARGIN - 26), "github.com/autonomics-labs/arm-planning-is-not-magic",
               font=font(19), fill=ACCENT)
-    card.save(out, optimize=True)
+    from tools.optimize_images import optimize_file, previous_bytes
+    previous = previous_bytes(out)
+    card.save(out)
+    optimize_file(out, previous)  # as the optimize-images hook would; an unchanged card stays byte-equal
     print(f"Wrote {out} ({WIDTH}x{HEIGHT}) from {source.name} frame {index}")
 
 
