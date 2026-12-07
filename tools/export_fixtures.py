@@ -1289,6 +1289,54 @@ def build_trajectory_scrubber_fixture() -> Dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# <ruckig-vs-toppra>: demos/09_toppra_vs_ruckig.py, joint 4 (its largest move) (chapter 09)
+# ---------------------------------------------------------------------------
+
+RVT_JOINT = 3          # joint 4 of demo 09's PATH: the largest move (-0.7 rad)
+RVT_DT = 0.01          # s between the stored TOPP-RA samples
+RVT_J_MAX = (1.0, 5.0, 1000.0)   # demo 09's default (5) and its two Break-its (docs/09: --j-max 1 and 1000)
+
+
+def build_ruckig_vs_toppra_fixture() -> Dict[str, Any]:
+    """Demo 09's three timings of its 3-waypoint path, with its default limits: TOPP-RA as one curve (joint 4's
+    velocity and acceleration, exact from the parameterizer, every RVT_DT), TOPP-RA stopping at q_mid, and this
+    repo's Ruckig wrapper for each j_max in RVT_J_MAX. The widget recomputes Ruckig itself (one scurve() per straight
+    segment, as the wrapper does) and is tested against these durations."""
+    from parameterization.ruckig_parameterization import RuckigTimeParameterizer
+    from parameterization.toppra_parameterization import ToppraTimeParameterizer
+
+    spec = importlib.util.spec_from_file_location("demo09", ROOT / "demos" / "09_toppra_vs_ruckig.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    path = [np.asarray(q, dtype=float) for q in demo.PATH]
+    v_max, a_max = np.full(6, 1.0), np.full(6, 2.0)                      # demo 09's v_max and --a-max default
+
+    t, q, qd, qdd = ToppraTimeParameterizer(v_max, a_max, n_samples=2000).compute(path, derivatives=True)
+    grid = np.append(np.arange(0.0, t[-1], RVT_DT), t[-1])
+    stop_t, _, _, stop_qdd = ToppraTimeParameterizer(v_max, a_max, n_samples=2000,
+                                                     mode="stop_at_waypoints").compute(path, derivatives=True)
+
+    def r(values, digits=4):
+        return [round(float(v), digits) for v in values]
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "source": "demos/09_toppra_vs_ruckig.py: its PATH, v_max 1 rad/s, a_max 2 rad/s^2 (--j-max default 5)",
+        "path": [r(p) for p in path],
+        "v_max": 1.0,
+        "a_max": 2.0,
+        "joint": RVT_JOINT,
+        "topp_one_curve": {"duration": round(float(t[-1]), 4), "peak_acc": round(float(np.abs(qdd).max()), 3),
+                           "dt": RVT_DT, "qd": r(np.interp(grid, t, qd[:, RVT_JOINT]), 3),
+                           "qdd": r(np.interp(grid, t, qdd[:, RVT_JOINT]), 3)},
+        "topp_stop_at_q_mid": {"duration": round(float(stop_t[-1]), 4),
+                               "peak_acc": round(float(np.abs(stop_qdd).max()), 3)},
+        "ruckig": [{"j_max": j, "duration": round(float(RuckigTimeParameterizer(v_max, a_max, np.full(6, j))
+                                                        .compute(path, dt=0.001)[0][-1]), 4)} for j in RVT_J_MAX],
+    }
+
+
 FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("prng.json", build_prng_fixture),
     ("kinematics_2link.json", build_kinematics_2link_fixture),
@@ -1301,6 +1349,7 @@ FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("jacobian_2link.json", build_jacobian_2link_fixture),
     ("tracking_controller.json", build_tracking_controller_fixture),
     ("trajectory_scrubber.json", build_trajectory_scrubber_fixture),
+    ("ruckig_vs_toppra.json", build_ruckig_vs_toppra_fixture),
 ]
 
 

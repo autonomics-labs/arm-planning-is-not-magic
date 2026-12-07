@@ -20,6 +20,7 @@ const WIDGETS: Record<string, () => Promise<void>> = {
   "jacobian-ellipse": async () => (await import("./widgets/jacobian-ellipse")).registerJacobianEllipse(),
   "tracking-controller": async () => (await import("./widgets/tracking-controller")).registerTrackingController(),
   "trajectory-scrubber": async () => (await import("./widgets/trajectory-scrubber")).registerTrajectoryScrubber(),
+  "ruckig-vs-toppra": async () => (await import("./widgets/ruckig-vs-toppra")).registerRuckigVsToppra(),
 };
 
 /**

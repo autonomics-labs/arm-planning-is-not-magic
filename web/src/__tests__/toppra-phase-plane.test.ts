@@ -23,13 +23,13 @@ describe("<toppra-phase-plane> presets", () => {
   it.each(["", 'data-preset="chapter08"', 'data-preset="no-such-preset"'])(
     "%s: chapter 08's limits (the default, and the fallback for an unknown name)",
     (attributes) => {
-      expect(mount(attributes).getState()).toMatchObject({ vMax: 1, aMax: 2, jMax: 5 });
+      expect(mount(attributes).getState()).toMatchObject({ vMax: 1, aMax: 2 });
     },
   );
 
   it("appendixA2: the velocity limit is out of the way, so the acceleration LPs alone set the time", () => {
     const a2 = mount('data-preset="appendixA2"');
-    expect(a2.getState()).toMatchObject({ vMax: 3, aMax: 2, jMax: 5 });
+    expect(a2.getState()).toMatchObject({ vMax: 3, aMax: 2 });
     const duration = a2.getState().duration;
     expect(duration).toBeCloseTo(2.19, 2);                                    // the number in docs/A2's caption
     expect(mount('data-preset="appendixA2" data-v-max="10"').getState().duration).toBeCloseTo(duration, 6);

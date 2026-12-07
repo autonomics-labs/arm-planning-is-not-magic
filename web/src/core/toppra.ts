@@ -237,3 +237,52 @@ export function cubicProgress(t: number, T: number): number {
   const tau = Math.min(Math.max(t / T, 0), 1);
   return 3 * tau * tau - 2 * tau * tau * tau;
 }
+
+/** One straight segment of a {@link ruckigWaypoints} timing. */
+export interface RuckigSegment {
+  start: number[];
+  delta: number[];
+  /** Progress runs from 0 to `span`, the segment's largest joint move [rad]. */
+  span: number;
+  t0: number;
+  profile: SCurve;
+}
+
+/** A waypoint list timed as this repo's Ruckig wrapper does it, with joint states at any time. */
+export interface RuckigTiming {
+  duration: number;
+  segments: RuckigSegment[];
+  at(t: number): { q: number[]; qd: number[]; qdd: number[] };
+}
+
+/**
+ * Time `waypoints` like parameterization/ruckig_parameterization.py: from rest to rest along each straight segment,
+ * as one 1-DOF S-curve on the progress p ∈ [0, span] (span = the largest joint move), with each joint's limits scaled
+ * by span / |Δq_i| and the tightest one winning. Joint i is then at start_i + (p / span) · Δq_i.
+ */
+export function ruckigWaypoints(waypoints: number[][], vMax: number[], aMax: number[], jMax: number[]): RuckigTiming {
+  const segments: RuckigSegment[] = [];
+  let t0 = 0;
+  for (let k = 0; k + 1 < waypoints.length; k++) {
+    const start = waypoints[k];
+    const delta = waypoints[k + 1].map((q, i) => q - start[i]);
+    const span = Math.max(...delta.map(Math.abs));
+    if (span === 0) continue;
+    const limit = (max: number[]) => Math.min(...delta.map((d, i) => (d !== 0 ? (max[i] * span) / Math.abs(d) : Infinity)));
+    const profile = scurve(span, limit(vMax), limit(aMax), limit(jMax));
+    segments.push({ start, delta, span, t0, profile });
+    t0 += profile.duration;
+  }
+  const last = waypoints[waypoints.length - 1];
+  return {
+    duration: t0,
+    segments,
+    at(t: number) {
+      const seg = [...segments].reverse().find((s) => t >= s.t0) ?? segments[0];
+      if (!seg || t >= t0) return { q: [...last], qd: last.map(() => 0), qdd: last.map(() => 0) };
+      const { p, v, a } = seg.profile.at(t - seg.t0);
+      const share = (x: number) => seg.delta.map((d) => (x / seg.span) * d);
+      return { q: seg.start.map((s, i) => s + share(p)[i]), qd: share(v), qdd: share(a) };
+    },
+  };
+}

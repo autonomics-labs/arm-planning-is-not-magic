@@ -23,7 +23,7 @@ FALLBACKS = {
 }
 # Every widget in web/src (tests/test_release_assets.py checks): each prints as its fallback figure.
 WIDGETS = ("cspace-twin,planner-stepper,edge-tunnel,path-smoothing,toppra-phase-plane,ur5-viewer,jacobian-ellipse,"
-           "tracking-controller,trajectory-scrubber")
+           "tracking-controller,trajectory-scrubber,ruckig-vs-toppra")
 PRINT_CSS = """
 @page { size: A4; margin: 16mm 14mm; }
 body { font-family: sans-serif; color: #111; background: white; }

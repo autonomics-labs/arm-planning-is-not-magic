@@ -1,13 +1,4 @@
-import {
-  GeometricPath,
-  SCurve,
-  ToppSolution,
-  arcPath2,
-  jointProfiles,
-  scurve,
-  solveTopp,
-  trapezoidDuration,
-} from "../core/toppra";
+import { GeometricPath, ToppSolution, arcPath2, jointProfiles, solveTopp } from "../core/toppra";
 import { linePlot, LineSeries } from "./canvas-kit";
 import { Announcer, plotCardCss, themeColors, WIDGET_PALETTE } from "./page-theme";
 import { define, Widget } from "./widget";
@@ -17,23 +8,21 @@ import { define, Widget } from "./widget";
  *
  * Left: the s–ṡ phase plane of a 2-joint path, with the maximum velocity curve (no faster is possible
  * anywhere), the backward-pass bound (faster and you can't stop in time), and the time-optimal profile.
- * Right: the joint velocities and accelerations that profile produces, against their limits.
- * Bottom: one joint moving 1.2 rad, timed by TOPP (a trapezoid, instant acceleration changes) and by a
- * jerk-limited S-curve (the Ruckig idea), to show what a jerk limit costs.
+ * Right: the joint velocities and accelerations that profile produces, against their limits. What a jerk limit
+ * costs is chapter 09's widget, <ruckig-vs-toppra>, on demo 09's path.
  *
- * Embed: <toppra-phase-plane data-preset="chapter08" data-v-max="1" data-a-max="2" data-j-max="5">  (or "appendixA2")
+ * Embed: <toppra-phase-plane data-preset="chapter08" data-v-max="1" data-a-max="2">  (or "appendixA2")
  *          <img src="figures/08_toppra_phase_profile.png" alt="...">  (fallback, hidden once upgraded)
  *        </toppra-phase-plane>
  */
 
-const PRESETS: Record<string, { vMax: number; aMax: number; jMax: number }> = {
-  chapter08: { vMax: 1, aMax: 2, jMax: 5 },
+const PRESETS: Record<string, { vMax: number; aMax: number }> = {
+  chapter08: { vMax: 1, aMax: 2 },
   // Appendix A2: the velocity limit out of the way (from about 1.2 rad/s up it costs nothing on this path), so the
   // timing is the acceleration LPs' alone: the forward pass's largest s̈ until it meets the backward pass's bound.
-  appendixA2: { vMax: 3, aMax: 2, jMax: 5 },
+  appendixA2: { vMax: 3, aMax: 2 },
 };
 const GRID_INTERVALS = 200;
-const SCURVE_DISTANCE = 1.2; // rad: joint 1's travel along this path
 
 const STYLES = `
   ${WIDGET_PALETTE}
@@ -46,22 +35,18 @@ const STYLES = `
     --tp-j2: #f0abfc;
   }
   ${plotCardCss("phase", 190)}
-  .wide { grid-column: 1 / -1; }
-  .wide canvas { height: 150px; }
 `;
 
 export class ToppraPhasePlaneElement extends Widget {
-  static observedAttributes = ["data-preset", "data-v-max", "data-a-max", "data-j-max"];
+  static observedAttributes = ["data-preset", "data-v-max", "data-a-max"];
 
   private path: GeometricPath = arcPath2();
   private vMax = PRESETS.chapter08.vMax;
   private aMax = PRESETS.chapter08.aMax;
-  private jMax = PRESETS.chapter08.jMax;
   private solution: ToppSolution | null = null;
-  private sCurve: SCurve | null = null;
-  private sliders: Record<"v" | "a" | "j", HTMLInputElement> = {} as never;
-  private values: Record<"v" | "a" | "j", HTMLElement> = {} as never;
-  private canvases: Record<"phase" | "vel" | "acc" | "jerk", HTMLCanvasElement> = {} as never;
+  private sliders: Record<"v" | "a", HTMLInputElement> = {} as never;
+  private values: Record<"v" | "a", HTMLElement> = {} as never;
+  private canvases: Record<"phase" | "vel" | "acc", HTMLCanvasElement> = {} as never;
   private readoutEl!: HTMLElement;
   private announcer!: Announcer;
 
@@ -84,14 +69,8 @@ export class ToppraPhasePlaneElement extends Widget {
   }
 
   /** Current limits and results, for tests and debugging. */
-  getState(): { vMax: number; aMax: number; jMax: number; duration: number; scurveDuration: number } {
-    return {
-      vMax: this.vMax,
-      aMax: this.aMax,
-      jMax: this.jMax,
-      duration: this.solution?.duration ?? NaN,
-      scurveDuration: this.sCurve?.duration ?? NaN,
-    };
+  getState(): { vMax: number; aMax: number; duration: number } {
+    return { vMax: this.vMax, aMax: this.aMax, duration: this.solution?.duration ?? NaN };
   }
 
   private applyAttributes(): void {
@@ -102,10 +81,8 @@ export class ToppraPhasePlaneElement extends Widget {
     };
     this.vMax = num("data-v-max", preset.vMax);
     this.aMax = num("data-a-max", preset.aMax);
-    this.jMax = num("data-j-max", preset.jMax);
     this.sliders.v.value = String(this.vMax);
     this.sliders.a.value = String(this.aMax);
-    this.sliders.j.value = String(this.jMax);
   }
 
   private buildDom(): void {
@@ -131,19 +108,10 @@ export class ToppraPhasePlaneElement extends Widget {
             <p class="panel-title">Joint accelerations [rad/s²] with ±a_max: the jumps are by design</p>
             <canvas id="acc" role="img" aria-label="Joint accelerations over time with the acceleration limit"></canvas>
           </div>
-          <div class="panel wide">
-            <p class="panel-title">One joint moving ${SCURVE_DISTANCE} rad: velocity vs time</p>
-            <div class="legend">
-              <span><span class="key" style="background:var(--w-accent)"></span>TOPP (trapezoid, unbounded jerk)</span>
-              <span><span class="key" style="background:var(--w-ok)"></span>jerk-limited S-curve (Ruckig idea)</span>
-            </div>
-            <canvas id="jerk" role="img" aria-label="Velocity profiles of a trapezoid and a jerk-limited S-curve for the same move"></canvas>
-          </div>
         </div>
         <div class="controls">
           ${this.sliderHtml("v", "v_max (both joints)", "rad/s", 0.2, 3, 0.05)}
           ${this.sliderHtml("a", "a_max (both joints)", "rad/s²", 0.2, 6, 0.1)}
-          ${this.sliderHtml("j", "j_max (S-curve only)", "rad/s³", 0.5, 50, 0.5)}
         </div>
         <div class="readout" id="readout"></div>
         <div class="sr" id="announce" role="status" aria-live="polite"></div>
@@ -151,18 +119,17 @@ export class ToppraPhasePlaneElement extends Widget {
           Then put it back and double <i>a_max</i> instead. Watch where the time-optimal curve touches the vermillion
           maximum velocity curve: in the bend, the acceleration limit (q''·ṡ²) caps the speed, and v_max can't help there.</div>
       </div>`;
-    for (const key of ["v", "a", "j"] as const) {
+    for (const key of ["v", "a"] as const) {
       this.sliders[key] = this.root.getElementById(`${key}-slider`) as HTMLInputElement;
       this.values[key] = this.root.getElementById(`${key}-value`) as HTMLElement;
       this.sliders[key].addEventListener("input", () => {
         const value = Number(this.sliders[key].value);
         if (key === "v") this.vMax = value;
         if (key === "a") this.aMax = value;
-        if (key === "j") this.jMax = value;
         this.update();
       });
     }
-    for (const id of ["phase", "vel", "acc", "jerk"] as const) {
+    for (const id of ["phase", "vel", "acc"] as const) {
       this.canvases[id] = this.root.getElementById(id) as HTMLCanvasElement;
     }
     this.readoutEl = this.root.getElementById("readout") as HTMLElement;
@@ -179,10 +146,8 @@ export class ToppraPhasePlaneElement extends Widget {
     const v = [this.vMax, this.vMax];
     const a = [this.aMax, this.aMax];
     this.solution = solveTopp(this.path, GRID_INTERVALS, v, a);
-    this.sCurve = scurve(SCURVE_DISTANCE, this.vMax, this.aMax, this.jMax);
     this.values.v.textContent = `${this.vMax.toFixed(2)} rad/s`;
     this.values.a.textContent = `${this.aMax.toFixed(1)} rad/s²`;
-    this.values.j.textContent = `${this.jMax.toFixed(1)} rad/s³`;
     this.renderReadout();
     this.requestFrame(() => this.draw());
   }
@@ -190,8 +155,6 @@ export class ToppraPhasePlaneElement extends Widget {
   private renderReadout(): void {
     const sol = this.solution!;
     const accelShare = sol.binding.filter((b) => b === "acceleration").length / sol.binding.length;
-    const trapezoid = trapezoidDuration(SCURVE_DISTANCE, this.vMax, this.aMax);
-    const extra = (this.sCurve!.duration / trapezoid - 1) * 100;
     // Where the backward pass, not the maximum velocity curve, sets the speed: the arm brakes as late as it can.
     const sdCtrl = sol.xControllable.map(Math.sqrt);
     const sdMvc = sol.xMvc.map(Math.sqrt);
@@ -204,12 +167,9 @@ export class ToppraPhasePlaneElement extends Widget {
     this.readoutEl.innerHTML =
       `<b>Path duration: ${sol.duration.toFixed(2)} s</b> &nbsp; ` +
       `The maximum velocity curve is set by the acceleration limit on ${(accelShare * 100).toFixed(0)} % of the path ` +
-      `and by the velocity limit on the rest.<br>` + brakingText +
-      `One joint, ${SCURVE_DISTANCE} rad: trapezoid <b>${trapezoid.toFixed(2)} s</b>, S-curve ` +
-      `<b>${this.sCurve!.duration.toFixed(2)} s</b> (+${extra.toFixed(0)} % for bounded jerk).`;
+      `and by the velocity limit on the rest.` + (brakingText ? `<br>${brakingText.replace(/<br>$/, "")}` : "");
     // Screen readers hear the result once the user stops moving a slider, not on every tick (WCAG 4.1.3).
-    this.announcer.say(`Path duration ${sol.duration.toFixed(2)} seconds; S-curve ` +
-      `${this.sCurve!.duration.toFixed(2)} seconds versus trapezoid ${trapezoid.toFixed(2)} seconds.`);
+    this.announcer.say(`Path duration ${sol.duration.toFixed(2)} seconds.`);
   }
 
   private draw(): void {
@@ -240,14 +200,6 @@ export class ToppraPhasePlaneElement extends Widget {
       ...limitLines(this.aMax), joint(qdd, 0, "--w-accent"), joint(qdd, 1, "--tp-j2"),
     ]);
 
-    const curve = this.sCurve!;
-    const trapezoid = scurve(SCURVE_DISTANCE, this.vMax, this.aMax, 1e9); // infinite jerk = TOPP on a line
-    const tEnd = Math.max(curve.duration, trapezoid.duration);
-    const times = Array.from({ length: 200 }, (_, i) => (i / 199) * tEnd);
-    plot(this.canvases.jerk, color, [0, tEnd], [0, this.vMax * 1.15], "t [s]", "v", [
-      { xs: times, ys: times.map((t) => trapezoid.at(t).v), color: color("--w-accent"), width: 2 },
-      { xs: times, ys: times.map((t) => curve.at(t).v), color: color("--w-ok"), width: 2 },
-    ]);
   }
 }
 

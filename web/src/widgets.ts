@@ -14,6 +14,7 @@ export { PlannerStepperElement, registerPlannerStepper } from "./widgets/planner
 export { JacobianEllipseElement, registerJacobianEllipse } from "./widgets/jacobian-ellipse";
 export { TrackingControllerElement, registerTrackingController } from "./widgets/tracking-controller";
 export { TrajectoryScrubberElement, registerTrajectoryScrubber } from "./widgets/trajectory-scrubber";
+export { RuckigVsToppraElement, registerRuckigVsToppra } from "./widgets/ruckig-vs-toppra";
 
 import { registerCSpaceTwin } from "./widgets/cspace-twin";
 import { registerEdgeTunnel } from "./widgets/edge-tunnel";
@@ -24,6 +25,7 @@ import { registerPlannerStepper } from "./widgets/planner-stepper";
 import { registerJacobianEllipse } from "./widgets/jacobian-ellipse";
 import { registerTrackingController } from "./widgets/tracking-controller";
 import { registerTrajectoryScrubber } from "./widgets/trajectory-scrubber";
+import { registerRuckigVsToppra } from "./widgets/ruckig-vs-toppra";
 
 registerCSpaceTwin();
 registerEdgeTunnel();
@@ -34,3 +36,4 @@ registerPlannerStepper();
 registerJacobianEllipse();
 registerTrackingController();
 registerTrajectoryScrubber();
+registerRuckigVsToppra();
