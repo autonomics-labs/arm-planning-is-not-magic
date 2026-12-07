@@ -91,7 +91,7 @@ Ruckig:
 ![Position, velocity, acceleration and jerk over time for the same path timed by TOPP-RA (1.95 s, dashed) and by Ruckig (2.56 s, solid). TOPP-RA's acceleration jumps straight between +3 and -3 rad/s² and its jerk shows tall spikes at every switch; Ruckig's acceleration ramps up and down in trapezoids, and its jerk is a square wave at its ±12 rad/s³ limit (apart from one small finite-difference blip near 1.3 s).](figures/09_ruckig_vs_toppra.png)
 *What to notice: most of Ruckig's extra 0.6 s here comes from the jerk limit: it may not jump. A small part (0.05 s) comes from stopping at the middle waypoint, which this repo's Ruckig wrapper always does. Every vertical edge in TOPP-RA's acceleration plot is a jerk spike that a gearbox feels.*
 
-<ruckig-vs-toppra data-j-max="5"><em>Interactive widget: on the course website, change Ruckig's jerk limit on demo 09's path and see how much of its extra time is the jerk limit and how much the stop at q_mid.</em></ruckig-vs-toppra>
+<ruckig-vs-toppra data-preset="chapter09"><em>Interactive widget: on the course website, change Ruckig's jerk limit on demo 09's path and see how much of its extra time is the jerk limit and how much the stop at q_mid.</em></ruckig-vs-toppra>
 
 Controllers *love* jerk-bounded trajectories.
 

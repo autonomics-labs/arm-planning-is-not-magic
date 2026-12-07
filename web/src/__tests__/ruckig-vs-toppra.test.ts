@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // <ruckig-vs-toppra> (chapter 09): Ruckig recomputed here against the real wrapper's durations (demo 09), and the DOM.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fixture from "../../fixtures/ruckig_vs_toppra.json";
 import { ruckigWaypoints } from "../core/toppra";
@@ -93,6 +95,33 @@ describe("<ruckig-vs-toppra>", () => {
     expect(mount('data-j-max="12"').getState().jMax).toBe(12);
     expect(mount('data-j-max="5000"').getState().jMax).toBe(1000);
     expect(mount('data-j-max="-3"').getState().jMax).toBe(5);
+  });
+});
+
+describe("data-preset (#109): demo 09's default and the chapter's two Break-its", () => {
+  const chapter = readFileSync(resolve(__dirname, "../../../docs/09_ruckig_vs_toppra.md"), "utf8");
+
+  it("chapter09 is demo 09's j_max, the default, and the fallback for an unknown name", () => {
+    for (const attributes of ["", 'data-preset="chapter09"', 'data-preset="no-such-preset"']) {
+      expect(mount(attributes).getState().jMax).toBe(5);
+    }
+    expect(chapter).toContain('<ruckig-vs-toppra data-preset="chapter09">');   // the chapter embeds it
+  });
+
+  it("each Break-it preset shows what the chapter says you should see", () => {
+    const free = mount('data-preset="chapter09-break-it-1"').getState();
+    expect(free.jMax).toBe(1000);
+    expect(free.ruckig.toFixed(2)).toBe("1.67");                              // "Ruckig drop to `1.67 s`"
+    expect(Math.abs(free.ruckig - free.toppStop)).toBeLessThan(0.01);         // "exactly TOPP-RA's time with the same stop"
+    const gentle = mount('data-preset="chapter09-break-it-2"').getState();
+    expect(gentle.jMax).toBe(1);
+    expect(gentle.ruckig.toFixed(2)).toBe("4.46");                            // "`4.46 s`"
+    expect(gentle.ruckigPeakAcc.toFixed(2)).toBe("0.58");                     // "a peak acceleration of only `0.58`"
+    for (const j of [1000, 1]) expect(chapter).toContain(`python demos/09_toppra_vs_ruckig.py --j-max ${j}\``);
+  });
+
+  it("an explicit data-j-max wins over the preset", () => {
+    expect(mount('data-preset="chapter09-break-it-2" data-j-max="12"').getState().jMax).toBe(12);
   });
 });
 

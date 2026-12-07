@@ -16,7 +16,7 @@ import { define, Widget } from "./widget";
  * exact from the parameterizer) and the real Ruckig durations for j_max = 1, 5 and 1000. Ruckig is recomputed here
  * for any j_max (core/toppra.ts: ruckigWaypoints, one scurve() per segment) and tested against those.
  *
- * Embed: <ruckig-vs-toppra data-j-max="5"><em>…fallback…</em></ruckig-vs-toppra>
+ * Embed: <ruckig-vs-toppra data-preset="chapter09"><em>…fallback…</em></ruckig-vs-toppra>  (data-j-max="N" overrides)
  */
 
 const J = fixture.joint;                                   // joint 4: demo 09's largest move
@@ -25,6 +25,13 @@ const V = SIX(fixture.v_max), A = SIX(fixture.a_max);
 const DEMO_J = 5;                                          // demo 09's --j-max default
 const LOG_MIN = 0, LOG_MAX = 3;                            // j_max from 1 to 1000 rad/s³: the chapter's two Break-its
 const TOPP = fixture.topp_one_curve;
+/** Named starting points, like the other widgets' data-preset: demo 09's default and the chapter's two Break-its.
+ * An explicit data-j-max wins; an unknown name falls back to chapter09. */
+const PRESETS: Record<string, { jMax: number }> = {
+  chapter09: { jMax: DEMO_J },
+  "chapter09-break-it-1": { jMax: 1000 },   // jerk nearly free: Ruckig takes TOPP-RA's time with the same stop
+  "chapter09-break-it-2": { jMax: 1 },      // a very gentle jerk limit: a_max never binds
+};
 /** j_max as it is shown (0.1 below 10, whole numbers above), so the readout, the announcement and the terminal
  * command all name the j_max the numbers were computed with: `--j-max N` reproduces them exactly. */
 const shownJ = (j: number) => (j < 10 ? Math.round(j * 10) / 10 : Math.round(j));
@@ -61,7 +68,7 @@ const STYLES = `
 `;
 
 export class RuckigVsToppraElement extends Widget {
-  static observedAttributes = ["data-j-max"];
+  static observedAttributes = ["data-preset", "data-j-max"];
 
   private jMax = DEMO_J;
   private ruckig!: RuckigTiming;
@@ -78,8 +85,9 @@ export class RuckigVsToppraElement extends Widget {
   }
 
   protected refresh(): void {
+    const preset = PRESETS[this.getAttribute("data-preset") ?? "chapter09"] ?? PRESETS.chapter09;
     const j = this.numAttr("data-j-max");
-    this.jMax = j !== null && j > 0 ? shownJ(Math.min(10 ** LOG_MAX, Math.max(10 ** LOG_MIN, j))) : DEMO_J;
+    this.jMax = j !== null && j > 0 ? shownJ(Math.min(10 ** LOG_MAX, Math.max(10 ** LOG_MIN, j))) : preset.jMax;
     this.update(false);
   }
 
