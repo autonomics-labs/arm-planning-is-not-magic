@@ -64,8 +64,8 @@ This is the **curse of dimensionality**.
 
 ## 3. The Key Insight: You Never Need the Whole Map
 
-Sampling does not need free space to be large; it needs it to be *findable*. On this UR5, about 77 % of uniformly
-sampled configurations are invalid (69 % from the floor and self-collision alone, before any obstacle is added), and
+Sampling does not need free space to be large; it needs it to be *findable*. On this UR5, about 79 % of uniformly
+sampled configurations are invalid (73 % from the floor and self-collision alone, before any obstacle is added), and
 sampling still works: each sample costs one collision check, and nothing ever has to enumerate or store
 $\mathcal{C}_{obs}$.
 
@@ -324,7 +324,7 @@ thin obstacle.
 >    print("goal_bias=1.0:", rrt(space, q0, q1, step_size=0.35, goal_bias=1.0, max_iters=500, seed=1)[1])
 >    '
 >    ```
->    **You should see:** `goal_bias=0.1` solves in `121` iterations (`nodes: 66`, `collision_checks: 319`), while `goal_bias=1.0` hits the slab on all `500` iterations (`nodes: 1`, `collision_checks: 502`) and fails—without uniform samples, Voronoi exploration disappears.
+>    **You should see:** `goal_bias=0.1` solves in `49` iterations (`nodes: 29`, `collision_checks: 138`), while `goal_bias=1.0` hits the slab on all `500` iterations (`nodes: 1`, `collision_checks: 502`) and fails—without uniform samples, Voronoi exploration disappears.
 >
 > 2. **Change:** Coarsen `edge_step=2.0` (bigger than the `1.57 rad` distance between `q0` and `q1`) in `ScratchPlanner(space, "RRT", seed=1, edge_step=2.0)`. **Predict:** Does `RRT` route around the `6 cm` slab? **Then run:**
 >    ```bash
@@ -410,7 +410,7 @@ Answer each question in your head first, then open it.
 <details>
 <summary><strong>Is free space usually most of C-space?</strong></summary>
 
-**Not here.** On this UR5 about 77 % of uniform samples are invalid with demo 00's obstacles. Sampling works anyway because it never has to enumerate C_obs: each sample costs one collision check.
+**Not here.** On this UR5 about 79 % of uniform samples are invalid with demo 00's obstacles. Sampling works anyway because it never has to enumerate C_obs: each sample costs one collision check.
 
 </details>
 
