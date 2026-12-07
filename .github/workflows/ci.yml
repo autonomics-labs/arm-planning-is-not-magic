@@ -29,6 +29,8 @@ jobs:
       # Same hooks and pinned versions as local pre-commit (.pre-commit-config.yaml).
       - run: pip install pre-commit
       - run: pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: optimize-images  # squeezes newly committed images only; see .pre-commit-config.yaml
 
   test:
     runs-on: ${{ matrix.os }}

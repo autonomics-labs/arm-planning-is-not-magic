@@ -6,6 +6,8 @@ UR5 meshes in this directory are unmodified copies from Universal Robots' offici
   Paths:      meshes/ur5/visual/*.dae  -> visual/
               meshes/ur5/collision/*.stl -> collision/
   License:    BSD-3-Clause, see LICENSE in this directory (copied from the same commit)
+  Copyright:  not stated upstream: its LICENSE has no copyright line and package.xml names no holder
+              (it lists the ur_description authors, with Universal Robots A/S as maintainer).
 
 They are used for display only. Collision checking for planning uses the capsule model in
 core/collision_manager.py, not these meshes.

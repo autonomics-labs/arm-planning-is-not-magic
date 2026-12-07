@@ -28,30 +28,33 @@ downloaded once the widget is live (the docs mark it loading="lazy" and web/src/
 """
 
 import argparse
-import functools
-import gzip
-import http.server
 import json
 import re
-import socketserver
 import sys
-import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from static_server import serve
 
-# The home page, and the chapters with a widget (lead's list); a page that doesn't exist is skipped.
+# The home page and chapters 01-10; a page that doesn't exist is skipped.
 DEFAULT_PAGES = ["", "01_configuration_space/", "02_forward_kinematics/", "03_ik_vs_planning/",
-                 "04_collision_checking/", "05_sampling_based_planning/", "06_path_smoothing/", "08_toppra/"]
+                 "04_collision_checking/", "05_sampling_based_planning/", "06_path_smoothing/",
+                 "07_path_vs_trajectory/", "08_toppra/", "09_ruckig_vs_toppra/", "10_controllers_and_execution/"]
 
 # kB transferred (gzip, as served), measured on the mobile profile, after scrolling through the page.
+# Set for the site with system fonts and KaTeX served from the site (arm-perf-2-site-performance): with Google Fonts
+# and a KaTeX CDN, the third-party cap fails every page.
 BUDGET_KB = {
     "widget_js_none": 2,         # a page without widgets: only the loader (web/dist/widgets.js)
-    "widget_js_2d": 60,          # every 2D widget a page holds, with their shared code
-    "widget_js_3d": 300,         # a page with <ur5-viewer> (three.js is most of it)
-    "own_js": 110,               # all of the site's own JavaScript on a 2D page (Material's is ~35 kB)
-    "total_3d": 1200,            # everything a page with <ur5-viewer> downloads, meshes included
+    "widget_js_2d": 30,          # every 2D widget a page holds, with their shared code (largest today: ch05, 23 kB)
+    "widget_js_3d": 260,         # a page with <ur5-viewer> (three.js is most of it; 236 kB today)
+    "own_js": 150,               # all of the site's own JavaScript on a 2D page: Material ~35, KaTeX ~75, widgets
+    "third_party": 10,           # everything from other servers (today only GitHub's repo stats, ~4 kB)
+    "total": 650,                # everything a page without <ur5-viewer> downloads (largest today: ch04, ~560 kB)
+    "total_3d": 1000,            # everything a page with <ur5-viewer> downloads, meshes included (908 kB today)
 }
+# The home page shows the README's gallery of screenshots under the hero, and its status badges (shields.io, Colab).
+PAGE_BUDGET_KB = {"": {"total": 900, "third_party": 20}}
 WIDGET_JS = "assets/widgets/"
 WIDGET_TAGS = ["cspace-twin", "planner-stepper", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "ur5-viewer"]
 # Fallback figures of widgets below the first screen (one on screen at load is fetched before any script runs).
@@ -69,9 +72,6 @@ PROFILES = {
                     "uploadThroughput": 750e3 / 8},
     },
 }
-
-# What GitHub Pages compresses. Meshes (.stl/.dae) and images are sent as they are.
-GZIP_TYPES = re.compile(r"^(text/|application/(javascript|json|xml)|image/svg)")
 
 OBSERVE = """
 (() => {
@@ -96,54 +96,6 @@ async () => {
   }
 }
 """
-
-
-class GzipHandler(http.server.SimpleHTTPRequestHandler):
-    """Static files, gzipped like GitHub Pages when the browser accepts it."""
-
-    def log_message(self, *args):
-        pass
-
-    def send_head(self):
-        path = Path(self.translate_path(self.path))
-        if path.is_dir():
-            if not self.path.split("?")[0].endswith("/"):
-                return super().send_head()  # the base class redirects /dir to /dir/
-            path = path / "index.html"
-        ctype = self.guess_type(str(path))
-        if not (path.is_file() and GZIP_TYPES.match(ctype) and "gzip" in self.headers.get("Accept-Encoding", "")):
-            return super().send_head()
-        body = gzip.compress(path.read_bytes(), compresslevel=6, mtime=0)
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Encoding", "gzip")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        return _Body(body)
-
-
-class _Body:
-    def __init__(self, data: bytes):
-        self.data = data
-
-    def read(self, *_):
-        data, self.data = self.data, b""
-        return data
-
-    def close(self):
-        pass
-
-
-class Server(socketserver.ThreadingTCPServer):
-    request_queue_size = 128
-    daemon_threads = True
-    allow_reuse_address = True
-
-
-def serve(directory: Path):
-    server = Server(("127.0.0.1", 0), functools.partial(GzipHandler, directory=str(directory)))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server, f"http://127.0.0.1:{server.server_address[1]}/"
 
 
 def _kb(n: float) -> float:
@@ -208,10 +160,13 @@ def measure(browser, url: str, base: str, profile: dict) -> dict:
 
 def check(page: str, r: dict) -> list:
     kb, problems = r["scrolled_kb"], []
+    budgets = {**BUDGET_KB, **PAGE_BUDGET_KB.get(page, {})}
 
     def over(value, budget, what):
-        if value > BUDGET_KB[budget]:
-            problems.append(f"{value} kB {what} (budget {BUDGET_KB[budget]})")
+        if value > budgets[budget]:
+            problems.append(f"{value} kB {what} (budget {budgets[budget]})")
+
+    over(kb["third_party"], "third_party", "from other servers")
 
     if r["has_ur5_viewer"]:
         over(kb["widget_js"], "widget_js_3d", "of widget JavaScript")
@@ -219,6 +174,7 @@ def check(page: str, r: dict) -> list:
     else:
         over(kb["widget_js"], "widget_js_2d" if r["widgets"] else "widget_js_none", "of widget JavaScript")
         over(kb["own_js"], "own_js", "of the site's own JavaScript")
+        over(kb["total"], "total", "in all")
         if r["three_d_files"]:
             problems.append(f"fetched 3D code/meshes without a <ur5-viewer>: {', '.join(r['three_d_files'][:3])}")
     if r["fallbacks_fetched"]:
@@ -236,7 +192,7 @@ def main() -> int:
     args = parser.parse_args()
 
     pages = [p for p in args.pages if (args.site_dir / p / "index.html").is_file()]
-    server, base = serve(args.site_dir)
+    server, base = serve(args.site_dir, gzip=True)
     results, problems = {}, []
     try:
         with sync_playwright() as pw:

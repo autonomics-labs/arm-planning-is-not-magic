@@ -14,14 +14,11 @@ Exit code 0 means the site is healthy; the report lists each problem with its pa
 """
 
 import argparse
-import functools
-import http.server
-import socketserver
 import sys
-import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from static_server import serve
 
 # Every widget is checked wherever it appears; --expect-widgets also requires the #45 MVP set on some page.
 WIDGETS = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "edge-tunnel", "path-smoothing", "ur5-viewer"]
@@ -51,26 +48,6 @@ async (tag) => {
   return results;
 }
 """
-
-
-class QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-
-class Server(socketserver.ThreadingTCPServer):
-    # A page requests a dozen assets at once; the default listen backlog of 5 resets some of those
-    # connections (net::ERR_CONNECTION_RESET), which would show up here as flaky failures.
-    request_queue_size = 128
-    daemon_threads = True
-
-
-def serve(directory: Path):
-    """Serve `directory` on a free localhost port in a background thread; return (server, base URL)."""
-    handler = functools.partial(QuietHandler, directory=str(directory))
-    server = Server(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server, f"http://127.0.0.1:{server.server_address[1]}/"
 
 
 def check_site(site_dir: Path, expect_widgets: bool = False) -> list:

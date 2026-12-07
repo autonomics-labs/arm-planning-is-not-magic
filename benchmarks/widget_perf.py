@@ -9,9 +9,8 @@ Drives a realistic drag/slider interaction for each widget in ``web/dist``
   - wall-clock rAF frame interval (captures WebGL / compositor backpressure)
 against the 16.7 ms (60 fps) budget.
 
-Widgets already exported by ``web/dist/widgets.js`` are loaded directly from
-the built bundle; any widget not yet registered in ``web/dist/widgets.js`` is
-loaded via Vite's local dev server from ``web/src/widgets/*.ts``.
+Widgets load from the built bundle (``web/dist/widgets.js``), served by
+tools/static_server.py, so build first: ``npm --prefix web run build``.
 
 Usage:
     python benchmarks/widget_perf.py
@@ -19,13 +18,7 @@ Usage:
 """
 
 import argparse
-import functools
-import http.server
-import re
-import socket
-import socketserver
-import subprocess
-import threading
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -33,6 +26,9 @@ import numpy as np
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from static_server import serve  # noqa: E402  (tools/ is not a package)
+
 WEB_DIR = ROOT / "web"
 DIST_DIR = WEB_DIR / "dist"
 BUDGET_MS = 16.7
@@ -40,106 +36,48 @@ BUDGET_MS = 16.7
 WIDGET_SPECS: List[Dict[str, str]] = [
     {
         "tag": "cspace-twin",
-        "module": "/src/widgets/cspace-twin.ts",
-        "register": "registerCSpaceTwin",
         "attrs": 'data-preset="chapter01"',
         "interaction": "drag Obstacle 1 across Workspace (cspaceGrid(180) + dual-canvas repaint)",
     },
     {
         "tag": "cspace-twin-slider",
         "tag_name": "cspace-twin",
-        "module": "/src/widgets/cspace-twin.ts",
-        "register": "registerCSpaceTwin",
         "attrs": 'data-preset="chapter01"',
         "interaction": "sweep Obstacle 1 radius slider (cspaceGrid(180) + dual-canvas repaint)",
     },
     {
         "tag": "edge-tunnel",
-        "module": "/src/widgets/edge-tunnel.ts",
-        "register": "registerEdgeTunnel",
         "attrs": 'data-preset="chapter04" data-edge-step="0.50"',
         "interaction": "sweep edge-step slider + wall-radius slider (evaluateEdgeTunnelling + cspaceGrid)",
     },
     {
         "tag": "toppra-phase-plane",
-        "module": "/src/widgets/toppra-phase-plane.ts",
-        "register": "registerToppraPhasePlane",
         "attrs": 'data-preset="chapter08"',
         "interaction": "sweep v_max slider 0.3..2.9 (solveTopp(200) + scurve + 4-canvas repaint)",
     },
     {
         "tag": "path-smoothing",
-        "module": "/src/widgets/path-smoothing.ts",
-        "register": "registerPathSmoothing",
         "attrs": 'data-preset="chapter06" data-shortcut-iterations="0"',
         "interaction": "sweep shortcut-iterations slider 0..60 (smoothPath + dual-canvas repaint)",
     },
     {
         "tag": "path-smoothing-drag",
         "tag_name": "path-smoothing",
-        "module": "/src/widgets/path-smoothing.ts",
-        "register": "registerPathSmoothing",
         "attrs": 'data-preset="chapter06" data-shortcut-iterations="20"',
         "interaction": "drag Obstacle 1 across Workspace (cspaceGrid(180) + RRT replan + smoothPath)",
     },
     {
         "tag": "ur5-viewer-solid",
         "tag_name": "ur5-viewer",
-        "module": "/src/widgets/ur5-viewer.ts",
-        "register": "registerUr5Viewer",
         "attrs": 'data-preset="chapter02"',
         "interaction": "sweep q1 slider -2.0..+2.0 without ghosts (Three.js WebGL + URDF FK)",
     },
     {
         "tag": "ur5-viewer",
-        "module": "/src/widgets/ur5-viewer.ts",
-        "register": "registerUr5Viewer",
         "attrs": 'data-preset="chapter03"',
         "interaction": "sweep q1 slider -2.0..+2.0 with 8 IK ghosts visible (Three.js WebGL + URDF FK)",
     },
 ]
-
-
-class _QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
-def _serve_dist(directory: Path) -> Tuple[socketserver.ThreadingTCPServer, str]:
-    handler = functools.partial(_QuietHandler, directory=str(directory))
-    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server, f"http://127.0.0.1:{server.server_address[1]}"
-
-
-def _start_vite() -> Tuple[subprocess.Popen, str]:
-    port = _free_port()
-    vite_bin = WEB_DIR / "node_modules" / ".bin" / "vite"
-    proc = subprocess.Popen(
-        [str(vite_bin), "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
-        cwd=str(WEB_DIR),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    assert proc.stdout is not None
-    ansi_re = re.compile(r"\x1b\[[0-9;]*m")
-    for raw_line in proc.stdout:
-        line = ansi_re.sub("", raw_line)
-        if "Local:" in line or f":{port}" in line:
-            def _drain(pipe):
-                for _ in pipe:
-                    pass
-            threading.Thread(target=_drain, args=(proc.stdout,), daemon=True).start()
-            return proc, f"http://127.0.0.1:{port}"
-    proc.terminate()
-    raise RuntimeError("Vite exited before becoming ready")
 
 
 RAF_PROBE_JS = """
@@ -335,19 +273,10 @@ POINTERMOVE_PROBE_JS = """
 """
 
 
-def _benchmark_widget(page, base_url: str, spec: Dict[str, str], use_dist: bool, frames: int) -> Dict[str, Any]:
+def _benchmark_widget(page, base_url: str, spec: Dict[str, str], frames: int) -> Dict[str, Any]:
     bench_id = spec["tag"]
     tag = spec.get("tag_name", spec["tag"])
-    script_tag = (
-        '<script type="module" src="/widgets.js"></script>'
-        if use_dist
-        else (
-            f'<script type="module">'
-            f'import {{ {spec["register"]} }} from "{spec["module"]}";'
-            f'{spec["register"]}();'
-            f"</script>"
-        )
-    )
+    script_tag = '<script type="module" src="widgets.js"></script>'
     html = f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>body{{max-width:920px;margin:20px auto;}}</style></head>
 <body>
@@ -355,7 +284,7 @@ def _benchmark_widget(page, base_url: str, spec: Dict[str, str], use_dist: bool,
   {script_tag}
 </body></html>"""
 
-    page_url = f"{base_url}/__bench_{bench_id}.html"
+    page_url = f"{base_url}__bench_{bench_id}.html"
     page.route(page_url, lambda route: route.fulfill(status=200, content_type="text/html", body=html))
     page.add_init_script(RAF_PROBE_JS)
     errors: List[str] = []
@@ -397,7 +326,7 @@ def _benchmark_widget(page, base_url: str, spec: Dict[str, str], use_dist: bool,
     return {
         "id": bench_id,
         "tag": tag,
-        "source": "web/dist/widgets.js" if use_dist else f"vite:{spec['module']}",
+        "source": "web/dist/widgets.js",
         "interaction": spec["interaction"],
         "frames": int(frames),
         "verified": bool(data["verified"]),
@@ -411,66 +340,25 @@ def _benchmark_widget(page, base_url: str, spec: Dict[str, str], use_dist: bool,
     }
 
 
-def _check_dist_tags(dist_url: str, browser) -> set[str]:
-    if not (DIST_DIR / "widgets.js").exists():
-        return set()
-    tags = sorted({s.get("tag_name", s["tag"]) for s in WIDGET_SPECS})
-    # widgets.js loads a widget's chunk only when one of its elements is on the page (web/src/loader.ts).
-    elements = "".join(f"<{t}></{t}>" for t in tags)
-    page = browser.new_page(viewport={"width": 1100, "height": 900})
-    probe_url = f"{dist_url}/__probe.html"
-    page.route(
-        probe_url,
-        lambda route: route.fulfill(
-            status=200,
-            content_type="text/html",
-            body=f'<!doctype html>{elements}<script type="module" src="/widgets.js"></script>',
-        ),
-    )
-    page.goto(probe_url, wait_until="networkidle")
-    defined = page.evaluate(
-        "(tags) => tags.filter((t) => !!customElements.get(t))",
-        tags,
-    )
-    page.close()
-    return set(defined)
-
-
 def run_widget_benchmarks(frames: int = 45) -> List[Dict[str, Any]]:
-    dist_server, dist_url = _serve_dist(DIST_DIR)
-    vite_proc: Optional[subprocess.Popen] = None
-    vite_url: Optional[str] = None
+    if not (DIST_DIR / "widgets.js").exists():
+        raise SystemExit("web/dist/widgets.js is missing: run `npm --prefix web run build` first")
+    server, base_url = serve(DIST_DIR)
     results: List[Dict[str, Any]] = []
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             try:
-                dist_tags = _check_dist_tags(dist_url, browser)
-                need_vite = any(s.get("tag_name", s["tag"]) not in dist_tags for s in WIDGET_SPECS)
-                if need_vite:
-                    vite_proc, vite_url = _start_vite()
-
                 for spec in WIDGET_SPECS:
-                    tag = spec.get("tag_name", spec["tag"])
-                    use_dist = tag in dist_tags
-                    base_url = dist_url if use_dist else vite_url
-                    assert base_url is not None
                     page = browser.new_page(viewport={"width": 1100, "height": 900})
                     try:
-                        res = _benchmark_widget(page, base_url, spec, use_dist=use_dist, frames=frames)
-                        results.append(res)
+                        results.append(_benchmark_widget(page, base_url, spec, frames=frames))
                     finally:
                         page.close()
             finally:
                 browser.close()
     finally:
-        dist_server.shutdown()
-        if vite_proc is not None:
-            vite_proc.terminate()
-            try:
-                vite_proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                vite_proc.kill()
+        server.shutdown()
     return results
 
 

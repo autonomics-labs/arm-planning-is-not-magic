@@ -17,6 +17,7 @@ Used by mkdocs.yml (`hooks: [tools/mkdocs_hooks.py]`).
 import json
 import posixpath
 import re
+import struct
 from pathlib import Path
 
 from mkdocs.exceptions import PluginError
@@ -31,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXTRA_PAGES = {"README.md": "index.md", "exercises/README.md": "exercises.md"}
 NOTEBOOK_DIR = "notebooks"
 
-_LINK = re.compile(r"(\]\(|\b(?:href|src)=\")([^)\"\s]+)")
+_LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
 _ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
 _ADMONITION = {"NOTE": "note", "TIP": "tip", "IMPORTANT": "info", "WARNING": "warning", "CAUTION": "danger"}
 
@@ -39,17 +40,10 @@ _ADMONITION = {"NOTE": "note", "TIP": "tip", "IMPORTANT": "info", "WARNING": "wa
 WIDGETS = "assets/widgets/widgets.js"
 
 # Every file the site loads from another server, pinned to one exact version, with the Subresource Integrity hash
-# of those bytes (checked against the npm tarball). If the CDN ever served something else, the browser would refuse
-# to run it. Changing a version in mkdocs.yml means updating its hash here: the build fails until you do.
+# of those bytes: if the server ever sent something else, the browser would refuse to run it. Empty today (KaTeX is
+# vendored under docs/assets/katex/); the build fails if mkdocs.yml gains a third-party file without a hash here.
 #   curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A
-THIRD_PARTY = {
-    "https://unpkg.com/katex@0.16.47/dist/katex.min.js":
-        "sha384-CwjPRVHTvLiMBFjEoij+QZViMV5rhTOIp7CJzl24JEqpRDA1sJFHVXXLURktbYYp",
-    "https://unpkg.com/katex@0.16.47/dist/contrib/auto-render.min.js":
-        "sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz",
-    "https://unpkg.com/katex@0.16.47/dist/katex.min.css":
-        "sha384-nH0MfJ44wi1dd7w6jinlyBgljjS8EJAh2JBoRad8a3VDw2K69vfaaqm4WnR+gXtA",
-}
+THIRD_PARTY: dict = {}
 _THIRD_PARTY_TAG = re.compile(r'<(?:script|link)\b[^>]*\b(?:src|href)="(https?://[^"]+)"')
 
 
@@ -279,10 +273,38 @@ def _lazy_images(html):
     return html[: first.end()] + _IMG.sub('<img loading="lazy"', html[first.end():])
 
 
+_GIF_PICTURE = re.compile(r'(?:<a href="[^"]*">)?<picture>.*?<img[^>]*\bsrc="([^"]+)\.gif"[^>]*>.*?</picture>(?:</a>)?',
+                          re.DOTALL)
+_ATTRIBUTE = re.compile(r'\b(alt|width)="([^"]*)"')
+
+
+def _gifs_to_videos(html, page, config):
+    """On the site, an animated GIF with a same-name .mp4 beside it plays as that video (the README keeps the GIF
+    for GitHub). The hero: 760 kB of GIF becomes a 118 kB MP4 behind a small poster that paints at once, with a
+    fixed size so nothing below it moves. hero.js plays it unless the reader asked for less motion.
+        ffmpeg -i docs/assets/hero.gif -vf "pad=800:534:0:0:white" -movflags +faststart -pix_fmt yuv420p \\
+               -c:v libx264 -crf 23 -preset veryslow -an docs/assets/hero.mp4
+    """
+    def video(match):
+        stem = match.group(1)
+        files = Path(config["docs_dir"]) / posixpath.normpath(posixpath.join(page.url, stem))
+        if not files.with_suffix(".mp4").exists():
+            return match.group(0)
+        gif_width, gif_height = struct.unpack("<HH", files.with_suffix(".gif").read_bytes()[6:10])
+        attrs = dict(_ATTRIBUTE.findall(re.search(r"<img[^>]*>", match.group(0)).group(0)))
+        width = int(attrs.get("width", gif_width))
+        poster = re.search(r'srcset="([^"]+)"', match.group(0))
+        return (f'<video class="gif-video" muted loop playsinline preload="none" width="{width}" '
+                f'height="{round(width * gif_height / gif_width)}" aria-label="{attrs.get("alt", "")}"'
+                + (f' poster="{poster.group(1)}"' if poster else "")
+                + f'><source src="{stem}.mp4" type="video/mp4"></video>')
+    return _GIF_PICTURE.sub(video, html)
+
+
 def on_page_content(html, page, config, files):
-    """Make images lazy on every page. Notebooks are already HTML when they reach us: fix their links and plot alt
-    texts here too."""
-    html = _lazy_images(html)
+    """Make images lazy on every page, and GIFs with an MP4 twin into videos. Notebooks are already HTML when they
+    reach us: fix their links and plot alt texts here too."""
+    html = _gifs_to_videos(_lazy_images(html), page, config)
     if not page.file.src_uri.endswith(".ipynb"):
         return html
 

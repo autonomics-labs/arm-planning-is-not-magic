@@ -16,6 +16,7 @@ hooks:
 
 theme:
   name: material
+  font: false  # the system font stack: no Google Fonts request (~150 kB a page), and no reflow when it arrives
   features:
     - navigation.footer
     - navigation.top
@@ -69,18 +70,20 @@ markdown_extensions:
 
 extra_javascript:
   - assets/javascripts/katex.js
+  - assets/javascripts/hero.js      # plays GIF-turned-video animations unless reduced motion is asked for
   - assets/javascripts/a11y.js     # keyboard access to sideways-scrolling math/code, search dialog name
   - assets/javascripts/figure-zoom.js  # tap or press Enter on a figure to see it full size (small screens)
-  # Third-party files: one exact version each, with its SRI hash in tools/mkdocs_hooks.py (THIRD_PARTY).
-  - https://unpkg.com/katex@0.16.47/dist/katex.min.js
-  - https://unpkg.com/katex@0.16.47/dist/contrib/auto-render.min.js
+  # KaTeX 0.16.47, vendored from the npm package (MIT, docs/assets/katex/LICENSE; woff2 fonts only, which every
+  # current browser picks first): no third-party request, nothing a CDN could change.
+  - assets/katex/katex.min.js
+  - assets/katex/contrib/auto-render.min.js
   # Interactive widgets (web/): built by the Pages workflow into docs/assets/widgets/.
   # Pages keep a static fallback when the bundle is absent (local builds).
   - path: assets/widgets/widgets.js
     type: module
 
 extra_css:
-  - https://unpkg.com/katex@0.16.47/dist/katex.min.css
+  - assets/katex/katex.min.css
   - assets/stylesheets/a11y.css    # underlined links, code contrast, math that scrolls on phones
 
 nav:
