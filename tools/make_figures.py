@@ -836,7 +836,9 @@ def main() -> int:
                     print(f"STALE/MISSING: {expected}")
                 else:
                     print(f"OK: {filename} ({_file_sha256(expected)[:12]})")
-                if key in GALLERY and expected.exists():   # the thumbnail of the COMMITTED figure, exactly
+                # The gallery's thumbnails belong to the committed figures (docs/figures/), so they're checked only
+                # against those: a figure rendered into another --out-dir (a test, another matplotlib) isn't theirs.
+                if key in GALLERY and expected.exists() and args.out_dir.resolve() == DEFAULT_OUT_DIR.resolve():
                     thumb, fresh = GALLERY_DIR / filename, tmp_dir / f"thumb-{filename}"
                     gallery_thumbnail(expected, fresh)
                     if not thumb.exists() or not _images_match(thumb, fresh):
