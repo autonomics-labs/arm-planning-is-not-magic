@@ -114,7 +114,8 @@ def test_notebook_plots_become_files_with_their_titles_as_alt_text(tmp_path):
     markdown = prep.notebook_to_markdown(path, out_dir)
     assert "![Plot: C-space (rad)](01_demo_files/01_demo_1_0.png)" in markdown  # brackets would break the image
     assert (out_dir / "01_demo_files" / "01_demo_1_0.png").exists()
-    assert markdown.startswith("[Download this notebook](")
+    assert markdown.startswith("---\nsearch:\n  boost: 0.5\n---\n")  # notebooks rank below their chapter
+    assert "[Download this notebook](" in markdown
 
 
 def test_prepare_builds_a_complete_tree(tmp_path):

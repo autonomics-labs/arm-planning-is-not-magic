@@ -33,6 +33,7 @@ DEFAULT_OUT = ROOT / "build" / "site-src"
 EXTRA_PAGES = {"README.md": "index.md", "exercises/README.md": "exercises.md"}
 NOTEBOOK_DIR = "notebooks"
 WIDGETS = "assets/widgets/widgets.js"
+NOTEBOOK_SEARCH_BOOST = 0.5  # rank notebook pages below the chapter they accompany
 
 _LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
 _ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
@@ -242,7 +243,10 @@ def notebook_to_markdown(path: Path, out_dir: Path) -> str:
 
     body = re.sub(r"!\[png\]\(", with_alt, body)
     source = f"{REPO_URL}/blob/master/{NOTEBOOK_DIR}/{path.name}"
-    return f"[Download this notebook]({source}){{ .md-button }}\n\n{body}"
+    # A notebook repeats its chapter's terms in code and printouts, so without this its page outranks the chapter
+    # that teaches the idea (tools/search_eval.py measures it). Theme-specific front matter; other engines ignore it.
+    front_matter = f"---\nsearch:\n  boost: {NOTEBOOK_SEARCH_BOOST}\n---\n\n"
+    return f"{front_matter}[Download this notebook]({source}){{ .md-button }}\n\n{body}"
 
 
 def prepare(out: Path = DEFAULT_OUT) -> Path:

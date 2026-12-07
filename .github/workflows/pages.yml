@@ -75,6 +75,10 @@ jobs:
         run: |
           python tools/site_smoke.py site --expect-widgets
 
+      # 20 learner queries in the site's own search box: does the right page come first?
+      - name: Search quality
+        run: python tools/search_eval.py site --check 0.60
+
       # Bytes each page downloads on a phone, before and after scrolling; budgets in tools/site_budget.py.
       - name: Page-weight budget
         run: python tools/site_budget.py site --profiles mobile --check --json site-budget.json
