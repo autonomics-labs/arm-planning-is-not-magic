@@ -6,7 +6,7 @@ FK, analytic IK, joint limits and visualizers all use these same joint frames.
 
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from itertools import product
 from pathlib import Path
 
@@ -199,7 +199,7 @@ class URDFKinematics:
 
     def housing_capsules(self, q):
         """World-frame ``(starts, ends)`` of the housing capsules, each ``(H, 3)``."""
-        return self._housing_segments(self.link_transforms(q))
+        return self._housing_ends(self._chain_transforms(q))
 
     def capsule_segments(self, q):
         """``(starts, ends)`` of every capsule, the 8 along the chain then the housings, from one
@@ -207,14 +207,22 @@ class URDFKinematics:
         frames = self._chain_transforms(q)
         arm_end = frames[2] @ self._upper_arm_end
         points = np.concatenate((frames[:3, :3, 3], arm_end[None, :3], frames[3:, :3, 3]))
-        h_starts, h_ends = self._housing_segments(dict(zip(self._frame_names, frames)))
+        h_starts, h_ends = self._housing_ends(frames)
         return np.concatenate((points[:-1], h_starts)), np.concatenate((points[1:], h_ends))
 
-    def _housing_segments(self, frames):
+    def _housing_ends(self, frames):
+        """Both ends of every housing in world coordinates, from the chain's frames: one matrix product."""
+        links, ends = self._housing_table
+        world = frames[links] @ ends                       # (H, 4, 2): each housing's two ends, as columns
+        return world[:, :3, 0], world[:, :3, 1]
+
+    @cached_property
+    def _housing_table(self):
+        """Per housing: the index of its link's frame, and its two ends as homogeneous columns (H, 4, 2)."""
         housings = _housing_capsules(self.urdf_path)
-        starts = [frames[link][:3, :3] @ a + frames[link][:3, 3] for link, a, _, _ in housings]
-        ends = [frames[link][:3, :3] @ b + frames[link][:3, 3] for link, _, b, _ in housings]
-        return np.array(starts).reshape(-1, 3), np.array(ends).reshape(-1, 3)
+        links = np.array([self._frame_names.index(link) for link, *_ in housings], dtype=int)
+        ends = np.array([np.column_stack((np.append(a, 1.0), np.append(b, 1.0))) for _, a, b, _ in housings])
+        return links, ends.reshape(-1, 4, 2)
 
 
 def _point_segment_distances(points, start, end):

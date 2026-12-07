@@ -332,12 +332,10 @@ def self_collision_pairs(link_lengths: Sequence[float], radii: Sequence[float]) 
 
 
 def _capsule_boxes(starts, ends, radii):
-    """Axis-aligned box (lo, hi) around each capsule starts[k] -> ends[k], radius radii[k]."""
-    boxes = []
-    for (ax, ay, az), (bx, by, bz), r in zip(starts, ends, radii):
-        boxes.append(((min(ax, bx) - r, min(ay, by) - r, min(az, bz) - r),
-                      (max(ax, bx) + r, max(ay, by) + r, max(az, bz) + r)))
-    return boxes
+    """Axis-aligned box (lo, hi) around each capsule starts[k] -> ends[k] (arrays (K, 3)), radius radii[k]."""
+    lo = (np.minimum(starts, ends) - radii[:, None]).tolist()
+    hi = (np.maximum(starts, ends) + radii[:, None]).tolist()
+    return list(zip(lo, hi))
 
 
 def _boxes_overlap(lo1, hi1, lo2, hi2) -> bool:
@@ -410,6 +408,9 @@ class ShapeCollisionManager(CollisionManager):
             self._housing_pairs = [(a, b) for b in range(n, len(links)) for a in range(b)
                                    if abs(links[a] - links[b]) >= 2]
             self._floor_capsules += [n + h for h, link in enumerate(housing_links) if link >= 2]
+        # Rigid links: the radii and the pairs to check never change, so build them once.
+        self._radii = np.concatenate((self.link_radii, self._housing_radii))
+        self._all_self_pairs = self._self_pairs_list + self._housing_pairs
         self.collision_log = deque(maxlen=log_size)
 
     @property
@@ -429,10 +430,10 @@ class ShapeCollisionManager(CollisionManager):
     def in_collision(self, q: np.ndarray) -> bool:
         if len(self._housing_radii):                               # chain capsules, then housings
             p1, p2 = self.robot.capsule_segments(q)
-            radii = np.concatenate((self.link_radii, self._housing_radii))
         else:
             points = np.asarray(self.robot.link_positions(q), dtype=float)
-            p1, p2, radii = points[:-1], points[1:], self.link_radii   # capsule k: p1[k] -> p2[k]
+            p1, p2 = points[:-1], points[1:]                       # capsule k: p1[k] -> p2[k]
+        radii = self._radii
 
         # Every check below is two-phase, like real collision libraries (FCL, Bullet):
         #   broadphase  - compare cheap axis-aligned bounding boxes, drop pairs that are far apart;
@@ -442,7 +443,7 @@ class ShapeCollisionManager(CollisionManager):
         # that little arithmetic NumPy's per-call overhead costs more than the math itself,
         # so the boxes are plain Python floats; the narrowphase stays vectorized.
         starts, ends, r = p1.tolist(), p2.tolist(), radii.tolist()
-        caps = _capsule_boxes(starts, ends, r)                     # caps[k] = (lo, hi)
+        caps = _capsule_boxes(p1, p2, radii)                       # caps[k] = (lo, hi)
 
         # Floor: a capsule's lowest point is its lower endpoint minus its radius. Skip the
         # base and shoulder capsules (0 and 1): their height is fixed, they sit on the table.
@@ -472,7 +473,7 @@ class ShapeCollisionManager(CollisionManager):
 
         # Self: capsule pairs that are not neighbours. Same broadphase, then exact distance.
         if self.self_collision:
-            for a, b in self._self_pairs_list + self._housing_pairs:
+            for a, b in self._all_self_pairs:
                 if _boxes_overlap(*caps[a], *caps[b]) and segment_segment_distance(
                         starts[a], ends[a], starts[b], ends[b]) <= r[a] + r[b]:
                     return self._hit(q, p1[a], p2[a], radii[a], "self")
