@@ -15,7 +15,7 @@
      to CHANGELOG.md on merge. Leave the block empty and the job will skip. -->
 
 ```changelog
-- 
+-
 ```
 
 ## Testing

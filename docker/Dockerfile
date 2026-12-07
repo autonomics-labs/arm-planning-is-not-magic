@@ -46,11 +46,15 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
 # Try to import from system package first, fallback to pip
 RUN python3 -c "import ompl" 2>/dev/null || pip install --no-cache-dir ompl || echo "Warning: OMPL Python bindings not available"
 
-# Pin numpy<2 — toppra Cython extensions are compiled against numpy 1.x
+# Pin numpy<2 on purpose: this image (Python 3.10) is CI's numpy 1.x coverage, while the
+# pip test matrix in .github/workflows/ci.yml gets numpy 2.x. Both are supported (numpy>=1.20).
 RUN pip install --no-cache-dir "numpy<2"
 
 # Install meshcat visualization dependencies
 RUN pip install --no-cache-dir meshcat yourdfpy
+
+# Test tools, so CI can run pytest in the image without installing anything at runtime
+RUN pip install --no-cache-dir pytest pytest-timeout
 
 # Copy project files
 COPY . /workspace/arm-planning-is-not-magic/

@@ -22,10 +22,15 @@ meshcat = [
     "meshcat>=0.3.2",
     "yourdfpy>=0.0.53",
 ]
-dev = [
+test = [
     "pytest>=7.0",
     "pytest-timeout",
-    "ruff>=0.4.0",
+    "pytest-cov",
+]
+dev = [
+    "arm-planning-is-not-magic[test]",
+    "pre-commit",
+    "ruff==0.17.6",  # keep in sync with .pre-commit-config.yaml
     "mypy>=1.0",
     "jupyter",
     "ipykernel",
@@ -48,6 +53,9 @@ ignore = ["E501"]
 python_version = "3.10"
 ignore_missing_imports = true
 warn_return_any = false
+
+[tool.coverage.run]
+source = ["core", "planners", "parameterization", "visualization"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
