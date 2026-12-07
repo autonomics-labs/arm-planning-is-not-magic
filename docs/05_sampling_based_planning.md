@@ -353,7 +353,7 @@ thin obstacle.
    ```bash
    python -m exercises check 05
    ```
-2. **Challenge leaderboard (`fewest-checks` & `shortest-path`):** Once the unit checks pass, open [`exercises/my_challenges.py`](../exercises/my_challenges.py) and improve `plan(state_space, q_start, q_goal)` (starter uses single-tree `ScratchPlanner(state_space, "RRT", ...)` with `7692` checks and `12.09 rad` length). Score against par (`297` checks, `8.06 rad`)—hint: try a bidirectional planner, adjust `step_size`, or shortcut the result while still surviving `0.02 rad` re-verification:
+2. **Challenge leaderboard (`fewest-checks` & `shortest-path`):** Once the unit checks pass, open [`exercises/my_challenges.py`](../exercises/my_challenges.py) and improve `plan(state_space, q_start, q_goal)` (starter uses single-tree `ScratchPlanner(state_space, "RRT", ...)` with `6390` checks and `12.06 rad` length). Score against par (`428` checks, `9.51 rad`)—hint: try a bidirectional planner, adjust `step_size`, or shortcut the result while still surviving `0.02 rad` re-verification:
    ```bash
    python -m exercises challenge
    ```

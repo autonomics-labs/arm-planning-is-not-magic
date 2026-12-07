@@ -41,8 +41,8 @@ python -m exercises challenge
 ```text
 challenge            score (lower wins)          you        par
 ----------------------------------------------------------------
-fewest-checks        collision checks           7692        297
-shortest-path        path length [rad]         12.09       8.06
+fewest-checks        collision checks           6390        428
+shortest-path        path length [rad]         12.06       9.51
 fastest-trajectory   duration [s]               6.00       2.32
 ```
 

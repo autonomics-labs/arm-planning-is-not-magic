@@ -103,7 +103,7 @@ A spline with wide, smooth bends has well-defined first and second derivatives e
 
 Spline fitting pulls the path away from the straight segments between the waypoints. A spline through a tight set of RRT waypoints will:
 
-* Pass through every waypoint but bulge outward at each corner, so the curve is always a little **longer** than the polyline it interpolates. Shortcutting is what shortens the path; the spline only rounds it. (Demo 07's scene: the curve through the 8 raw waypoints is 19.24 rad against the polyline's 17.37 rad; after 3 shortcut passes, 15.75 rad against 13.17 rad.)
+* Pass through every waypoint but bulge outward at each corner, so the curve is always a little **longer** than the polyline it interpolates. Shortcutting is what shortens the path; the spline only rounds it. (Demo 07's scene: the curve through the 11 raw waypoints is 26.47 rad against the polyline's 24.27 rad; after 3 shortcut passes, 14.70 rad against 12.03 rad.)
 * Overshoot into regions that were not checked for collisions (dangerous)
 * Add an arc where the waypoints were already nearly straight (wasteful)
 
@@ -156,15 +156,15 @@ Demo 07 prints (seeded, so you get the same numbers):
 
 ```text
              waypoints     length   duration
-raw RRT              8  17.37 rad    15.94 s
-smoothed           100   7.65 rad     6.10 s
+raw RRT             11  24.27 rad    21.78 s
+smoothed           100   9.34 rad     9.57 s
 ```
 
 > [!TIP]
 > **Break it.** Demo 07 takes the number of shortcut passes as a flag, so you can starve the smoother.
 >
-> 1. **Change:** skip shortcutting entirely. **Predict:** what does a curve fitted through all 8 zig-zag waypoints look like, and will it pass the re-check? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 0` **You should see:** the smoothed row turn into `349` samples, `17.37 rad`, `16.02 s`. The curve through the zig-zag swung into the obstacle and failed the re-check, so `smooth_path` fell back to the (densely resampled) raw polyline, and you gained nothing.
-> 2. **Change:** allow only 3 shortcut passes. **Predict:** how close to the full result do you get? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 3` **You should see:** `15.75 rad`, `11.32 s`. Try `--shortcut-iterations 10`: it already reaches the full `7.65 rad`, `6.10 s`. Returns diminish fast (Exercise 1 asks why).
+> 1. **Change:** skip shortcutting entirely. **Predict:** what does a curve fitted through all 11 zig-zag waypoints look like, and will it pass the re-check? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 0` **You should see:** the smoothed row turn into `490` samples, `24.27 rad`, `21.94 s`. The curve through the zig-zag swung into the obstacle and failed the re-check, so `smooth_path` fell back to the (densely resampled) raw polyline, and you gained nothing.
+> 2. **Change:** allow only 3 shortcut passes. **Predict:** how close to the full result do you get? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 3` **You should see:** `14.70 rad`, `11.33 s`. Try `--shortcut-iterations 10`: it already reaches the full `9.34 rad`, `9.57 s`. Returns diminish fast (Exercise 1 asks why).
 
 ## Check yourself
 
@@ -180,7 +180,7 @@ Answer each question in your head first, then open it.
 <details>
 <summary><strong>Does fitting a spline through the waypoints shorten the path?</strong></summary>
 
-**No, it makes it a little longer.** An interpolating spline passes through every waypoint, so it can't be shorter than the polyline (demo 07's raw path: 17.37 → 19.24 rad). Shortcutting does all the shortening; the spline only rounds the corners.
+**No, it makes it a little longer.** An interpolating spline passes through every waypoint, so it can't be shorter than the polyline (demo 07's raw path: 24.27 → 26.47 rad). Shortcutting does all the shortening; the spline only rounds the corners.
 
 </details>
 

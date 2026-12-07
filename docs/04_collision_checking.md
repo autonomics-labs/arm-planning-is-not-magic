@@ -379,7 +379,7 @@ Answer each question in your head first, then open it.
 **Because every sample and every edge needs it, and each check is real geometry.** Tree lookup and interpolation are
 cheap vector math, while every sampled state and every discretized point along every candidate edge runs forward
 kinematics and tests all link capsules against all obstacles, the floor and non-adjacent link pairs. On demo 00's scene
-it takes about 75–93 % of the time for this repo's RRT and RRT-Connect, but only a quarter to a third for Lazy PRM, which
+it takes about 70–95 % of the time for this repo's RRT and RRT-Connect, but only about a quarter for Lazy PRM, which
 checks few edges; in very big trees nearest-neighbour search can overtake it ([appendix A3](A3_nearest_neighbours.md)).
 
 </details>

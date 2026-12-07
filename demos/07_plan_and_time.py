@@ -47,7 +47,7 @@ def main():
     state_space = JointStateSpace(robot)
     q_start = np.array([0.0, -1.2, 1.2, -1.57, -1.57, 0.0])
     q_goal = np.array([1.2, -1.2, 1.2, -1.57, -1.57, 0.0])
-    raw = ScratchPlanner(state_space, "RRT", seed=1).plan(q_start, q_goal, timeout=5.0)
+    raw = ScratchPlanner(state_space, "RRT", seed=4).plan(q_start, q_goal, timeout=5.0)
     if raw is None:
         print("No path found!")
         return
