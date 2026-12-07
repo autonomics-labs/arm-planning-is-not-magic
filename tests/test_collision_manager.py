@@ -1,14 +1,11 @@
 """
 Tests for collision shapes and managers (core/collision_manager.py).
 
-Collision checking in this repo is separated from planning:
-  - CollisionShape (Box, Sphere, Cylinder) — geometric primitives
-  - CollisionManager — delegates collision queries to shapes
+The robot is a chain of capsules; a configuration collides when a capsule axis comes
+closer to an obstacle, the floor, or a non-neighbouring capsule than its radius.
+  - CollisionShape (Box, Sphere, Cylinder) — solid obstacles that know their distance
   - NullCollisionManager — always returns False (open world)
-  - ShapeCollisionManager — checks ALL link positions against all shapes
-
-The key architectural insight: ShapeCollisionManager checks every link frame
-(not just the EE), so the robot body is fully accounted for.
+  - ShapeCollisionManager — capsules vs shapes, floor, and each other
 """
 
 import numpy as np
@@ -16,10 +13,13 @@ import pytest
 
 from core.collision_manager import (
     Box,
+    CollisionShape,
     Cylinder,
     NullCollisionManager,
     ShapeCollisionManager,
     Sphere,
+    segment_segment_distance,
+    self_collision_pairs,
 )
 from core.robot_model import UR5RobotModel
 
@@ -30,7 +30,11 @@ from core.robot_model import UR5RobotModel
 @pytest.fixture
 def robot():
     """UR5 without a collision manager (FK only, no collision)."""
-    return UR5RobotModel(use_opw=True, collision_manager=None)
+    return UR5RobotModel(collision_manager=None)
+
+
+# An upright pose well clear of the floor and of itself (demo 09's start).
+Q_CLEAR = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 
 
 # ---------------------------------------------------------------------------
@@ -130,12 +134,10 @@ def test_null_collision_manager_always_false(robot):
 # ---------------------------------------------------------------------------
 
 def test_shape_collision_manager_no_shapes(robot):
-    """A ShapeCollisionManager with no shapes must report no collision.
-
-    With an empty scene, every configuration is collision-free — same as Null.
-    """
-    cm = ShapeCollisionManager(robot_model=robot)
+    """With no obstacles, no floor and no self-collision, nothing collides (like Null)."""
+    cm = ShapeCollisionManager(robot_model=robot, self_collision=False, floor_z=None)
     assert not cm.in_collision(np.zeros(6))
+    assert not ShapeCollisionManager(robot_model=robot).in_collision(Q_CLEAR)
 
 
 def test_shape_collision_manager_detects_link_collision(robot):
@@ -292,7 +294,7 @@ def test_capsule_tilted_segment_against_box_and_cylinder():
 def test_wrist_1_collision_detected_at_repro_config(robot):
     """Regression test for #11: sphere inside wrist_1 URDF cylinder must collide."""
     q = np.array([0.0, 0.0, 1.5, 0.0, 0.0, 0.0])
-    T_w1 = robot._urdf_kinematics.link_transforms(q)["wrist_1_link"]
+    T_w1 = robot.kinematics.link_transforms(q)["wrist_1_link"]
     center = (T_w1 @ np.array([0.0, 0.09315, 0.0, 1.0]))[:3]
     cm = ShapeCollisionManager(robot, [Sphere(center, 0.005)])
     assert cm.in_collision(q), "Obstacle inside wrist_1_link cylinder must be detected"
@@ -313,14 +315,14 @@ def test_wrist_1_collision_detected_at_repro_config(robot):
 def test_every_urdf_collision_primitive_covered(robot, link_name, offset):
     """A 5 mm sphere at each URDF collision primitive center must trigger collision."""
     q = np.array([0.4, -0.8, 1.3, -0.6, 0.7, -0.3])
-    T = robot._urdf_kinematics.link_transforms(q)[link_name]
+    T = robot.kinematics.link_transforms(q)[link_name]
     center = (T @ offset)[:3]
     cm = ShapeCollisionManager(robot, [Sphere(center, 0.005)])
     assert cm.in_collision(q), f"Missed collision at {link_name} primitive center"
 
 
 def test_shape_collision_manager_tracks_shapes_reassignment_and_mutation(robot):
-    """Cached dispatch must stay coherent when shapes list is reassigned or mutated."""
+    """``shapes`` is a plain list: appending to it or replacing it takes effect at once."""
     q = np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])
     ee_pos = robot.fk(q)[:3, 3]
     cm = ShapeCollisionManager(robot)
@@ -335,3 +337,160 @@ def test_shape_collision_manager_tracks_shapes_reassignment_and_mutation(robot):
     assert not cm.in_collision(q)
     cm.shapes = [Box(ee_pos, np.array([0.1, 0.1, 0.1]))]
     assert cm.in_collision(q)
+
+
+# ---------------------------------------------------------------------------
+# Readable rewrite (Issue #42)
+# ---------------------------------------------------------------------------
+
+def _dense_segment_distance(shape, p1, p2, n=20001):
+    """Reference answer: closest of n evenly spaced points along the segment."""
+    t = np.linspace(0.0, 1.0, n)[:, None]
+    return shape.distance_to_points(p1 + t * (p2 - p1)).min()
+
+
+@pytest.mark.parametrize("make_shape", [
+    lambda rng, c: Box(c, rng.uniform(0.01, 0.3, 3)),
+    lambda rng, c: Sphere(c, rng.uniform(0.01, 0.2)),
+    lambda rng, c: Cylinder(c, rng.uniform(0.01, 0.2), rng.uniform(0.01, 0.4)),
+], ids=["box", "sphere", "cylinder"])
+def test_segment_distances_match_dense_sampling(make_shape):
+    """Exact (box, sphere) and searched (cylinder) distances agree with brute force,
+    including zero-length and axis-parallel segments."""
+    rng = np.random.default_rng(42)
+    for _ in range(40):
+        shape = make_shape(rng, rng.uniform(-0.3, 0.3, 3))
+        p1 = rng.uniform(-0.6, 0.6, (8, 3))
+        p2 = p1 + rng.uniform(-0.4, 0.4, (8, 3))
+        p2[0] = p1[0]              # zero length
+        p2[1, 1:] = p1[1, 1:]      # parallel to x
+        p2[2, :2] = p1[2, :2]      # parallel to z
+        got = type(shape).segment_distances([shape], p1, p2)[0]
+        want = [_dense_segment_distance(shape, a, b) for a, b in zip(p1, p2)]
+        np.testing.assert_allclose(got, want, atol=1e-8)
+
+
+def test_box_capsule_crossing_diagonally_is_detected():
+    """Regression: the old hand-unrolled box test compared x2 where it meant y2 and
+    reported this segment, which passes straight through the box, as clear."""
+    box = Box(np.zeros(3), np.full(3, 0.2))
+    assert box.check_capsule(np.array([-0.3, 0.5, 0.0]), np.array([0.3, -0.5, 0.0]), 0.01)
+
+
+def test_new_shape_only_needs_distance_to_points(robot):
+    """A shape that only says how far points are still catches a link touched mid-way,
+    far from both of the link's end points (the trap of checking only end points)."""
+
+    class Ball(CollisionShape):          # a sphere written the minimal way
+        def __init__(self, center, radius):
+            self.center, self.radius = np.asarray(center, dtype=float), radius
+
+        def distance_to_points(self, points):
+            return np.maximum(np.linalg.norm(points - self.center, axis=-1) - self.radius, 0.0)
+
+    points = robot.link_positions(Q_CLEAR)
+    a, b = points[2], points[3]                       # the long upper-arm capsule
+    ball = Ball((a + b) / 2.0, 0.01)                  # touches its middle only
+    assert min(np.linalg.norm(ball.center - a), np.linalg.norm(ball.center - b)) > 0.1
+    assert ShapeCollisionManager(robot, [ball]).in_collision(Q_CLEAR)
+    assert ball.get_type() == "ball"
+
+
+def test_errors_are_raised_not_reported_as_collisions(robot):
+    """A bug inside a shape must surface, not silently read as 'in collision'."""
+
+    class Broken(Sphere):
+        @classmethod
+        def segment_distances(cls, shapes, p1, p2, max_distance=np.inf):
+            raise RuntimeError("bug in shape code")
+
+    cm = ShapeCollisionManager(robot, [Broken(robot.link_positions(Q_CLEAR)[-1], 0.05)])
+    with pytest.raises(RuntimeError, match="bug in shape code"):
+        cm.in_collision(Q_CLEAR)
+
+
+def test_collision_log_is_bounded(robot):
+    """The log keeps only the most recent collisions, so planning cannot grow it forever."""
+    ee = robot.link_positions(Q_CLEAR)[-1]
+    cm = ShapeCollisionManager(robot, [Sphere(ee, 0.05)], log_size=5)
+    for _ in range(50):
+        assert cm.in_collision(Q_CLEAR)
+    log = cm.get_collision_log()
+    assert len(log) == 5
+    assert log[-1]["shape_type"] == "sphere"
+
+
+def test_floor(robot):
+    """Pointing the arm down puts it through the floor; with no floor it is fine.
+    The base and shoulder capsules sit on the table and are never counted."""
+    q_down = np.array([0.0, 0.927747217, 0.0, 0.642, 0.0, 0.0])   # demo 01's old start
+    cm = ShapeCollisionManager(robot, self_collision=False)
+    assert cm.in_collision(q_down)
+    assert cm.get_collision_log()[-1]["shape_type"] == "floor"
+    assert not ShapeCollisionManager(robot, self_collision=False, floor_z=None).in_collision(q_down)
+    assert not cm.in_collision(Q_CLEAR)              # base/shoulder touch z=0 but are ignored
+
+
+def test_base_and_shoulder_capsules_never_change_height(robot):
+    """Why the floor check may skip capsules 0 and 1: only joint 1 (a spin about the
+    vertical axis) comes before them, so their height is the same in every configuration."""
+    lo, hi = robot.joint_limits()
+    heights = np.array([robot.link_positions(q)[:3, 2]
+                        for q in np.random.default_rng(0).uniform(lo, hi, (200, 6))])
+    assert np.max(np.abs(heights - heights[0])) < 1e-12
+
+
+def test_self_collision(robot):
+    """Folding the wrist back drives the tool into the forearm."""
+    q_folded = np.array([0.0, -np.pi / 2, np.pi / 2, 0.5, -2.5, 0.0])
+    cm = ShapeCollisionManager(robot)
+    assert cm.in_collision(q_folded)
+    assert cm.get_collision_log()[-1]["shape_type"] == "self"
+    assert not ShapeCollisionManager(robot, self_collision=False).in_collision(q_folded)
+    assert not cm.in_collision(Q_CLEAR)
+
+
+def test_allowed_collision_pairs_are_exactly_the_always_touching_ones(robot):
+    """Justifies the allowed-collision list: over many random configurations, the skipped
+    pairs always touch and every checked pair is sometimes apart."""
+    radii = ShapeCollisionManager(robot).link_radii
+    lo, hi = robot.joint_limits()
+    qs = np.random.default_rng(0).uniform(lo, hi, (1000, 6))
+    pts = [robot.link_positions(q) for q in qs]
+    lengths = np.linalg.norm(np.diff(pts[0], axis=0), axis=1)
+    k = len(radii)
+    for i in range(k):
+        for j in range(i + 1, k):
+            gaps = [segment_segment_distance(p[i], p[i + 1], p[j], p[j + 1]) - radii[i] - radii[j]
+                    for p in pts]
+            always = bool(np.all(np.array(gaps) <= 0.0))
+            checked = (i, j) in {tuple(p) for p in self_collision_pairs(lengths, radii)}
+            assert always != checked, f"pair {(i, j)}: always touching={always}, checked={checked}"
+
+
+def test_segment_segment_distance_cases():
+    """Crossing, parallel, end-to-end and zero-length segments."""
+    o, x, y, z = np.zeros(3), np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
+    assert segment_segment_distance(-x, x, -y + z, y + z) == pytest.approx(1.0)    # crossing, 1 apart
+    assert segment_segment_distance(o, x, y, x + y) == pytest.approx(1.0)          # parallel
+    assert segment_segment_distance(o, x, 2 * x, 3 * x) == pytest.approx(1.0)      # collinear gap
+    assert segment_segment_distance(o, o, y, y) == pytest.approx(1.0)              # two points
+    assert segment_segment_distance(z, z, -x, x) == pytest.approx(1.0)             # point vs segment
+    assert segment_segment_distance(-x, x, z, z) == pytest.approx(1.0)             # segment vs point
+    assert segment_segment_distance(o, x, 3 * x + y, 3 * x + y) == pytest.approx(np.sqrt(5.0))
+
+
+def test_segment_segment_distance_matches_dense_sampling():
+    """Random segments, including zero-length and parallel ones, against a fine grid."""
+    rng = np.random.default_rng(1)
+    segs = rng.normal(size=(300, 4, 3))
+    segs[:50, 1] = segs[:50, 0]                                   # first is a point
+    segs[50:100, 3] = segs[50:100, 2]                             # second is a point
+    segs[100:150, 3] = segs[100:150, 2] + segs[100:150, 1] - segs[100:150, 0]   # parallel
+    grid = np.linspace(0.0, 1.0, 401)[:, None]
+    for p1, q1, p2, q2 in segs:
+        a, b = p1 + grid * (q1 - p1), p2 + grid * (q2 - p2)
+        dense = np.min(np.linalg.norm(a[:, None] - b[None], axis=-1))
+        exact = segment_segment_distance(p1, q1, p2, q2)
+        assert exact <= dense + 1e-12          # never worse than any sampled pair ...
+        assert exact >= dense - 0.02           # ... and close to the grid's best
