@@ -87,10 +87,13 @@ write must come from running the code: run it, then paste.
    register it in `FIGURES`. CI runs `python tools/make_figures.py --check`.
 4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
    with outputs (`tests/test_notebooks.py` checks that).
-5. **Site:** add the page to `nav` in `mkdocs.yml`, or `mkdocs build --strict` fails. Update the Previous/Next links
-   of the neighbouring chapters and the README course map. With `mkdocs serve`, re-run `python tools/site_prep.py`
-   after editing `docs/`, `README.md` or a notebook.
-6. **Check:** `python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site` (with the `site`
+5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Update the Previous/Next links
+   of the neighbouring chapters and the README course map. With `zensical serve`, re-run `python tools/site_prep.py`
+   after editing `docs/`, `README.md`, `exercises/README.md` or a notebook. The preview watches
+   `build/site-src/`, so leave the server running and run preparation in a second terminal.
+   Run the full strict build and `site_post.py` before submitting; live preview omits the HTML finishing step.
+   Notebooks remain in navigation and downloadable; search covers the chapters that explain them.
+6. **Check:** `python tools/site_prep.py && zensical build --strict && python tools/site_post.py site` (with the `site`
    extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with `--headless`, and `pre-commit run --files <files>`.
 
 ### A "Break it" experiment
@@ -173,7 +176,7 @@ truth.
 6. **Check:**
    ```bash
    npm --prefix web test && npm --prefix web run build
-   python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site && python tools/site_smoke.py site --expect-widgets
+   python tools/site_prep.py && zensical build --strict && python tools/site_post.py site && python tools/site_smoke.py site --expect-widgets
    ```
 
 ### A good first issue
@@ -313,3 +316,11 @@ All images are generated from the code, never drawn by hand, so they stay true w
   no Meshcat or browser process running. Rerun it when a demo's scene, the planners or a printed table change;
   `--only hero|planners|terminal|controller` redoes one item. With ffmpeg installed, it also refreshes `hero.mp4`, the
   copy of the hero that the docs site plays.
+
+### Export the course as PDF
+
+After the strict site build, install the browser once with `pip install "playwright==1.65.3" && python -m playwright install chromium`,
+then run `python tools/site_pdf.py site --out build/course.pdf`. This exports one PDF with a contents page, all
+chapters, appendices and notebook outputs, using the same local figures and KaTeX as the site. Widgets print as
+static figures, answers expand, and page links point to the published site. No PDF plugin or TeX install is needed.
+For a versioned build, pass `site/v1` and `--site-url https://autonomics-labs.github.io/arm-planning-is-not-magic/v1/`.

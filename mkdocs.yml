@@ -1,6 +1,6 @@
 # Docs site: https://autonomics-labs.github.io/arm-planning-is-not-magic/
-# Build locally:  pip install -e ".[site]" && python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site
-#   (`mkdocs serve` works too after site_prep; re-run site_prep after editing docs/, the README or a notebook.)
+# Build locally:  pip install -e ".[site]" && python tools/site_prep.py && zensical build --strict && python tools/site_post.py site
+#   (`zensical serve` works too after site_prep; re-run site_prep after editing docs/, the README or a notebook.)
 site_name: Arm Planning Is Not Magic
 site_description: Robot arm motion planning from first principles, with code you can run and break.
 site_url: https://autonomics-labs.github.io/arm-planning-is-not-magic/
@@ -16,6 +16,8 @@ docs_dir: build/site-src
 
 theme:
   name: material
+  variant: classic
+  custom_dir: overrides
   font: false  # the system font stack: no Google Fonts request (~150 kB a page), and no reflow when it arrives
   features:
     - navigation.footer

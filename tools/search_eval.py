@@ -6,7 +6,7 @@
 Each query is something a learner types, with the page that teaches it. A query counts as a top-1 hit when the first
 result is on that page (any section of it), and its reciprocal rank is 1/k for the first result on that page within
 the top 10 (0 if it isn't there). Works with both search UIs: Material's search box, and Zensical's search dialog
-(opened from `.md-search__button`, rendered in a shadow root; the trial in #66 measured it with this script).
+(opened from `.md-search__button`, rendered in a shadow root; the #66 switch keeps both adapters to compare against the previous site).
 Needs Playwright (`pip install playwright && python -m playwright install chromium`).
 """
 

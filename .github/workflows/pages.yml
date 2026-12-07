@@ -1,6 +1,6 @@
 name: Docs site
 
-# Builds the MkDocs site (mkdocs.yml) with the interactive widgets from web/.
+# Builds the Zensical site (mkdocs.yml) with the interactive widgets from web/.
 # Pull requests: build only, with --strict, so a broken link or page fails the PR.
 # master: build and deploy to GitHub Pages
 #   https://autonomics-labs.github.io/arm-planning-is-not-magic/
@@ -50,11 +50,9 @@ jobs:
       # site_prep writes the plain-Markdown tree mkdocs.yml builds (README home, exercises page, notebooks converted,
       # links re-pointed); site_post finishes the HTML (lazy images, GIF -> video, integrity check).
       - name: Build the site (strict)
-        env:
-          NO_MKDOCS_2_WARNING: "1"
         run: |
           python tools/site_prep.py
-          mkdocs build --strict
+          zensical build --strict
           python tools/site_post.py site
       - name: Site build steps' tests (notebook conversion needs the [site] extra's nbconvert)
         run: |

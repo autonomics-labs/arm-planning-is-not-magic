@@ -4,7 +4,7 @@
     python tools/site_prep.py --out DIR
 
 The docs are written to read well on GitHub, so the site adapts them, not the other way round. This step does it
-before the engine runs, so the engine needs no hooks and no plugins (MkDocs today, Zensical later: #66):
+before the engine runs, so the engine needs no hooks and no plugins (Zensical, with plain-Markdown inputs: #66):
 
 1. Pages from outside docs/ are added: README.md becomes the home page (index.md), exercises/README.md the exercises
    page, and each notebook is converted to Markdown (nbconvert), its plots saved as PNGs with their titles as alt text.
@@ -23,6 +23,7 @@ import json
 import posixpath
 import re
 import shutil
+import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
@@ -34,7 +35,7 @@ DEFAULT_OUT = ROOT / "build" / "site-src"
 EXTRA_PAGES = {"README.md": "index.md", "exercises/README.md": "exercises.md"}
 NOTEBOOK_DIR = "notebooks"
 WIDGETS = "assets/widgets/widgets.js"
-NOTEBOOK_SEARCH_BOOST = 0.5  # rank notebook pages below the chapter they accompany
+NOTEBOOK_SEARCH = "---\nsearch:\n  exclude: true\n---\n\n"
 
 _LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
 _ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
@@ -77,11 +78,11 @@ def _page_url(site_path: str) -> str:
 def _rewrite(text: str, page_src: str) -> str:
     """Re-point every relative link in `text` (a page at site path `page_src`).
 
-    Markdown links become relative `.md` paths, which the engine checks and resolves. Raw HTML attributes
-    (`src="..."`, `href="..."`) are not touched by the engine, so they get the final URL relative to the rendered page.
+    Links become relative `.md` paths (and asset paths) from the page's source file, which Zensical checks and
+    resolves to the final URL. That includes raw HTML (`src`, `href`, `srcset`): Zensical rewrites those too, relative
+    to the source file, so a URL already made relative to the rendered page would gain one `../` too many (#66).
     """
     page_dir = posixpath.dirname(_repo_path(page_src))
-    page_url_dir = _page_url(page_src)
 
     def fix(match):
         prefix, target = match.groups()
@@ -93,11 +94,8 @@ def _rewrite(text: str, page_src: str) -> str:
         if site_target is None:
             kind = "tree" if (ROOT / repo_target).is_dir() else "blob"
             new = f"{REPO_URL}/{kind}/master/{repo_target}"
-        elif prefix == "](":
-            new = posixpath.relpath(site_target, posixpath.dirname(page_src) or ".")
         else:
-            new = posixpath.relpath(_page_url(site_target) or ".", page_url_dir or ".")
-            new = new + "/" if site_target.endswith(".md") and not new.endswith("/") else new
+            new = posixpath.relpath(site_target, posixpath.dirname(page_src) or ".")
         return prefix + new + (f"#{anchor}" if anchor else "")
 
     return _LINK.sub(fix, text)
@@ -266,13 +264,13 @@ def notebook_to_markdown(path: Path, out_dir: Path) -> str:
 
     body = re.sub(r"!\[png\]\(", with_alt, body)
     source = f"{REPO_URL}/blob/master/{NOTEBOOK_DIR}/{path.name}"
-    # A notebook repeats its chapter's terms in code and printouts, so without this its page outranks the chapter
-    # that teaches the idea (tools/search_eval.py measures it). Theme-specific front matter; other engines ignore it.
-    front_matter = f"---\nsearch:\n  boost: {NOTEBOOK_SEARCH_BOOST}\n---\n\n"
+    # Zensical ignores search.boost. Exclude duplicated notebook prose so its chapter ranks first; notebooks
+    # stay in navigation and keep their download links. Owner-approved tradeoff, measured by search_eval.py.
+    front_matter = NOTEBOOK_SEARCH
     return f"{front_matter}[Download this notebook]({source}){{ .md-button }}\n\n{body}"
 
 
-def prepare(out: Path = DEFAULT_OUT) -> Path:
+def _prepare(out: Path) -> Path:
     """Write the whole site source tree to `out` (replacing it) and return it."""
     if out.exists():
         shutil.rmtree(out)
@@ -294,6 +292,28 @@ def prepare(out: Path = DEFAULT_OUT) -> Path:
         # widget keeps its static fallback figure. The Pages workflow copies web/dist/ into docs/assets/widgets/.
         widgets.parent.mkdir(parents=True, exist_ok=True)
         widgets.write_text("// Widgets not built: pages show their fallback figures. See web/README.md.\nexport {};\n")
+    return out
+
+
+def prepare(out: Path = DEFAULT_OUT) -> Path:
+    """Stage complete inputs, then replace changed files without removing the directory watched by serve."""
+    out = out.resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="site-prep-", dir=out.parent) as temp:
+        stage = _prepare(Path(temp) / "src")
+        wanted = set()
+        for source in sorted(stage.rglob("*")):
+            if not source.is_file():
+                continue
+            relative = source.relative_to(stage)
+            wanted.add(relative)
+            target = out / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists() or source.read_bytes() != target.read_bytes():
+                source.replace(target)
+        for target in out.rglob("*"):
+            if target.is_file() and target.relative_to(out) not in wanted:
+                target.unlink()
     return out
 
 

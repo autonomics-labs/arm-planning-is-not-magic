@@ -16,6 +16,8 @@
    notebooks/*.ipynb (site_prep._repo_path), so their button is re-pointed there. A notebook page loses it: GitHub's
    editor shows a notebook as raw JSON, and the page has its own "Download this notebook" button.
 
+Used after `zensical build --strict`; the live `zensical serve` preview omits this finishing step.
+
 Engine-independent on purpose (see tools/site_prep.py): it only reads and writes the built .html files.
 """
 
