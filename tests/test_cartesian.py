@@ -90,7 +90,16 @@ def test_the_atlas_planner_keeps_the_cup_upright_around_a_wall():
         return min(solutions, key=lambda q: np.linalg.norm(q - SEED))
 
     q_start, q_goal = ik([0.45, 0.30, 0.30]), ik([0.45, -0.30, 0.30])
-    path, _ = plan_constrained(space, upright(robot), 2, q_start, q_goal, timeout=30.0)
+
+    def plan(**kwargs):
+        # The planner is random: here it returns None about once in 60 runs, in seconds, not at the timeout. So give
+        # it three tries, and the test fails only if the planner really can't do this.
+        for _ in range(3):
+            path, _ = plan_constrained(space, upright(robot), 2, q_start, q_goal, timeout=30.0, **kwargs)
+            if path is not None:
+                return path
+
+    path = plan()
     assert path is not None
     np.testing.assert_allclose(path[0], q_start, atol=1e-6)
     np.testing.assert_allclose(path[-1], q_goal, atol=1e-6)
@@ -102,7 +111,7 @@ def test_the_atlas_planner_keeps_the_cup_upright_around_a_wall():
     # A validity callable can add a rule the state space doesn't know: here, keep the tool above 20 cm.
     def high_enough(q):
         return space.is_valid(q) and robot.fk(q)[2, 3] >= 0.20
-    path, _ = plan_constrained(space, upright(robot), 2, q_start, q_goal, is_valid=high_enough, timeout=30.0)
+    path = plan(is_valid=high_enough)
     assert path is not None and all(robot.fk(q)[2, 3] >= 0.20 for q in path)
 
 
