@@ -1,7 +1,12 @@
 name: Post-Merge
 
+# Runs after CI passes on master: bumps the version chosen in the merged PR's
+# template checkbox, updates CHANGELOG.md, tags, and publishes a GitHub Release.
+# Logic lives in .github/scripts/post_merge.py (tested in tests/test_post_merge.py).
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [master]
   workflow_dispatch:
     inputs:
@@ -12,183 +17,63 @@ on:
         options: [patch, minor, major]
 
 concurrency:
-  group: post-merge-${{ github.ref }}
+  group: post-merge
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  version-bump:
-    name: auto version bump
+  release:
+    name: version bump and release
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
-          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: master
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
-      - name: Detect merged PR and extract bump type
+      - name: Bump version and update CHANGELOG.md
+        id: bump
         env:
           GH_TOKEN: ${{ github.token }}
-          MANUAL_BUMP: ${{ github.event.inputs.bump_type }}
-        run: |
-          python3 << 'PYEOF'
-          import os, re, subprocess, sys
-
-          manual = os.environ.get('MANUAL_BUMP', '').strip()
-          if manual:
-              print(f'Manual dispatch — bump type: {manual}')
-              with open(os.environ['GITHUB_ENV'], 'a') as f:
-                  f.write(f'VERSION_BUMP_TYPE={manual}\n')
-              sys.exit(0)
-
-          sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-
-          # Retry up to 5 times — the GitHub API can lag a few seconds after merge
-          pr_number = ''
-          for attempt in range(5):
-              result = subprocess.run(
-                  ['gh', 'api',
-                   '--header', 'Accept: application/vnd.github+json',
-                   f'repos/${{ github.repository }}/commits/{sha}/pulls',
-                   '--jq', '.[0].number // empty'],
-                  capture_output=True, text=True
-              )
-              pr_number = result.stdout.strip()
-              if pr_number:
-                  break
-              import time; time.sleep(3)
-
-          if not pr_number:
-              print('No PR found for this commit — skipping.')
-              with open(os.environ['GITHUB_ENV'], 'a') as f:
-                  f.write('SKIP_BUMP=true\n')
-              sys.exit(0)
-
-          print(f'Found PR #{pr_number} for commit {sha[:8]}')
-          body = subprocess.check_output(
-              ['gh', 'pr', 'view', pr_number, '--json', 'body', '-q', '.body'],
-              text=True
-          )
-
-          # Match checked checkbox: - [x] `patch` / `minor` / `major`
-          bm = re.search(r'-\s*\[x\]\s*`(patch|minor|major)`', body, re.IGNORECASE)
-          if not bm:
-              # Fallback: bare backtick label (legacy format)
-              bm = re.search(r'`(patch|minor|major)`', body, re.IGNORECASE)
-          if not bm:
-              print(f'PR #{pr_number} has no version bump selection — skipping.')
-              with open(os.environ['GITHUB_ENV'], 'a') as f:
-                  f.write('SKIP_BUMP=true\n')
-              sys.exit(0)
-
-          bump = bm.group(1).lower()
-          print(f'PR #{pr_number} requests bump: {bump}')
-          with open(os.environ['GITHUB_ENV'], 'a') as f:
-              f.write(f'VERSION_BUMP_TYPE={bump}\nPR_NUMBER={pr_number}\n')
-          PYEOF
-
-      - name: Bump version in pyproject.toml
-        if: env.SKIP_BUMP != 'true'
-        run: |
-          python3 << 'PYEOF'
-          import os, re
-
-          bump = os.environ['VERSION_BUMP_TYPE']
-
-          def semver_bump(version, bump_type):
-              major, minor, patch = map(int, version.split('.'))
-              if bump_type == 'major': return f'{major+1}.0.0'
-              if bump_type == 'minor': return f'{major}.{minor+1}.0'
-              return f'{major}.{minor}.{patch+1}'
-
-          with open('pyproject.toml') as f:
-              content = f.read()
-
-          m = re.search(r'^version\s*=\s*"([^"]+)"', content, re.MULTILINE)
-          if not m:
-              print('No version field found in pyproject.toml — aborting.')
-              raise SystemExit(1)
-
-          current = m.group(1)
-          new_version = semver_bump(current, bump)
-          print(f'Bumping {current} → {new_version} ({bump})')
-
-          new_content = re.sub(
-              r'^(version\s*=\s*)"[^"]+"',
-              f'\\g<1>"{new_version}"',
-              content,
-              count=1,
-              flags=re.MULTILINE,
-          )
-          with open('pyproject.toml', 'w') as f:
-              f.write(new_content)
-
-          with open(os.environ['GITHUB_ENV'], 'a') as f:
-              f.write(f'NEW_VERSION={new_version}\n')
-          PYEOF
-
-      - name: Update CHANGELOG.md from PR body
-        if: env.SKIP_BUMP != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 << 'PYEOF'
-          import os, re, subprocess, datetime
-
-          pr_number = os.environ.get('PR_NUMBER', '').strip()
-          new_version = os.environ['NEW_VERSION']
-          today = datetime.date.today().isoformat()
-
-          if not pr_number:
-              print('No PR number — skipping changelog update.')
-              raise SystemExit(0)
-
-          body = subprocess.check_output(
-              ['gh', 'pr', 'view', pr_number, '--json', 'body', '-q', '.body'],
-              text=True
-          )
-
-          m = re.search(r'```changelog\s*(.*?)\s*```', body, re.DOTALL)
-          if not m or not m.group(1).strip():
-              print('No changelog entries in PR body — skipping.')
-              raise SystemExit(0)
-
-          entries = m.group(1).strip()
-          header = f'## [{new_version}] - {today}'
-          new_section = f'{header}\n\n{entries}\n'
-
-          with open('CHANGELOG.md') as f:
-              changelog = f.read()
-
-          # Insert after the first line (the title)
-          lines = changelog.split('\n')
-          insert_at = next((i for i, l in enumerate(lines) if l.startswith('## [')), 1)
-          lines.insert(insert_at, '')
-          lines.insert(insert_at, new_section)
-          with open('CHANGELOG.md', 'w') as f:
-              f.write('\n'.join(lines))
-
-          print(f'Added {new_version} section to CHANGELOG.md')
-          PYEOF
+          MANUAL_BUMP: ${{ inputs.bump_type }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python .github/scripts/post_merge.py
 
       - name: Commit, tag, and push
-        if: env.SKIP_BUMP != 'true'
+        if: steps.bump.outputs.version
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add pyproject.toml CHANGELOG.md
-          if git diff --cached --quiet; then
-            echo "Nothing to commit."
-          else
-            git commit -m "chore: bump version to ${{ env.NEW_VERSION }} [skip ci]"
-            git tag "v${{ env.NEW_VERSION }}"
-            git push
-            git push --tags
-            echo "Tagged v${{ env.NEW_VERSION }}"
-          fi
+          git commit -m "chore: bump version to $VERSION [skip ci]"
+          git pull --rebase origin master
+          git tag "v$VERSION"
+          git push --atomic origin HEAD:master "v$VERSION"
+
+      - name: Build sdist and wheel
+        if: steps.bump.outputs.version
+        run: |
+          python -m pip install build
+          python -m build
+
+      - name: Create GitHub Release
+        if: steps.bump.outputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/* --verify-tag --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
