@@ -177,27 +177,28 @@ def _grown(shape, factor):
 
 
 def _oracle(manager, q, n=200):
-    """(in collision?, margin): dense sampling of every capsule axis; margin = distance from
-    the decision boundary, so only clear-cut cases are compared."""
-    p, radii = ROBOT.link_positions(q), manager.link_radii
+    """(in collision?, margin): dense sampling of every capsule axis (the chain, then the joint
+    housings); margin = distance from the decision boundary, so only clear-cut cases are compared."""
+    starts, ends = ROBOT.capsule_segments(q)
+    radii = np.concatenate((manager.link_radii, manager._housing_radii))
     margin = np.inf
     for k, radius in enumerate(radii):
-        samples = _sampled_points(p[k], p[k + 1], n)
-        spacing = np.linalg.norm(p[k + 1] - p[k]) / (n - 1)
+        samples = _sampled_points(starts[k], ends[k], n)
+        spacing = np.linalg.norm(ends[k] - starts[k]) / (n - 1)
         for shape in manager.shapes:
             gap = shape.distance_to_points(samples).min() - radius
             if gap <= 0:
                 return True, -gap
             margin = min(margin, gap - spacing / 2)
-        if manager.floor_z is not None and k >= 2:
-            gap = min(p[k][2], p[k + 1][2]) - radius - manager.floor_z
+        if manager.floor_z is not None and k in manager._floor_capsules:
+            gap = min(starts[k][2], ends[k][2]) - radius - manager.floor_z
             if gap < 0:
                 return True, -gap
             margin = min(margin, gap)
     if manager.self_collision:
-        for a, b in manager._self_pairs_list:
-            gap = segment_segment_distance(p[a].tolist(), p[a + 1].tolist(),
-                                           p[b].tolist(), p[b + 1].tolist()) - radii[a] - radii[b]
+        for a, b in manager._self_pairs_list + manager._housing_pairs:
+            gap = segment_segment_distance(starts[a].tolist(), ends[a].tolist(),
+                                           starts[b].tolist(), ends[b].tolist()) - radii[a] - radii[b]
             if gap <= 0:
                 return True, -gap
             margin = min(margin, gap)
@@ -245,12 +246,15 @@ def test_in_collision_properties(q, obstacles, self_collision, floor_z, rng):
 def test_self_collision_pairs_are_symmetric(q):
     """Capsule i against j is the same question as j against i.
 
-    To 10 nm, not bit for bit: at poses like home, several capsule axes are parallel and the
-    closest-point solve is ill-conditioned there, so the two argument orders round differently.
+    Within segment_segment_distance's documented tolerance, not bit for bit: near poses like home
+    several capsule axes are within 1 urad of parallel, where any closest pair is as good as another
+    (error <= length * 1e-6), so the two argument orders can differ by that much. Randomized runs
+    found 16 nm at q = [0, 0, 1.2e-7, 1.2e-7, 0, 0], where the bound is 0.42 um.
     """
     p = ROBOT.link_positions(q).tolist()
     manager = ShapeCollisionManager(ROBOT, [], self_collision=True)
     for a, b in manager._self_pairs_list:
         forward = segment_segment_distance(p[a], p[a + 1], p[b], p[b + 1])
         backward = segment_segment_distance(p[b], p[b + 1], p[a], p[a + 1])
-        assert abs(forward - backward) <= 1e-8
+        longest = max(np.linalg.norm(np.subtract(p[a + 1], p[a])), np.linalg.norm(np.subtract(p[b + 1], p[b])))
+        assert abs(forward - backward) <= longest * 1e-6

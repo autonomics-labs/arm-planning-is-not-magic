@@ -6,7 +6,7 @@ FK, analytic IK, joint limits and visualizers all use these same joint frames.
 
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from itertools import product
 from pathlib import Path
 
@@ -170,19 +170,62 @@ class URDFKinematics:
         The extra upper-arm end separates the long arm from the lateral elbow
         offset. Its length comes from the elbow origin, not another dimension.
         """
-        frames = self._chain_transforms(q)
+        return self._chain_points(self._chain_transforms(q))
+
+    def _chain_points(self, frames):
+        """The nine chain points from the chain's frames: the one place they are built, so the
+        collision checker (capsule_segments) and everything else always agree."""
         arm_end = frames[2] @ self._upper_arm_end
         # Insert the extra upper-arm end between upper_arm and forearm.
         return np.concatenate((frames[:3, :3, 3], arm_end[None, :3], frames[3:, :3, 3]))
 
     @property
     def link_radii(self):
-        """Conservative capsule radii enclosing the URDF collision primitives.
+        """Capsule radii enclosing Universal Robots' collision meshes, together with the
+        housings (tests/test_ur5_meshes.py checks every vertex). Fitted via the URDF's collision
+        primitives, which were made to cover the meshes (#86).
 
         These are collision proxies, not visual mesh dimensions. Return a copy
         so one caller cannot change every robot's cached geometry.
         """
         return _capsule_radii(self.urdf_path).copy()
+
+    @property
+    def housings(self):
+        """The joint housings: ``(link names, radii)``, one short extra capsule each.
+
+        A long chain capsule can't also cover a joint housing that sticks out sideways (the
+        elbow, the wrists) without becoming fat everywhere, so the URDF models each housing as
+        its own collision cylinder named ``housing_*``, read here as a capsule (#86).
+        """
+        housings = _housing_capsules(self.urdf_path)
+        return [h[0] for h in housings], np.array([h[3] for h in housings])
+
+    def housing_capsules(self, q):
+        """World-frame ``(starts, ends)`` of the housing capsules, each ``(H, 3)``."""
+        return self._housing_ends(self._chain_transforms(q))
+
+    def capsule_segments(self, q):
+        """``(starts, ends)`` of every capsule, the 8 along the chain then the housings, from one
+        forward-kinematics pass (the collision checker calls this for every configuration)."""
+        frames = self._chain_transforms(q)
+        points = self._chain_points(frames)
+        h_starts, h_ends = self._housing_ends(frames)
+        return np.concatenate((points[:-1], h_starts)), np.concatenate((points[1:], h_ends))
+
+    def _housing_ends(self, frames):
+        """Both ends of every housing in world coordinates, from the chain's frames: one matrix product."""
+        links, ends = self._housing_table
+        world = frames[links] @ ends                       # (H, 4, 2): each housing's two ends, as columns
+        return world[:, :3, 0], world[:, :3, 1]
+
+    @cached_property
+    def _housing_table(self):
+        """Per housing: the index of its link's frame, and its two ends as homogeneous columns (H, 4, 2)."""
+        housings = _housing_capsules(self.urdf_path)
+        links = np.array([self._frame_names.index(link) for link, *_ in housings], dtype=int)
+        ends = np.array([np.column_stack((np.append(a, 1.0), np.append(b, 1.0))) for _, a, b, _ in housings])
+        return links, ends.reshape(-1, 4, 2)
 
 
 def _point_segment_distances(points, start, end):
@@ -207,6 +250,8 @@ def _capsule_radii(path):
         if name is None:
             continue
         for collision in root.findall(f"link[@name='{name}']/collision"):
+            if collision.get('name', '').startswith('housing'):
+                continue                           # a separate capsule: see _housing_capsules
             geometry = collision.find('geometry')
             cylinder, box, sphere = (geometry.find(kind) for kind in ['cylinder', 'box', 'sphere'])
             transform = frames[name] @ _origin(collision.find('origin'))
@@ -238,6 +283,26 @@ def _capsule_radii(path):
     radii[3] = max(radii[2], radii[4])
     radii.setflags(write=False)
     return radii
+
+
+@lru_cache(maxsize=16)
+def _housing_capsules(path):
+    """Collision cylinders named ``housing_*``, as capsules in their link's frame:
+    ``(link, start, end, radius)`` with the segment along the cylinder's axis."""
+    root, _ = _read_urdf(path)
+    housings = []
+    for link in root.findall('link'):
+        for collision in link.findall('collision'):
+            if not collision.get('name', '').startswith('housing'):
+                continue
+            cylinder = collision.find('geometry/cylinder')
+            if cylinder is None:
+                raise ValueError('A housing must be a URDF cylinder')
+            transform = _origin(collision.find('origin'))
+            half = float(cylinder.get('length')) / 2 * transform[:3, 2]
+            housings.append((link.get('name'), transform[:3, 3] - half, transform[:3, 3] + half,
+                             float(cylinder.get('radius'))))
+    return tuple(housings)
 
 
 @dataclass(frozen=True)

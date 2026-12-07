@@ -64,8 +64,8 @@ This is the **curse of dimensionality**.
 
 ## 3. The Key Insight: You Never Need the Whole Map
 
-Sampling does not need free space to be large; it needs it to be *findable*. On this UR5, about 77 % of uniformly
-sampled configurations are invalid (69 % from the floor and self-collision alone, before any obstacle is added), and
+Sampling does not need free space to be large; it needs it to be *findable*. On this UR5, about 79 % of uniformly
+sampled configurations are invalid (73 % from the floor and self-collision alone, before any obstacle is added), and
 sampling still works: each sample costs one collision check, and nothing ever has to enumerate or store
 $\mathcal{C}_{obs}$.
 
@@ -221,7 +221,7 @@ PRM works best when:
 This repo pairs two planner implementations behind the same C-space API (`JointStateSpace`):
 
 * **From-scratch NumPy (`planners/scratch.py`):** readable implementations of `rrt`, `rrt_connect`, `rrt_star`, and `prm` built directly on `JointStateSpace.sample_uniform`, `distance`, `interpolate`, and `discretize`, with an optional `on_event(kind, data)` hook for visualization.
-* **OMPL (`planners/ompl.py`):** production C++ implementations (`RRT`, `RRT-Connect`, `RRT*`, `PRM`, `KPIECE1`, `BKPIECE1`) wrapped for speed comparison in `demos/05_compare_planners.py`.
+* **OMPL (`planners/ompl.py`):** production C++ implementations (`RRT`, `RRT-Connect`, `RRT*`, `PRM`, `KPIECE1`, `BKPIECE1`) wrapped for speed comparison in `demos/05_compare_planners.py`. OMPL checks an edge only every *longest valid segment* (by default 1 % of the space's extent, about 0.3 rad here), so `OMPLPlanner` sets it to `edge_step=0.05` rad, the resolution the from-scratch planners' checks and `smooth_path` use: with the default, 1 to 5 of every 20 demo 00 paths passed through the slab.
 
 OMPL provides:
 
@@ -305,7 +305,7 @@ thin obstacle.
 <edge-tunnel data-edge-step="0.5"><em>Interactive edge-check widget: open this chapter on the course website to use it.</em></edge-tunnel>
 
 > [!TIP]
-> **Break it.** Change ONE planner knob at a time on a UR5 with a `6 cm` slab `Box([0.24, 0.22, 0.4], [0.4, 0.06, 0.3])` blocking the straight path between `q0 = [0, -pi/2, pi/2, -pi/2, -pi/2, 0]` and `q1 = [pi/2, -pi/2, pi/2, -pi/2, -pi/2, 0]`.
+> **Break it.** Change ONE planner knob at a time on a UR5 with a `6 cm` slab `Box([0.24, 0.27, 0.4], [0.4, 0.06, 0.3])` blocking the straight path between `q0 = [0, -pi/2, pi/2, -pi/2, -pi/2, 0]` and `q1 = [pi/2, -pi/2, pi/2, -pi/2, -pi/2, 0]`.
 >
 > 1. **Change:** Set `goal_bias=1.0` instead of the snippet's `0.1` (`rrt`'s default is `0.2`) in `planners.scratch.rrt(..., max_iters=500, seed=1)`. **Predict:** What happens when every single sample aims straight at `q_goal`? **Then run:**
 >    ```bash
@@ -316,7 +316,7 @@ thin obstacle.
 >    from core.state_space import JointStateSpace
 >    from planners.scratch import rrt
 >    robot = UR5RobotModel()
->    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3]))]))
+>    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3]))]))
 >    space = JointStateSpace(robot)
 >    q0 = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 >    q1 = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
@@ -324,7 +324,7 @@ thin obstacle.
 >    print("goal_bias=1.0:", rrt(space, q0, q1, step_size=0.35, goal_bias=1.0, max_iters=500, seed=1)[1])
 >    '
 >    ```
->    **You should see:** `goal_bias=0.1` solves in `121` iterations (`nodes: 66`, `collision_checks: 319`), while `goal_bias=1.0` hits the slab on all `500` iterations (`nodes: 1`, `collision_checks: 502`) and fails—without uniform samples, Voronoi exploration disappears.
+>    **You should see:** `goal_bias=0.1` solves in `49` iterations (`nodes: 29`, `collision_checks: 138`), while `goal_bias=1.0` hits the slab on all `500` iterations (`nodes: 1`, `collision_checks: 502`) and fails—without uniform samples, Voronoi exploration disappears.
 >
 > 2. **Change:** Coarsen `edge_step=2.0` (bigger than the `1.57 rad` distance between `q0` and `q1`) in `ScratchPlanner(space, "RRT", seed=1, edge_step=2.0)`. **Predict:** Does `RRT` route around the `6 cm` slab? **Then run:**
 >    ```bash
@@ -335,7 +335,7 @@ thin obstacle.
 >    from core.state_space import JointStateSpace
 >    from planners import ScratchPlanner
 >    robot = UR5RobotModel()
->    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3]))]))
+>    robot.set_collision_manager(ShapeCollisionManager(robot, shapes=[Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3]))]))
 >    space = JointStateSpace(robot)
 >    q0 = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 >    q1 = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
@@ -353,7 +353,7 @@ thin obstacle.
    ```bash
    python -m exercises check 05
    ```
-2. **Challenge leaderboard (`fewest-checks` & `shortest-path`):** Once the unit checks pass, open [`exercises/my_challenges.py`](../exercises/my_challenges.py) and improve `plan(state_space, q_start, q_goal)` (starter uses single-tree `ScratchPlanner(state_space, "RRT", ...)` with `7692` checks and `12.09 rad` length). Score against par (`297` checks, `8.06 rad`)—hint: try a bidirectional planner, adjust `step_size`, or shortcut the result while still surviving `0.02 rad` re-verification:
+2. **Challenge leaderboard (`fewest-checks` & `shortest-path`):** Once the unit checks pass, open [`exercises/my_challenges.py`](../exercises/my_challenges.py) and improve `plan(state_space, q_start, q_goal)` (starter uses single-tree `ScratchPlanner(state_space, "RRT", ...)` with `6390` checks and `12.06 rad` length). Score against par (`428` checks, `9.51 rad`)—hint: try a bidirectional planner, adjust `step_size`, or shortcut the result while still surviving `0.02 rad` re-verification:
    ```bash
    python -m exercises challenge
    ```
@@ -410,7 +410,7 @@ Answer each question in your head first, then open it.
 <details>
 <summary><strong>Is free space usually most of C-space?</strong></summary>
 
-**Not here.** On this UR5 about 77 % of uniform samples are invalid with demo 00's obstacles. Sampling works anyway because it never has to enumerate C_obs: each sample costs one collision check.
+**Not here.** On this UR5 about 79 % of uniform samples are invalid with demo 00's obstacles. Sampling works anyway because it never has to enumerate C_obs: each sample costs one collision check.
 
 </details>
 

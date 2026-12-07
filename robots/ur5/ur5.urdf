@@ -38,6 +38,14 @@
         <cylinder radius="0.075" length="0.025"/>
       </geometry>
     </collision>
+    <!-- Joint housings, read as capsules (the axis segment inflated by the radius). Fitted so that
+         Universal Robots' collision mesh lies inside this link's capsules (#86). -->
+    <collision name="housing_cable_connector">
+      <origin xyz="0.0001 -0.0927 0.0085" rpy="-1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.007" length="0.0332"/>
+      </geometry>
+    </collision>
     <inertial>
       <mass value="4.0"/>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -95,9 +103,18 @@
       </geometry>
     </visual>
     <collision>
+      <!-- UR's upper-arm tube is 58.7 mm in radius: a 75 mm square box was too thin (#86) -->
       <origin xyz="0 0 0.2125" rpy="0 0 0"/>
       <geometry>
-        <box size="0.075 0.075 0.425"/>
+        <cylinder radius="0.06" length="0.425"/>
+      </geometry>
+    </collision>
+    <!-- Joint housings, read as capsules (the axis segment inflated by the radius). Fitted so that
+         Universal Robots' collision mesh lies inside this link's capsules (#86). -->
+    <collision name="housing_elbow">
+      <origin xyz="0 0.0197 0.425" rpy="-1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.065" length="0.0528"/>
       </geometry>
     </collision>
     <inertial>
@@ -131,6 +148,20 @@
         <box size="0.06 0.06 0.39225"/>
       </geometry>
     </collision>
+    <!-- Joint housings, read as capsules (the axis segment inflated by the radius). Fitted so that
+         Universal Robots' collision mesh lies inside this link's capsules (#86). -->
+    <collision name="housing_elbow">
+      <origin xyz="0 0.0318 0" rpy="-1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.066" length="0.0046"/>
+      </geometry>
+    </collision>
+    <collision name="housing_wrist_1">
+      <origin xyz="0 -0.05365 0.3923" rpy="-1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.039" length="0.0007"/>
+      </geometry>
+    </collision>
     <inertial>
       <mass value="2.275"/>
       <origin xyz="0 0 0.196125" rpy="0 0 0"/>
@@ -162,6 +193,14 @@
         <cylinder radius="0.04" length="0.095"/>
       </geometry>
     </collision>
+    <!-- Joint housings, read as capsules (the axis segment inflated by the radius). Fitted so that
+         Universal Robots' collision mesh lies inside this link's capsules (#86). -->
+    <collision name="housing_wrist_1">
+      <origin xyz="0 0.09175 -0.0552" rpy="-0.00592878 1.5708 0"/>
+      <geometry>
+        <cylinder radius="0.025" length="0.0506009"/>
+      </geometry>
+    </collision>
     <inertial>
       <mass value="1.219"/>
       <origin xyz="0 0.09315 0" rpy="0 0 0"/>
@@ -191,6 +230,14 @@
       <origin xyz="0 0 0.0535" rpy="0 0 0"/>
       <geometry>
         <cylinder radius="0.04" length="0.095"/>
+      </geometry>
+    </collision>
+    <!-- Joint housings, read as capsules (the axis segment inflated by the radius). Fitted so that
+         Universal Robots' collision mesh lies inside this link's capsules (#86). -->
+    <collision name="housing_wrist_3">
+      <origin xyz="0 -0.00485 0.0947" rpy="-1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.04" length="0.0859"/>
       </geometry>
     </collision>
     <inertial>

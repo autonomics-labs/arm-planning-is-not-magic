@@ -97,7 +97,7 @@ Three subtle details in this table matter throughout the course:
 2. **Literal RPY precision and lateral offset.** The URDF stores `1.5707963` (7 decimals, not `np.pi / 2`), and the shoulder, elbow, and wrist offsets leave a net lateral shift of $0.13585 - 0.1197 + 0.09465 = 0.1108\text{ m}$ from the base $z$-axis. Keeping the URDF as the single source of truth ensures FK and analytic IK agree to within a few `1e-15` (machine precision).
 This is a teaching model, close to but not identical to a real UR5. Five of the six numbers in UR's DH table match ($d_1 = 0.089159$, $a_2 = 0.425$, $a_3 = 0.39225$, $d_5 = 0.09465$, $d_6 = 0.0823\text{ m}$), but the lateral offset is $0.1108\text{ m}$ here against the real $d_4 = 0.10915\text{ m}$, because `wrist_2_joint` sits at $y = 0.09465$ instead of $0.093$. The $1.65\text{ mm}$ difference is kept on purpose so FK, IK, capsules and fixtures stay consistent; use UR's calibrated values for a physical arm.
 
-3. **Eight frames, nine collision points.** `robot.kinematics.link_transforms(q)` returns the 8 named frames (`base_link` through `ee_link`), while `robot.link_positions(q)` returns **9** points (`(9, 3)`): it inserts `upper_arm_end` right before the lateral step at `elbow_joint` so collision capsules hug the physical upper arm and elbow instead of cutting diagonally across space.
+3. **Eight frames, nine collision points.** `robot.kinematics.link_transforms(q)` returns the 8 named frames (`base_link` through `ee_link`), while `robot.link_positions(q)` returns **9** points (`(9, 3)`): it inserts `upper_arm_end` right before the lateral step at `elbow_joint` so collision capsules follow the physical upper arm and elbow instead of cutting diagonally across space; a short extra capsule covers the elbow housing.
 
 ```python
 import numpy as np
@@ -118,6 +118,7 @@ Under the hood, `URDFKinematics` precomputes `origin_rotation @ cross` and `orig
 *Try it:* move the six joint sliders. The tool position in the readout is $T_{0,\text{ee}}(q)$ from above, computed from the same `robots/ur5/ur5.urdf` chain.
 **What you're looking at:** Universal Robots' own UR5 meshes ([robots/ur5/meshes/NOTICE](../robots/ur5/meshes/NOTICE)), for display only.
 Planning never sees them: collision checking uses the simple capsule model of [Chapter 4](04_collision_checking.md).
+Those capsules are sized to enclose these meshes, so a planned path keeps the drawn arm clear of every obstacle.
 
 ---
 

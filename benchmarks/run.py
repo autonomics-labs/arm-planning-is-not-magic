@@ -62,7 +62,7 @@ def _build_demo00_scene():
     """Return (robot, collision_manager, state_space) matching the demo-00 3-obstacle scene."""
     robot = UR5RobotModel(collision_manager=None)
     shapes = [
-        Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3])),
+        Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3])),
         Box(np.array([0.15, 0.38, 0.38]), np.array([0.06, 0.08, 0.55])),
         Sphere(np.array([0.3, 0.3, 0.42]), 0.07),
     ]

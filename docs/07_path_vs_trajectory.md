@@ -231,8 +231,8 @@ python demos/07_trajectory_plots.py   # a matplotlib tour: joint profiles, limit
 > [!TIP]
 > **Break it.** "Just make it faster" and "the waypoints are where it stops" are both wrong. Demo 07 lets you test each with one flag.
 >
-> 1. **Change:** double the speed limit. **Predict:** twice the speed limit, half the time? **Then run:** `python demos/07_plan_and_time.py --v-max 2` **You should see:** the smoothed path go from `6.10 s` to only `4.56 s`, about 25 % faster, not 50 %. The acceleration ramps and the curvature in the bends don't care about `v_max`. Even `--v-max 100` only reaches `4.49 s`.
-> 2. **Change:** make TOPP-RA stop at every waypoint. **Predict:** which row suffers most: the 8-waypoint raw path or the 100-sample smoothed path? **Then run:** `python demos/07_plan_and_time.py --mode stop_at_waypoints` **You should see:** the smoothed path jump from `6.10 s` to `30.32 s` (100 stops), while the raw path barely changes (`15.94 s` to `16.22 s`): its corners are so sharp that the robot nearly stops there anyway.
+> 1. **Change:** double the speed limit. **Predict:** twice the speed limit, half the time? **Then run:** `python demos/07_plan_and_time.py --v-max 2` **You should see:** the smoothed path go from `9.57 s` to only `6.29 s`, about a third faster, not 50 %. The acceleration ramps and the curvature in the bends don't care about `v_max`. Even `--v-max 100` only reaches `5.86 s`.
+> 2. **Change:** make TOPP-RA stop at every waypoint. **Predict:** which row suffers most: the 11-waypoint raw path or the 100-sample smoothed path? **Then run:** `python demos/07_plan_and_time.py --mode stop_at_waypoints` **You should see:** the smoothed path jump from `9.57 s` to `39.19 s` (100 stops), while the raw path barely changes (`21.78 s` to `22.30 s`): its corners are so sharp that the robot nearly stops there anyway.
 
 ## Check yourself
 

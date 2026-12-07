@@ -86,7 +86,7 @@ def test_same_seed_produces_identical_paths():
             "from core.state_space import JointStateSpace; "
             "from planners import OMPLPlanner; "
             "robot = UR5RobotModel(); "
-            "obs = Box(np.array([0.24, 0.22, 0.4]), np.array([0.4, 0.06, 0.3])); "
+            "obs = Box(np.array([0.24, 0.27, 0.4]), np.array([0.4, 0.06, 0.3])); "
             "robot.set_collision_manager(ShapeCollisionManager(robot, [obs])); "
             "space = JointStateSpace(robot); "
             "q0 = np.array([0.0, -np.pi/2, np.pi/2, -np.pi/2, -np.pi/2, 0.0]); "
@@ -254,3 +254,41 @@ def test_plan_rejects_approximate_solution():
         assert np.allclose(result[-1], q1, atol=0.1), (
             f"plan() returned a path ending at {result[-1]}, not the goal {q1}"
         )
+
+
+@pytest.mark.ompl
+def test_seeded_ompl_paths_are_collision_free_at_the_course_edge_resolution():
+    """20 seeded OMPL paths on demo 00, every edge re-checked every 0.05 rad: 0 may clip.
+
+    With OMPL's default resolution (1 % of the extent, about 0.3 rad here), seed 1 gives 5 of 20
+    paths that pass through the slab between two checks (#86 follow-up). Runs in a subprocess:
+    OMPL honours a seed only once per process, and the seeded RNG then makes the 20 plans repeatable."""
+    import os
+    import subprocess
+    import sys
+
+    code = (
+        "import importlib.util, numpy as np; "
+        "spec = importlib.util.spec_from_file_location('d0', 'demos/00_start_here.py'); "
+        "d0 = importlib.util.module_from_spec(spec); spec.loader.exec_module(d0); "
+        "from core.robot_model import UR5RobotModel; from core.state_space import JointStateSpace; "
+        "from planners import OMPLPlanner; "
+        "robot = UR5RobotModel(); d0.SCENE.apply_collision(robot); "
+        "planner = OMPLPlanner(JointStateSpace(robot), 'RRT-Connect', seed=1); "
+        "paths = [planner.plan(d0.Q_START, d0.Q_GOAL, timeout=10.0) for _ in range(20)]; "
+        "found = [p for p in paths if p is not None]; "
+        "clips = sum(any(robot.in_collision(a + (b - a) * t) for a, b in zip(p[:-1], p[1:]) "
+        "for t in np.linspace(0, 1, max(1, int(np.ceil(np.linalg.norm(b - a) / 0.05))) + 1)) for p in found); "
+        "print(len(found), clips)"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300,
+                          env={**os.environ, "HEADLESS": "1", "MPLBACKEND": "Agg"})
+    assert proc.returncode == 0, proc.stderr
+    found, clips = map(int, proc.stdout.split()[-2:])
+    assert found == 20
+    assert clips == 0, f"{clips} of 20 OMPL paths pass through an obstacle between edge checks"
+
+
+def test_ompl_edge_step_must_be_positive():
+    with pytest.raises(ValueError, match="edge_step"):
+        OMPLPlanner(JointStateSpace(UR5RobotModel()), "RRT-Connect", edge_step=0.0)

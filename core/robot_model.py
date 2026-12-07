@@ -63,6 +63,21 @@ class UR5RobotModel:
     def fk(self, q: np.ndarray) -> np.ndarray:
         return self.kinematics.forward_kinematics(q)
 
+    # Which link each chain capsule rides on, counting from the base (the elbow connector, capsule
+    # 3, is part of the upper arm). The checker uses it to skip housing pairs that touch by design.
+    CAPSULE_LINKS = (0, 1, 2, 2, 3, 4, 5, 6)
+
+    @property
+    def housings(self) -> tuple[np.ndarray, np.ndarray]:
+        """``(link numbers, radii)`` of the joint-housing capsules (see URDFKinematics.housings)."""
+        names, radii = self.kinematics.housings
+        order = list(self.kinematics.link_transforms(np.zeros(self.dof())))
+        return np.array([order.index(name) for name in names], dtype=int), radii
+
+    def capsule_segments(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """``(starts, ends)`` of all capsules: the 8 chain capsules, then the housings."""
+        return self.kinematics.capsule_segments(q)
+
     def link_positions(self, q: np.ndarray) -> np.ndarray:
         """Nine points in chain order, including the upper-arm end and EE."""
         return self.kinematics.link_positions(q)

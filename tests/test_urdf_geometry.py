@@ -80,8 +80,12 @@ def test_stick_figure_collision_endpoints_and_meshcat_use_the_same_frames(monkey
         np.testing.assert_allclose(stick.compute_joint_positions(q), points, atol=1e-9, rtol=0)
         endpoints.clear()
         assert collision.in_collision(q)
-        np.testing.assert_allclose(endpoints[0][0], points[:-1], atol=1e-9, rtol=0)
-        np.testing.assert_allclose(endpoints[0][1], points[1:], atol=1e-9, rtol=0)
+        # The 8 chain capsules come first, then the joint housings (#86).
+        np.testing.assert_allclose(endpoints[0][0][:len(points) - 1], points[:-1], atol=1e-9, rtol=0)
+        np.testing.assert_allclose(endpoints[0][1][:len(points) - 1], points[1:], atol=1e-9, rtol=0)
+        starts, ends = robot.capsule_segments(q)
+        np.testing.assert_allclose(endpoints[0][0], starts, atol=1e-9, rtol=0)
+        np.testing.assert_allclose(endpoints[0][1], ends, atol=1e-9, rtol=0)
         meshcat.set_joint_positions(q)
         frames = robot.kinematics.link_transforms(q)
         for link in reference.link_map.values():
@@ -99,7 +103,8 @@ def test_a_changed_urdf_drives_fk_ik_limits_and_collision_radii(tmp_path):
     root.find("joint[@name='shoulder_pan_joint']/origin").set('xyz', '0 0 0.12')
     root.find("joint[@name='elbow_joint']/origin").set('xyz', '0 -0.1197 0.5')
     root.find("joint[@name='elbow_joint']/limit").set('lower', '-2.5')
-    root.find("link[@name='upper_arm_link']/collision/geometry/box").set('size', '0.12 0.12 0.5')
+    root.find("link[@name='upper_arm_link']/collision/geometry/cylinder").set('radius', '0.085')
+    root.find("link[@name='upper_arm_link']/collision/geometry/cylinder").set('length', '0.5')
     root.find("link[@name='upper_arm_link']/collision/origin").set('xyz', '0 0 0.25')
     path = tmp_path / 'changed.urdf'
     tree.write(path)
@@ -161,6 +166,8 @@ def test_capsules_enclose_the_urdf_collision_bodies_at_random_configurations():
             if name is None:
                 continue
             for collision in reference.link_map[name].collisions:
+                if (collision.name or '').startswith('housing'):
+                    continue                # its own capsule: checked in tests/test_ur5_meshes.py
                 geometry = collision.geometry
                 if geometry.box is not None:
                     half = np.array(geometry.box.size) / 2

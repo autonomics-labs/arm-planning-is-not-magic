@@ -310,22 +310,30 @@ def draw_04_collision_capsules(out_path: Path) -> None:
 
     # Draw capsule rings along each URDF link segment
     u = np.linspace(0, 2 * np.pi, 14)
-    for i in range(len(radii)):
-        seg = p2[i] - p1[i]
+
+    def draw_capsule(a, b, r, col, fracs=(0.15, 0.5, 0.85)):
+        seg = b - a
         length = np.linalg.norm(seg)
-        col = "#d62728" if clearances[i] <= 0.0 else "#1f77b4"
-        ax3d.plot([p1[i, 0], p2[i, 0]], [p1[i, 1], p2[i, 1]], [p1[i, 2], p2[i, 2]], "-o", color=col, lw=3, ms=4)
-        if length < 1e-8:
-            continue
-        ez = seg / length
+        ax3d.plot([a[0], b[0]], [a[1], b[1]], [a[2], b[2]], "-o", color=col, lw=3, ms=4)
+        ez = seg / length if length > 1e-8 else np.array([0.0, 1.0, 0.0])   # a ball: any ring will do
         ref = np.array([1.0, 0.0, 0.0]) if abs(ez[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
         ex = np.cross(ez, ref)
         ex /= np.linalg.norm(ex)
         ey = np.cross(ez, ex)
-        for frac in (0.15, 0.5, 0.85):
-            center = p1[i] + frac * seg
-            ring = center[:, None] + radii[i] * (np.outer(ex, np.cos(u)) + np.outer(ey, np.sin(u)))
+        for frac in fracs:
+            center = a + frac * seg
+            ring = center[:, None] + r * (np.outer(ex, np.cos(u)) + np.outer(ey, np.sin(u)))
             ax3d.plot(ring[0], ring[1], ring[2], color=col, alpha=0.45, lw=1.0)
+
+    for i in range(len(radii)):
+        draw_capsule(p1[i], p2[i], radii[i], "#d62728" if clearances[i] <= 0.0 else "#1f77b4")
+    # Joint housings (#86): short capsules fixed to a link where the real arm bulges out past the
+    # chain (the elbow, the wrists). With the chain they enclose UR's collision mesh.
+    starts, ends = robot.capsule_segments(q)
+    for a, b, r in zip(starts[len(radii):], ends[len(radii):], robot.housings[1]):
+        hit = min(Box.segment_distances([box], a[None], b[None])[0, 0],
+                  Sphere.segment_distances([sphere], a[None], b[None])[0, 0]) <= r
+        draw_capsule(a, b, r, "#d62728" if hit else "#ff7f0e", fracs=(0.5,))
 
     # Box wireframe
     hx, hy, hz = box.size / 2.0
@@ -353,6 +361,11 @@ def draw_04_collision_capsules(out_path: Path) -> None:
     ax3d.set_ylabel("Y [m]")
     ax3d.set_zlabel("Z [m]")
     ax3d.set_title(f"UR5 capsule chain (in_collision={cm.in_collision(q)})")
+    from matplotlib.lines import Line2D
+    ax3d.legend(handles=[Line2D([], [], color="#1f77b4", lw=3, label="chain capsule"),
+                         Line2D([], [], color="#ff7f0e", lw=3, label="joint housing"),
+                         Line2D([], [], color="#d62728", lw=3, label="in collision")],
+                loc="upper left", fontsize=7)
 
     ax_c = fig.add_subplot(1, 2, 2)
     labels = ["Base", "Shoulder", "UpperArm", "Elbow", "Forearm", "Wrist1", "Wrist2", "Wrist3"]
