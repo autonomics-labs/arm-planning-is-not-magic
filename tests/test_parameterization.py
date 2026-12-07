@@ -177,6 +177,7 @@ def test_ruckig_duration_positive():
 def test_constructor_kwargs():
     """ToppraTimeParameterizer takes v_max and a_max, not velocity_limits/acceleration_limits."""
     import inspect
+
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
     sig = inspect.signature(ToppraTimeParameterizer.__init__)
     params = list(sig.parameters.keys())
@@ -189,7 +190,6 @@ def test_constructor_kwargs():
 @skip_toppra
 def test_compute_returns_tuple_of_timestamps_then_trajectory():
     """compute() must return (time_stamps, trajectory) — time_stamps first."""
-    import numpy as np
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
     v = np.ones(6) * 2.0
     a = np.ones(6) * 1.5
@@ -205,36 +205,148 @@ def test_compute_returns_tuple_of_timestamps_then_trajectory():
     assert trajectory.ndim == 2, "second return value must be trajectory (2D)"
 
 
-# ---------------------------------------------------------------------------
-# API contract tests — prevent regression on constructor kwargs and return type
-# ---------------------------------------------------------------------------
+@skip_toppra
+def test_toppra_preserves_joint_limits_and_every_polyline_corner():
+    from core.robot_model import UR5RobotModel
 
-def test_constructor_kwargs():
-    """ToppraTimeParameterizer takes v_max and a_max, not velocity_limits/acceleration_limits."""
-    import inspect
-    from parameterization.toppra_parameterization import ToppraTimeParameterizer
-    sig = inspect.signature(ToppraTimeParameterizer.__init__)
-    params = list(sig.parameters.keys())
-    assert 'v_max' in params, f"Expected v_max param, got: {params}"
-    assert 'a_max' in params, f"Expected a_max param, got: {params}"
-    assert 'velocity_limits' not in params, "velocity_limits param was renamed to v_max"
-    assert 'acceleration_limits' not in params, "acceleration_limits param was renamed to a_max"
+    lo, hi = UR5RobotModel().joint_limits()
+    path = np.zeros((4, 6))
+    path[:, 0] = [2.5, 2.5, hi[0], hi[0]]
+    path[:, 1] = [0., 1., 1., 0.]
+    t, q = ToppraTimeParameterizer(np.ones(6), np.ones(6), n_samples=200).compute(path)
+    assert np.all(q >= lo-1e-9) and np.all(q <= hi+1e-9)
+    assert np.all(np.diff(t) > 0)
+    for corner in path:
+        assert np.any(np.all(q == corner, axis=1))
+    # The straight line between returned samples must not skip a corner.
+    moving = np.count_nonzero(np.abs(np.diff(q, axis=0)) > 1e-12, axis=1)
+    assert np.all(moving <= 1)
 
 
 @skip_toppra
-def test_compute_returns_tuple_of_timestamps_then_trajectory():
-    """compute() must return (time_stamps, trajectory) — time_stamps first."""
-    import numpy as np
-    from parameterization.toppra_parameterization import ToppraTimeParameterizer
-    v = np.ones(6) * 2.0
-    a = np.ones(6) * 1.5
-    param = ToppraTimeParameterizer(v_max=v, a_max=a)
-    path = [np.zeros(6), np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])]
-    result = param.compute(path)
-    assert isinstance(result, tuple) and len(result) == 2, "compute() must return a 2-tuple"
-    time_stamps, trajectory = result
-    assert time_stamps[0] == pytest.approx(0.0), "time_stamps must start at 0"
-    assert time_stamps[-1] > 0, "time_stamps must end > 0"
-    assert trajectory.shape[1] == 6, "trajectory must have 6 joints"
-    assert time_stamps.ndim == 1, "first return value must be time_stamps (1D)"
-    assert trajectory.ndim == 2, "second return value must be trajectory (2D)"
+def test_toppra_preserves_corners_even_when_sample_budget_is_small():
+    path = np.array([[0., 0.], [0., 1.], [1., 1.], [1., 0.]])
+    t, q = ToppraTimeParameterizer(np.ones(2), np.ones(2), n_samples=2).compute(path)
+    assert len(t) == len(path)
+    np.testing.assert_array_equal(q, path)
+
+
+@skip_toppra
+def test_toppra_segment_timing_respects_velocity_and_acceleration_limits():
+    path = np.array([[0., 0.], [.3, -.7], [.1, .2]])
+    v, a = np.array([.5, 1.]), np.array([.8, 1.2])
+    t, q = ToppraTimeParameterizer(v, a, n_samples=2000).compute(path)
+    dt = np.diff(t)
+    velocity = np.diff(q, axis=0) / dt[:, None]
+    acceleration = np.diff(velocity, axis=0) / ((dt[:-1]+dt[1:])/2)[:, None]
+    assert np.all(np.abs(velocity) <= v*1.01)
+    assert np.all(np.abs(acceleration) <= a*1.01)
+
+
+@skip_ruckig
+@pytest.mark.parametrize('path', [
+    np.array([[0., 0.], [0., 1.], [1., 1.]]),
+    np.array([[0., 0.], [.2, 1.], [.9, .7]]),
+])
+def test_ruckig_retains_corners_and_stays_on_each_joint_space_segment(path):
+    r = RuckigTimeParameterizer(np.array([.4, 1.]), np.ones(2), np.ones(2))
+    t, q = r.compute(path)
+    assert np.all(np.diff(t) > 0)
+    for waypoint in path:
+        assert np.any(np.all(q == waypoint, axis=1))
+    indices = [np.flatnonzero(np.all(q == waypoint, axis=1))[0] for waypoint in path]
+    for a, b, begin, end in zip(path, path[1:], indices, indices[1:]):
+        delta = b-a
+        section = q[begin:end+1]
+        progress = ((section-a) @ delta) / np.dot(delta, delta)
+        assert np.all((progress >= -1e-12) & (progress <= 1+1e-12))
+        np.testing.assert_allclose(section, a+progress[:, None]*delta, atol=1e-12)
+
+
+@skip_ruckig
+def test_ruckig_detour_avoids_the_obstacle_on_the_direct_move():
+    path = np.array([[0., 0.], [0., 1.], [1., 1.]])
+    r = RuckigTimeParameterizer(np.ones(2), np.ones(2), np.ones(2))
+    _, q = r.compute(path)
+    assert np.all(np.linalg.norm(q-[.5, .5], axis=1) >= .1)
+
+
+@skip_ruckig
+@pytest.mark.parametrize('dt', [.01, 1., 10.])
+def test_ruckig_includes_exact_endpoint_and_continuous_duration(dt):
+    r = RuckigTimeParameterizer(np.ones(1), np.ones(1), np.ones(1))
+    t, q = r.compute([[0.], [1.]], dt=dt)
+    assert len(t) >= 2
+    np.testing.assert_array_equal(q[0], [0.])
+    np.testing.assert_array_equal(q[-1], [1.])
+    # Rest-to-rest unit displacement with unit jerk: duration = 4*cuberoot(1/2).
+    assert t[-1] == pytest.approx(4*np.cbrt(.5))
+    assert np.all(np.diff(t) > 0)
+
+
+@skip_ruckig
+def test_ruckig_closed_path_and_duplicate_waypoints():
+    r = RuckigTimeParameterizer(np.ones(1), np.ones(1), np.ones(1))
+    t, q = r.compute([[0.], [0.], [1.], [0.]])
+    assert np.any(q[:, 0] == 1.)
+    np.testing.assert_array_equal(q[[0, -1]], [[0.], [0.]])
+    assert np.all(np.diff(t) > 0)
+
+
+@skip_ruckig
+def test_ruckig_stationary_path_has_one_sample():
+    r = RuckigTimeParameterizer(np.ones(1), np.ones(1), np.ones(1))
+    t, q = r.compute([[.3], [.3], [.3]])
+    np.testing.assert_array_equal(t, [0.])
+    np.testing.assert_array_equal(q, [[.3]])
+
+
+@skip_ruckig
+def test_ruckig_invalid_dt_rejected_in_bounded_subprocess():
+    import subprocess
+    import sys
+
+    code = '''
+import numpy as np
+from parameterization import RuckigTimeParameterizer
+r = RuckigTimeParameterizer(np.ones(1), np.ones(1), np.ones(1))
+for dt in [0, -.1, np.nan, np.inf, -np.inf]:
+    try:
+        r.compute([[0.], [1.]], dt=dt)
+    except ValueError:
+        continue
+    raise AssertionError(f"dt={dt} was accepted")
+'''
+    result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=3)
+    assert result.returncode == 0, result.stderr
+
+
+@skip_ruckig
+@pytest.mark.parametrize('index', [0, 1, 2])
+@pytest.mark.parametrize('value', [0., -1., np.nan, np.inf])
+def test_ruckig_rejects_invalid_motion_limits(index, value):
+    limits = [np.ones(1), np.ones(1), np.ones(1)]
+    limits[index][0] = value
+    with pytest.raises(ValueError, match='finite and > 0'):
+        RuckigTimeParameterizer(*limits)
+
+
+@skip_ruckig
+@pytest.mark.parametrize('path', [[], [0.], [[0., 1.]], [[np.nan]], [[np.inf]]])
+def test_ruckig_rejects_empty_malformed_or_nonfinite_paths(path):
+    r = RuckigTimeParameterizer(np.ones(1), np.ones(1), np.ones(1))
+    with pytest.raises(ValueError, match='Path'):
+        r.compute(path)
+
+
+@skip_ruckig
+def test_ruckig_segment_timing_respects_all_joint_derivative_limits():
+    path = [[0., 0.], [.1, -.4], [-.2, .3]]
+    limits = [np.array([.5, .8]), np.array([.7, 1.1]), np.array([1.4, 2.1])]
+    t, q = RuckigTimeParameterizer(*limits).compute(path, dt=.005)
+    divided_difference = q
+    # Divided differences use the actual nonuniform timestamps at corners.
+    # Multiplying by order! bounds each derivative of the continuous motion.
+    for order, factor, limit in zip([1, 2, 3], [1, 2, 6], limits):
+        divided_difference = np.diff(divided_difference, axis=0) / (t[order:]-t[:-order])[:, None]
+        assert np.all(np.abs(factor*divided_difference) <= limit*1.001)

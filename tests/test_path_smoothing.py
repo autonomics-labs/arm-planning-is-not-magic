@@ -1,0 +1,95 @@
+"""Collision and geometry regressions for path smoothing."""
+
+import numpy as np
+import pytest
+
+from core.path_smoothing import _is_path_clear, smooth_path, spline_smoothing
+
+
+@pytest.mark.parametrize('margin', [.02, .25])
+def test_smoothing_falls_back_when_any_spline_sample_collides(margin):
+    path = np.array([[0., 0.], [0., 1.], [1., 1.], [1., 0.]])
+
+    def collision(q):
+        return q[0] < -margin or q[0] > 1+margin
+
+    result = smooth_path(path, collision, shortcut_iterations=0, spline_points=100)
+    assert not any(map(collision, result))
+    np.testing.assert_array_equal(result[0], path[0])
+    np.testing.assert_array_equal(result[-1], path[-1])
+    for corner in path:
+        assert np.any(np.all(result == corner, axis=1))
+    # Linear playback between returned samples must preserve the original corners.
+    for a, b in zip(result, result[1:]):
+        assert np.any(a == b)
+
+
+def test_smoothing_checks_edges_between_output_waypoints():
+    path = np.array([[0., 0.], [0., 1.], [1., 1.], [1., 0.]])
+
+    def collision(q):
+        return np.linalg.norm(q-[.5, 0.]) < .1
+
+    # A two-sample spline looks clear at its endpoints but joins them across the disk.
+    result = smooth_path(path, collision, shortcut_iterations=0, spline_points=2)
+    assert len(result) > 2
+    for a, b in zip(result, result[1:]):
+        assert not any(collision(a+t*(b-a)) for t in np.linspace(0, 1, 21))
+
+
+def test_smoothing_raises_when_original_path_is_also_blocked():
+    with pytest.raises(ValueError, match='collision'):
+        smooth_path([np.array([0.]), np.array([1.])], lambda q: .4 < q[0] < .6,
+                    shortcut_iterations=0, spline_points=2)
+
+
+def test_smoothing_preserves_stationary_path_and_checks_its_state():
+    q = np.array([.2, .3])
+    result = smooth_path([q], lambda q: False, shortcut_iterations=0, spline_points=5)
+    np.testing.assert_array_equal(result, np.tile(q, (5, 1)))
+    with pytest.raises(ValueError, match='collision'):
+        smooth_path([q], lambda q: True, shortcut_iterations=0, spline_points=5)
+
+
+def test_segment_checker_finds_midpoint_collision_after_endpoints():
+    checked = []
+
+    def collision(q):
+        checked.append(float(q[0]))
+        return q[0] == .5
+
+    assert not _is_path_clear(np.array([0.]), np.array([1.]), collision, .1)
+    assert checked == [0., 1., .5]
+
+
+@pytest.mark.parametrize('distance,step', [(1., .1), (1., .3), (.02, .1)])
+def test_segment_checker_preserves_complete_sampling_grid(distance, step):
+    checked = []
+    assert _is_path_clear(np.array([0.]), np.array([distance]), lambda q: checked.append(q[0]), step)
+    steps = int(np.ceil(distance/step))
+    np.testing.assert_allclose(sorted(checked), np.linspace(0, distance, steps+1))
+
+
+def test_segment_checker_checks_stationary_configuration_once():
+    checked = []
+    q = np.array([.5])
+    assert _is_path_clear(q, q, lambda q: checked.append(q[0]), .1)
+    assert checked == [.5]
+
+
+@pytest.mark.parametrize('step', [0., -1., np.nan, np.inf])
+def test_segment_checker_rejects_invalid_resolution(step):
+    with pytest.raises(ValueError, match='step_size'):
+        _is_path_clear(np.array([0.]), np.array([1.]), lambda q: False, step)
+
+
+def test_spline_uses_arc_length_for_unevenly_spaced_collinear_points():
+    path = np.array([0., .1, 1., 1.5, 3.])[:, None]*np.array([1., 2.])
+    result = spline_smoothing(path, num_points=31)
+    expected = np.linspace(path[0], path[-1], 31)
+    np.testing.assert_allclose(result, expected, atol=1e-12)
+
+
+def test_duplicate_spline_knots_do_not_produce_nans():
+    path = np.array([[0.], [0.], [1.], [2.]])
+    np.testing.assert_allclose(spline_smoothing(path, 5)[:, 0], np.linspace(0, 2, 5))
