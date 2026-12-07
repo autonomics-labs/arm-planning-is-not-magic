@@ -2,7 +2,7 @@
 
 > Planning ends when physics begins.
 
-This document explains **how trajectories are actually executed**, why controllers matter more than planners, and why most failures happen *after* planning succeeds.
+This document explains **how trajectories are actually executed**, and why a valid plan can still be executed badly.
 
 ## At a glance
 
@@ -62,8 +62,10 @@ Used when:
 
 ### Torque Control
 
-* Commands torques directly
-* Full dynamics required
+* Commands motor torques directly
+* A plain joint PD works, but good tracking needs a dynamics model: at least gravity compensation g(q), and for
+  computed-torque control the full M(q), C(q, q̇) and g(q) (Lynch & Park 2017, §11.4). This chapter's demo is a
+  torque controller with the simplest model there is: one inertia and one friction number per joint.
 
 Pros:
 
@@ -130,13 +132,15 @@ Planning must respect **controller assumptions**.
 
 ### MoveIt
 
-* Sends trajectories to `ros_control`
-* Controller interpolates between points
+MoveIt sends the timed trajectory to `joint_trajectory_controller` (ros_control / ros2_control), which interpolates
+between points: linearly if you send only positions, with cubic or quintic splines if you also send velocities (and
+accelerations). Send them.
 
 ### Industrial Controllers
 
-* Expect time-parameterized splines
-* Reject discontinuities
+Their own programs use built-in motion commands with blending. When you stream setpoints instead (UR `servoj`,
+KUKA RSI, ABB EGM), they expect a smooth, fixed-rate stream. A jump is either filtered, which adds lag, or stops
+the robot with a following-error or limit fault.
 
 ---
 
@@ -154,25 +158,33 @@ The road (trajectory) must be smooth enough for the suspension (controller) to h
 
 * Planners create intent
 * Controllers face reality
-* Smoothness beats optimality
+* Margin beats optimality: a time-optimal trajectory rides some limit at every instant and leaves the controller no
+  room to correct errors. Time with limits a little below the hardware's (e.g. 80–90 %), and bound jerk where
+  vibration matters.
 
-If execution fails, look *downstream*, not upstream.
+If execution fails, check both ends: is the trajectory smooth and within limits (upstream), and does the controller
+get it on time and with a good model (downstream)?
 
 ---
 
 ## 9. What Comes Next
 
-That completes the main path, from configuration space to a trajectory a controller can follow. Two appendices go
-deeper into the optimization behind the timing layer:
+That completes the main path, from configuration space to a trajectory a controller can follow. Three appendices go
+deeper:
 
 * [A1: Ceres and trajectory optimization](A1_ceres_and_trajectory_optimization.md): when you optimize a whole trajectory instead of timing a fixed path
 * [A2: Seidel and linear programming](A2_seidel_and_linear_programming.md): the tiny LPs inside TOPP-RA
+* [A3: Nearest neighbours](A3_nearest_neighbours.md): the hidden cost inside every sampling planner
 
 Or go back to the [course map](../README.md#course-map) and pick a demo to break.
 
 ---
 
 ## Run it
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb)
+The companion notebook, [10_controllers_and_execution.ipynb](../notebooks/10_controllers_and_execution.ipynb), takes
+the same controller apart one effect at a time: feedforward vs feedback, waypoint spacing, latency and model mismatch.
 
 ```bash
 python demos/10_tracking_controller.py
@@ -183,28 +195,73 @@ friction, driven at 1 kHz by PD feedback plus feedforward. The controller's iner
 because a real robot never matches its model. It prints the worst tracking error against the plan and plots the
 error of every joint over time (`--headless` skips the plot).
 
+To keep it short, the simulation leaves out gravity and the coupling between joints: a real arm's inertia matrix
+M(q) changes with the configuration, and moving one joint loads the others. That is why real controllers feed
+forward a full dynamics model (computed torque, Lynch & Park 2017, §11.4) instead of one inertia per joint.
+
 > [!TIP]
 > **Break it.** Each flag changes one thing about how the plan reaches the motors. The baseline tracks the plan
 > to within **0.03°**. Predict each number before you run it.
 >
 > 1. **Turn off feedforward:** `python demos/10_tracking_controller.py --no-feedforward`. **Predict:** feedback
->    corrects every error, so not much changes? **You should see** **0.56°**, about 20× worse. Feedback can only
+>    corrects every error, so not much changes? **You should see** **0.56°**, about 16× worse. Feedback can only
 >    react to an error that already exists, so it always trails the plan where the arm accelerates hardest.
 > 2. **Send fewer waypoints:** `--waypoint-dt 0.2` gives the controller one waypoint every 200 ms with straight
 >    lines in between, the way a naive position interface would. **You should see** **0.84°**: the arm faithfully
 >    follows the straight lines and so cuts the corners of the planned curve. Try `--waypoint-dt 0.05` (**0.08°**).
 > 3. **Add 30 ms of latency:** `--latency 0.03`. **Predict:** a few hundredths of a second, so barely visible?
->    **You should see** **2.64°**, the worst of all three: the arm trails the plan by about speed × delay, and
->    the base joint moves at up to 2 rad/s.
+>    **You should see** **2.64°**, the worst of all three: the arm trails the plan by about speed × delay. The
+>    base joint peaks at 1.54 rad/s (below its 2 rad/s limit), and 1.54 rad/s × 0.03 s = 0.046 rad = 2.64°.
 >
-> Bonus: `--model-error 0` (a perfect model) brings feedforward down to **0.01°**. That is why controllers are
-> tuned on the real hardware.
+> Bonus: `--model-error 0` (a perfect model) brings feedforward down to **0.01°**. That is why the model behind
+> feedforward is identified on the real hardware (measuring inertia and friction), not taken from a datasheet.
 
 ## Check yourself
 
-There is no auto-checked exercise for this chapter yet. Use the demo instead: before each run, write down your
-predicted error and see how close you get. The `fastest-trajectory` challenge (`python -m exercises challenge`)
-is a good next step: it asks for a fast trajectory that still respects the limits a controller depends on.
+```bash
+python -m exercises check 10      # control_torque(): PD + feedforward; delay_error(): what latency costs
+python -m exercises challenge     # "fastest-trajectory": fast, but within the limits a controller depends on
+```
+
+## Further reading
+
+- K. M. Lynch and F. C. Park, *Modern Robotics: Mechanics, Planning, and Control*, Cambridge University Press, 2017,
+  chapter 11 (feedback and feedforward control, computed torque).
+- B. Siciliano, L. Sciavicco, L. Villani and G. Oriolo, *Robotics: Modelling, Planning and Control*, Springer, 2009,
+  chapter 8 (motion control).
+- The ros2_controllers documentation for `joint_trajectory_controller` (how points are interpolated).
+
+## Check your understanding
+
+Answer each question in your head first, then open it.
+
+<details>
+<summary><strong>If feedback corrects every error, why add feedforward?</strong></summary>
+
+**Feedback needs an error before it acts.** Feedforward applies the torque the plan needs at the moment it needs it. In the demo, turning feedforward off makes the error about 16 times larger (0.03° → 0.56°).
+
+</details>
+
+<details>
+<summary><strong>Why does a 30 ms delay cause a 2.64° error?</strong></summary>
+
+**The arm trails the plan by speed × delay.** The base joint peaks at 1.54 rad/s, and 1.54 × 0.03 s = 0.046 rad = 2.64°.
+
+</details>
+
+<details>
+<summary><strong>Do sparse waypoints just make the motion less smooth?</strong></summary>
+
+**They make it wrong.** The controller faithfully follows straight lines between the waypoints and cuts the planned curve's corners: 0.84° at one waypoint every 200 ms. The miss grows roughly with the square of the spacing.
+
+</details>
+
+<details>
+<summary><strong>Can higher feedback gains fix latency?</strong></summary>
+
+**No.** The controller tracks a reference that is already late, so even perfect tracking is behind the plan. Sending the reference early (latency compensation) is what helps.
+
+</details>
 
 ## Exercises
 

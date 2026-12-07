@@ -2,7 +2,7 @@
 
 > If you don’t understand configuration space, motion planning will always feel like magic.
 
-This document explains **configuration space (C-space)** from first principles and shows why *all serious robot arm planning happens there*, not in Cartesian space.
+This document explains **configuration space (C-space)** from first principles and shows why *general collision-free arm planning happens there*, not in Cartesian space.
 
 ## At a glance
 
@@ -21,15 +21,19 @@ For a robot arm, those variables are its **joint values**.
 
 ### Example: 2-DOF Planar Arm
 
+"DOF" means *degrees of freedom*: how many independent numbers it takes to pose the robot. For an arm, that is its number of joints.
+
 $$
 q = [\theta_1, \theta_2]
 $$
 
-This vector lives in:
+Each angle can take any value in its joint range, so $q$ lives in a **bounded square** of $\mathbb{R}^2$:
 
 $$
-\mathcal{C} = \mathbb{R}^2
+\mathcal{C} = [\theta_1^{min}, \theta_1^{max}] \times [\theta_2^{min}, \theta_2^{max}]
 $$
+
+(If both joints can spin all the way round, the square's opposite edges are glued together and C-space is a torus: see section 4.)
 
 This space is called **configuration space**, or **C‑space**.
 
@@ -47,17 +51,17 @@ This space is called **configuration space**, or **C‑space**.
 ### Configuration Space
 
 * Describes **joint angles**
-* Example: $(\theta_1, \theta_2) \in \mathbb{R}^2$
+* Example: $(\theta_1, \theta_2) \in [-\pi, \pi]^2$, a bounded square (a torus if the joints spin freely)
 
 ### Critical Difference
 
 * Many **C‑space points map to the same task‑space point**
-* Task‑space paths ignore joint limits, singularities, and collisions
+* Task‑space paths ignore joint limits, collisions, and singularities (poses where the arm loses a direction of motion, see [chapter 02](02_forward_kinematics.md))
 
-> The robot does **not** move in task space.
-> It only moves in configuration space.
+> The motors only move joints.
+> Every motion, even a straight line of the tool, is really a path through configuration space.
 
-This is why planning in Cartesian space alone fails for real robots.
+Cartesian planners (a straight weld, a straight approach) do exist, but they have to turn every pose into joint angles with IK, and that is exactly where they fail: a joint limit, a singularity, or the elbow hitting something.
 
 ---
 
@@ -101,7 +105,7 @@ $$
 For a 2‑DOF arm:
 
 * C‑space becomes a **bounded square**
-* Often visualized as a torus if joints wrap
+* If a joint can spin all the way round, θ = −π and θ = +π are the same angle, so opposite edges of the square are glued together. Glue both pairs of edges and the square becomes a torus (a doughnut)
 
 > C‑space is not infinite — it has structure.
 
@@ -121,15 +125,16 @@ An obstacle in workspace becomes a **region of forbidden configurations** in C�
 
 This is why:
 
-* Collision checking is done in C‑space
+* A planner asks one question per configuration, "is this point in $\mathcal{C}_{obs}$?", and the collision checker answers it by placing the links in the 3D world (forward kinematics) and testing them against the obstacles there; nobody ever draws $\mathcal{C}_{obs}$
 * Obstacle shapes look "weird" in joint space
 
 Even a simple circular obstacle can carve out complex forbidden regions.
 
-![Left: a 2-link arm and two round obstacles in the workspace, with a free pose in blue and a colliding pose in red. Right: the same scene in C-space, where the obstacles become two tall curved bands plus a corner patch, and each arm pose is a single point.](figures/01_cspace_2link_twin.png)
+<cspace-twin data-preset="chapter01"><img src="figures/01_cspace_2link_twin.png" alt="Left: a 2-link arm and two round obstacles in the workspace, with a free pose in blue and a colliding pose in red. Right: the same scene in C-space, where the obstacles become two tall curved bands plus a corner patch, and each arm pose is a single point."></cspace-twin>
 
-*What to notice:* the red pose collides because its **first link** crosses the right-hand disk, while its hand is outside it.
-In C-space that pose is one red cross inside a curved band, so the planner only has to ask "is this point inside a band?".
+*What to notice:* the red pose collides because its **forearm** (the second link) passes through the right-hand disk, while its hand is outside it.
+In C-space that pose is one red cross inside a curved region, so the planner only has to ask "is this point inside?".
+The tall vertical bands are the poses where the *first* link hits a disk, whatever the elbow does.
 
 ---
 
@@ -208,7 +213,7 @@ Those come **later**.
 | --------------- | ---------------------- |
 | C‑space         | Joint state space      |
 | FK              | Robot model            |
-| Joint limits    | URDF / hardware limits |
+| Joint limits    | URDF (the robot description file: links, joints, limits) / hardware limits |
 | C‑free          | Collision checker      |
 | Path in C‑space | Planner output (`planners/`) |
 
@@ -246,6 +251,7 @@ The notebook sweeps a 2-link arm (link lengths 1.0 m and 0.8 m) over a 50 × 50 
 every configuration where either link touches a disk at (1.2, 0.5) with radius 0.3:
 
 ```bash
+pip install -e ".[notebooks]"   # once: Jupyter and the notebook extras
 jupyter notebook notebooks/01_configuration_space.ipynb
 ```
 
@@ -273,11 +279,43 @@ python -m exercises check 01
 Write `arm_hits_circle` in `exercises/ch01_configuration_space.py`: the either-link test from experiment 1, in a
 few lines. The check tells you which poses you got wrong.
 
+## Check your understanding
+
+Answer each question in your head first, then open it.
+
+<details>
+<summary><strong>If the end effector is outside every obstacle, is the arm collision-free?</strong></summary>
+
+**No.** Any link can hit an obstacle while the hand is clear. In this chapter's "Break it", checking only the tip finds 43 forbidden configurations out of 2,500; checking both links finds 144.
+
+</details>
+
+<details>
+<summary><strong>Is a straight line in the workspace also a straight line in C-space?</strong></summary>
+
+**Usually not.** The map from joint angles to positions is nonlinear, so a straight tool motion is a curve in C-space, and a straight joint-space edge sweeps a curved tool path.
+
+</details>
+
+<details>
+<summary><strong>Does a small obstacle always make a small C-obstacle?</strong></summary>
+
+**No.** Put a small obstacle next to the shoulder and it blocks a whole band of θ₁, whatever θ₂ is. A C-obstacle's size depends on *where* the obstacle sits relative to the links, not just on its size.
+
+</details>
+
+<details>
+<summary><strong>Why is the C-space of two freely turning joints a torus, not a square?</strong></summary>
+
+**Because θ = −π and θ = +π are the same angle.** Gluing the square's opposite edges together twice gives a doughnut, so a path can leave one edge and come back on the other.
+
+</details>
+
 ## Exercises
 
-1. **C-space dimensions.** A 2-DOF arm has C-space ℝ². What is the C-space of a 6-DOF UR5? List each joint's physical meaning (base rotation, shoulder, elbow, etc.) and look up its actual limit range with `UR5RobotModel().joint_limits()` (the values come from `robots/ur5/ur5.urdf`). What is the total volume of the bounded C-space in radians⁶?
+1. **C-space dimensions.** A planar 2-DOF arm's C-space is a bounded square of joint angles (a torus if the joints spin all the way round, section 4). What is the UR5's? List each joint's physical meaning (base rotation, shoulder, elbow, etc.) and look up its actual limit range with `UR5RobotModel().joint_limits()` (the values come from `robots/ur5/ur5.urdf`). What is the total volume of this box in radians⁶? Five joints allow ±2π: how many points of the box describe the very same arm pose?
 
-2. **Sampling bias.** In `core/state_space.py`, modify `sample_uniform()` so joint 1 (the base rotation) only samples positive angles — clamp `lower[0]` to `max(lower[0], 0)` inside `sample_uniform()`. Plan to a left-side goal (e.g. `q_goal = np.array([-1.5, -1.57, 1.57, -1.57, -1.57, 0.0])`) using the from-scratch planners (`planners/scratch.py`, e.g. via `python demos/05_compare_planners.py --backend scratch` or `ScratchPlanner`) before and after your edit. (Notice OMPL samples internally in C++, whereas `planners/scratch.py` calls `JointStateSpace.sample_uniform()` on every iteration.) How does restricting the base joint affect the planner's ability to reach goals on the left side of the workspace, and why does this happen geometrically in C-space?
+2. **Sampling bias.** In `core/state_space.py`, clamp `lower[0]` to `max(lower[0], 0)` inside `sample_uniform()`, so the base joint is only ever *sampled* at positive angles. Use demo 05's scene (a 10 cm sphere at `(0.25, 0.25, 0.5)`) and start `q_start = np.array([0, -np.pi/2, np.pi/2, -np.pi/2, -np.pi/2, 0])`, and plan to the left-side goal `q_goal = np.array([-1.5, -1.57, 1.57, -1.57, -1.57, 0.0])` with `ScratchPlanner` (`'RRT'`, `'RRT*'`, `'RRT-Connect'`, `'PRM'`; `timeout=3.0`, seeds 0–9), before and after the edit. (Notice OMPL samples internally in C++, whereas `planners/scratch.py` calls `JointStateSpace.sample_uniform()` on every iteration.) **Predict** first. You should find they all still succeed: the straight move is free, and every planner can aim at the goal itself (goal bias, a goal tree, or a roadmap node). Now add a 12 cm sphere on that straight move, at the tool position halfway along it (`Sphere(robot.fk((q_start + q_goal) / 2)[:3, 3], 0.12)`), and repeat. Which planners fail now, which still succeed, and why? (Hint: which ones need *random* samples on the left to find a way around?)
 
 3. **C-obs is not a simple shape.** If a solid sphere sits at the center of the UR5's workspace, describe (or sketch) what the forbidden region looks like in C-space for joint 1 and joint 2. Is it a circle? Is it a convex region? Why does a simple Cartesian obstacle become a complex shape in joint space? (Hint: think about which `(θ₁, θ₂)` pairs cause a link to pass through the sphere.)
 
