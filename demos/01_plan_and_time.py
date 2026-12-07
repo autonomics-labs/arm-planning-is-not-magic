@@ -16,7 +16,7 @@ from core.collision_manager import NullCollisionManager
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners.ompl_rrt import OMPLRRTPlanner
+from planners import OMPLPlanner
 
 
 def main():
@@ -39,7 +39,7 @@ def main():
     q_start = np.array([0.0, 0.927747217, 0.0, 0.642, 0.0, 0.0])
     q_goal = np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])
 
-    planner = OMPLRRTPlanner(state_space, step_size=0.1)
+    planner = OMPLPlanner(state_space, "RRT", step_size=0.1)
     path = planner.plan(q_start, q_goal, timeout=2.0)
 
     if path is None:
