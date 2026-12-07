@@ -59,7 +59,8 @@ OMPL publishes no Windows wheels. Use one of these:
 
 ## Docker (fallback)
 
-The image includes OMPL and Meshcat. From the repo root:
+Use it on macOS older than 15 (OMPL's macOS wheels need 15 or newer) or anywhere else pip finds no
+wheel. The image includes OMPL and Meshcat. From the repo root:
 
 ```bash
 cd docker
@@ -80,52 +81,10 @@ enabled (`-DOMPL_BUILD_PYBINDINGS=ON`). See https://ompl.kavrakilab.org/installa
 
 ---
 
-## Verify the Install (30 seconds)
-
-Plan one path and time-parameterize it, then confirm OMPL is there:
-
-```bash
-python demos/07_plan_and_time.py
-python -c "from planners import OMPL_AVAILABLE; print('OMPL available:', OMPL_AVAILABLE)"
-```
-
-You should see the number of planned waypoints, then the trajectory duration and samples. The very first run in a
-fresh environment can pause for 20–30 s while Matplotlib builds its font cache; that happens once. Demo 07 uses the
-from-scratch planners, so it runs even without OMPL: if the second line says `False`, the `[planning]` extra is
-missing: re-run `pip install -e ".[all]"` inside your virtual environment.
-
----
-
-## Running Tests
-
-```bash
-pip install -e ".[all,test]"
-pytest tests/
-```
-
-Tests marked `ompl` need the OMPL bindings. Without them, run `pytest tests/ -m "not ompl"`.
-
----
-
 ## Running the Demos
 
-Each demo is numbered after the chapter it belongs to (`demos/NN_*.py` goes with `docs/NN_*.md`), so running them
-in name order follows the course.
-
-```bash
-python demos/00_start_here.py           # start here: opens a browser tab (Meshcat)
-python demos/02_fk_jacobian.py          # chapter 02
-python demos/03_ik_goal_meshcat.py      # chapter 03, Meshcat
-python demos/04_collision_checking.py   # chapter 04
-python demos/05_compare_planners.py     # chapter 05
-python demos/05_planners_meshcat.py     # chapter 05, Meshcat
-python demos/07_plan_and_time.py        # chapter 07
-python demos/07_trajectory_plots.py     # chapter 07
-python demos/09_toppra_vs_ruckig.py     # chapter 09
-python demos/10_tracking_controller.py  # chapter 10
-```
-
-Every demo also takes `--headless` (no browser, no plot windows), which is how CI runs them.
+Each demo is numbered after its chapter; the [course map](../README.md#course-map) lists them all. Every demo
+takes `--headless` (no browser, no plot windows), which is how CI runs them.
 
 The Meshcat demos start a small web server for the 3D view, on port 7000 or the next free one. Meshcat makes it listen
 on every network interface, not only your own machine, so on a shared or public network (a café, a conference) other
@@ -140,7 +99,8 @@ python demos/00_start_here.py
 ```
 
 Open the `==> Open in browser: http://127.0.0.1:…/static/` link it prints. The UR5 plans a 90° swing around a slab,
-a pillar and a sphere, then plays the motion back. Add `--headless` to run it without a browser.
+a pillar and a sphere, then plays the motion back. Add `--headless` to run it without a browser. The very first run
+in a fresh environment can pause for 20–30 s while Matplotlib builds its font cache; that happens once.
 
 > [!TIP]
 > **Break it.** Two quick experiments on `demos/00_start_here.py`. Predict first, then run.
@@ -160,12 +120,14 @@ a pillar and a sphere, then plays the motion back. Add `--headless` to run it wi
 ## Check yourself
 
 ```bash
-pytest tests/                    # the whole suite; tests that need OMPL are marked `ompl`
+python -c "from planners import OMPL_AVAILABLE; print('OMPL available:', OMPL_AVAILABLE)"
+pytest tests/                    # the whole suite; without OMPL: pytest tests/ -m "not ompl"
 python -m exercises list         # the auto-checked exercises you will meet along the way
 ```
 
-There is nothing to solve yet. If both commands run, your setup is complete. The exercises start in chapter 01,
-and `python -m exercises challenge` scores your own planner against the repo's (see
+If the first line says `False`, the `[planning]` extra is missing: re-run `pip install -e ".[all]"` inside your
+virtual environment. There is nothing to solve yet. If all three commands run, your setup is complete. The
+exercises start in chapter 01, and `python -m exercises challenge` scores your own planner against the repo's (see
 [exercises/README.md](../exercises/README.md)).
 
 ---

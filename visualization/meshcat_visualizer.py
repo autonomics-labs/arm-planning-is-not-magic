@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 import weakref
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -32,6 +33,12 @@ try:
     MESHCAT_AVAILABLE = True
 except ImportError:
     MESHCAT_AVAILABLE = False
+
+
+def _deprecated(old: str, new: str) -> None:
+    """Warn that a MeshcatVisualizer method is deprecated since 1.1.0 and goes in 2.0.0."""
+    warnings.warn(f"MeshcatVisualizer.{old} is deprecated and will be removed in 2.0.0; use {new}.",
+                  DeprecationWarning, stacklevel=3)
 
 
 # Max joint-space distance [rad] between forward-kinematics samples of a drawn tool path.
@@ -284,7 +291,8 @@ class MeshcatVisualizer:
             time.sleep(duration)
 
     def get_end_effector_pose(self) -> Tuple[np.ndarray, np.ndarray]:
-        """Return (position (3,), rotation_matrix (3,3)) of EE from last set_joint_positions."""
+        """Deprecated (removed in 2.0.0): use the model's forward kinematics, e.g. ``robot.fk(q)``."""
+        _deprecated("get_end_effector_pose()", "the robot model's forward kinematics, e.g. robot.fk(q)")
         return self._last_ee_pos.copy(), self._last_ee_rot.copy()
 
     def visualize_trajectory(
@@ -421,7 +429,8 @@ class MeshcatVisualizer:
         sample_every: int = 5,
         lifetime: float = 0,  # not supported by meshcat; reserved for API compatibility
     ) -> List[str]:
-        """Visualize a dense trajectory as a smooth 3D curve (no waypoint markers)."""
+        """Deprecated (removed in 2.0.0): use ``visualize_path(trajectory, show_waypoints=False)``."""
+        _deprecated("visualize_trajectory_path()", "visualize_path(trajectory, show_waypoints=False)")
         sampled = trajectory[::sample_every]
         if not np.array_equal(sampled[-1], trajectory[-1]):
             sampled = np.vstack([sampled, trajectory[-1]])
@@ -521,7 +530,12 @@ class MeshcatVisualizer:
         size: float = 1.5,
         lifetime: float = 0,  # not supported by meshcat; reserved for API compatibility
     ) -> str:
-        """Add a label marker at a 3D position (prints text to stdout; no native text in meshcat)."""
+        """Deprecated (removed in 2.0.0): meshcat has no text, so this only draws a dot and prints the label."""
+        _deprecated("add_text()", "add_marker() for the dot, and print() for the label")
+        return self._add_label(text, position, color, size)
+
+    def _add_label(self, text, position, color=(1, 1, 1), size=1.5) -> str:
+        """A small dot at `position`, with the label printed to stdout (meshcat has no native text)."""
         n = self._obstacle_count["text"]
         self._obstacle_count["text"] += 1
         path = f"labels/text_{n}"
@@ -580,7 +594,7 @@ class MeshcatVisualizer:
                 mid = len(ee_positions) // 2
                 label_pos = list(ee_positions[mid])
                 label_pos[2] += 0.05 * (idx + 1)
-                label_path = self.add_text(name, tuple(label_pos), color=color)
+                label_path = self._add_label(name, tuple(label_pos), color=color)
                 created.append(label_path)
 
             all_paths[name] = created

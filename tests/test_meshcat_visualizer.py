@@ -146,7 +146,18 @@ def test_visualize_trajectory_path_samples_correctly(mock_viz):
     def fake_fk(q):
         return np.zeros(3), np.eye(3)
 
-    viz.visualize_trajectory_path(traj, fk_func=fake_fk, sample_every=5)
+    with pytest.warns(DeprecationWarning, match="visualize_path"):
+        viz.visualize_trajectory_path(traj, fk_func=fake_fk, sample_every=5)
+
+
+def test_deprecated_methods_warn_but_still_work(mock_viz):
+    """Deprecated in 1.1.0, removed in 2.0.0: each still works and names its replacement."""
+    viz, _ = mock_viz
+    with pytest.warns(DeprecationWarning, match="forward kinematics"):
+        position, rotation = viz.get_end_effector_pose()
+    assert position.shape == (3,) and rotation.shape == (3, 3)
+    with pytest.warns(DeprecationWarning, match="add_marker"):
+        assert "text" in viz.add_text("start", (0.0, 0.0, 0.5))
 
 
 def test_add_box_returns_path_string(mock_viz):

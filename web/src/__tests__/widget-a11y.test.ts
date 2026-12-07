@@ -2,23 +2,14 @@
 // Accessibility behaviour of the widgets (.agent-coord/a11y-audit.md): dark mode follows the page in every browser,
 // every pointer interaction has a keyboard path, and screen readers hear verdict changes, not every frame.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { mockCanvas } from "./canvas-mock";
 import type { CSpaceTwinElement } from "../widgets/cspace-twin";
 import type { EdgeTunnelElement } from "../widgets/edge-tunnel";
 import type { PathSmoothingElement } from "../widgets/path-smoothing";
 import { Announcer, followPageScheme } from "../widgets/page-theme";
 
-const noop = () => {};
-// A 2D context where every method is a no-op (the widgets draw a lot; the tests only care about behaviour).
-const mockCtx = new Proxy(
-  {
-    createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
-    measureText: () => ({ width: 10 }),
-  } as Record<string, unknown>,
-  { get: (target, key: string) => (key in target ? target[key] : noop), set: () => true },
-);
-
 beforeAll(async () => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => mockCtx as never);
+  mockCanvas();
   await import("../widgets");
 });
 
@@ -162,5 +153,15 @@ describe("<path-smoothing> keyboard", () => {
     expect(el["qHover"]).not.toBeNull();
     key(cs, "Escape");
     expect(el["qHover"]).toBeNull();
+  });
+});
+
+describe("widget lifecycle", () => {
+  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "toppra-phase-plane"])("%s: removing it cancels its pending frame", (tag) => {
+    const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
+    document.body.innerHTML = `<${tag}></${tag}>`; // connecting schedules the first draw
+    document.body.innerHTML = "";
+    expect(cancel).toHaveBeenCalled();
+    cancel.mockRestore();
   });
 });

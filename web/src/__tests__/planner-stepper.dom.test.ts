@@ -1,16 +1,9 @@
 // @vitest-environment jsdom
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { mockCanvas } from "./canvas-mock";
 import type { PlannerStepperElement } from "../widgets/planner-stepper";
 
-const noop = () => {};
-const mockCtx = {
-  clearRect: noop, fillRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, arc: noop, stroke: noop,
-  fill: noop, setLineDash: noop, fillText: noop, drawImage: noop,
-};
-
-beforeAll(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => mockCtx as never);
-});
+beforeAll(mockCanvas);
 
 afterAll(() => {
   document.body.innerHTML = "";

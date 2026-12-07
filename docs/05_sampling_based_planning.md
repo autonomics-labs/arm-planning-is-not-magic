@@ -3,8 +3,6 @@
 > Building the forbidden region of a 6-joint arm explicitly is hopeless.
 > Sampling-based planners never build it: they only ask a collision checker yes-or-no questions. That is why **they dominate robotics**.
 
-This document explains *why* classical planning fails in high-dimensional configuration spaces and how algorithms like **RRT**, **RRT-Connect**, **RRT\***, and **PRM** exploit randomness to make planning feasible.
-
 ## At a glance
 
 - You will explain why uniform joint grids fail exponentially in 6-DOF C-space ($N^d$) and what probabilistic completeness guarantees instead.
@@ -249,47 +247,14 @@ dynamics model, but they are beyond this course.
 
 ## 11. Why Planners Don’t Care About Time
 
-Sampling-based planners operate in:
-
-$$
-\mathcal{C}
-$$
-
-Not configuration-time space (C-space plus a time axis, $\mathbb{R}$):
-
-$$
-\mathcal{C} \times \mathbb{R}
-$$
-
-They ignore:
-
-* Velocity
-* Acceleration
-* Torque
-
-This is by design.
-
-> Time comes *after* geometry.
+A planner returns a piecewise-linear path in $\mathcal{C}$, not in configuration-time space
+(C-space plus a time axis, $\mathcal{C} \times \mathbb{R}$): it ignores velocity, acceleration and torque by design.
+[Chapter 06](06_path_smoothing.md) shortens and smooths that path, and [chapter 07](07_path_vs_trajectory.md) adds
+time once the geometry is fixed.
 
 ---
 
-## 12. Path Quality and Post-Processing
-
-Planner output:
-
-* A **piecewise-linear path** in joint space
-
-Typical post-processing:
-
-* Shortcutting
-* Spline fitting
-* Waypoint reduction
-
-Still no timing yet.
-
----
-
-## 13. Takeaway
+## 12. Takeaway
 
 > Sampling-based planners trade certainty for scalability.
 
@@ -301,19 +266,6 @@ They work because:
 
 Randomness is not a hack.
 It is the solution.
-
----
-
-## 14. What Comes Next
-
-We now have:
-
-* A collision-free **path**, but a jagged one: a random walk with detours
-
-Before adding time, we clean it up. Then comes the bigger missing piece: robots do not execute paths, they
-execute **time-parameterized trajectories**.
-
-> First: how do we make a raw path short and smooth without hitting anything?
 
 ---
 
@@ -352,7 +304,7 @@ collision-check counter and RRT\* rewires visible. The widget below shows why ed
 > [!TIP]
 > **Break it.** Change ONE planner knob at a time on a UR5 with a `6 cm` slab `Box([0.24, 0.22, 0.4], [0.4, 0.06, 0.3])` blocking the straight path between `q0 = [0, -pi/2, pi/2, -pi/2, -pi/2, 0]` and `q1 = [pi/2, -pi/2, pi/2, -pi/2, -pi/2, 0]`.
 >
-> 1. **Change:** Set `goal_bias=1.0` instead of `0.1` in `planners.scratch.rrt(..., max_iters=500, seed=1)`. **Predict:** What happens when every single sample aims straight at `q_goal`? **Then run:**
+> 1. **Change:** Set `goal_bias=1.0` instead of the snippet's `0.1` (`rrt`'s default is `0.2`) in `planners.scratch.rrt(..., max_iters=500, seed=1)`. **Predict:** What happens when every single sample aims straight at `q_goal`? **Then run:**
 >    ```bash
 >    python -c '
 >    import numpy as np

@@ -132,7 +132,7 @@ def main():
         )
         print(f"Path found: {len(path)} waypoints")
 
-        viz.visualize_path(path, fk_func=lambda q: (fk.forward_kinematics(q)[:3, 3], None))
+        viz.visualize_path(path)
         if not headless:
             print("Planned path shown. Press Enter to parameterize and execute...")
             input()

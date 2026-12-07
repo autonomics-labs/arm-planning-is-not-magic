@@ -2,8 +2,6 @@
 
 > If you don’t understand configuration space, motion planning will always feel like magic.
 
-This document explains **configuration space (C-space)** from first principles and shows why *general collision-free arm planning happens there*, not in Cartesian space.
-
 ## At a glance
 
 - **Explain** why one point in C-space describes the *whole* arm, and why planners search there instead of in x, y, z.
@@ -196,16 +194,8 @@ This is why **sampling‑based planners** exist.
 
 ## 9. What Configuration Space Is *Not*
 
-C‑space does **not**:
-
-* Encode time
-* Encode velocity
-* Encode acceleration
-* Encode smoothness
-
-Those come **later**.
-
-> C‑space only answers: *Which configurations are allowed?*
+C‑space only answers *which configurations are allowed*. It has no time axis, so velocity, acceleration and
+smoothness come later, in chapters [06](06_path_smoothing.md) and [07](07_path_vs_trajectory.md).
 
 ---
 
@@ -230,23 +220,14 @@ If you understand this mapping, MoveIt stops being mysterious.
 
 Once that clicks, everything else becomes engineering.
 
----
-
-## 12. What Comes Next
-
-Now that we understand C‑space, the next questions are natural:
-
-1. How exactly do joint angles become a pose, and how fast does the hand move when a joint turns? (Forward kinematics and the Jacobian)
-2. How do we *invert* FK? (Inverse Kinematics)
-3. How do we mark forbidden regions? (Collision checking)
-4. How do we move through free space? (Path planning)
-
-Read more here:
+**Further reading:**
 
 - S. M. LaValle, [*Planning Algorithms*](http://lavalle.pl/planning/), ch. 4, "The Configuration Space" (free online)
 - K. M. Lynch & F. C. Park, [*Modern Robotics*](https://hades.mech.northwestern.edu/index.php/Modern_Robotics), ch. 2,
   "Configuration Space" (free book and videos)
 - [Configuration Space - Tufts University](https://www.cs.tufts.edu/comp/150IR/hw/cspace.html) (course notes)
+
+---
 
 ## Run it
 

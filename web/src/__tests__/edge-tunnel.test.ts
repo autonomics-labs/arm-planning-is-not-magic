@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { mockCanvas } from "./canvas-mock";
 import {
   CHAPTER04_EDGE_PRESET,
   Planar2LinkArm,
@@ -11,32 +12,7 @@ import {
 } from "../core/index";
 import type { EdgeTunnelElement } from "../widgets/edge-tunnel";
 
-const noop = () => {};
-const mockCtx = {
-  clearRect: noop,
-  fillRect: noop,
-  beginPath: noop,
-  moveTo: noop,
-  lineTo: noop,
-  arc: noop,
-  stroke: noop,
-  fill: noop,
-  save: noop,
-  restore: noop,
-  setLineDash: noop,
-  fillText: noop,
-  drawImage: noop,
-  createImageData: (w: number, h: number) => ({
-    width: w,
-    height: h,
-    data: new Uint8ClampedArray(w * h * 4),
-  }),
-  putImageData: noop,
-};
-
-beforeAll(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => mockCtx as never);
-});
+beforeAll(mockCanvas);
 
 afterAll(() => {
   document.body.innerHTML = "";

@@ -137,7 +137,6 @@ def main():
 
         viz.visualize_path(
             path,
-            fk_func=lambda q: (fk.forward_kinematics(q)[:3, 3], None),
             color=(1.0, 0.7, 0.0),
             show_waypoints=True,
             waypoint_color=(1.0, 0.4, 0.0),

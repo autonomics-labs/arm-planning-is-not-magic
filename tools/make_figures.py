@@ -10,6 +10,7 @@ Usage:
 
 import argparse
 import hashlib
+import importlib.util
 import os
 import sys
 import tempfile
@@ -37,6 +38,7 @@ from core.state_space import JointStateSpace  # noqa: E402
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer  # noqa: E402
 from parameterization.toppra_parameterization import ToppraTimeParameterizer  # noqa: E402
 from planners.scratch import prm, rrt, rrt_connect, rrt_star  # noqa: E402
+from tools.export_fixtures import Planar2LinkRobot, cspace_scenes  # noqa: E402
 
 DEFAULT_OUT_DIR = ROOT / "docs" / "figures"
 SAVEFIG_KW = {
@@ -56,62 +58,6 @@ plt.rcParams.update({
 })
 
 
-# ---------------------------------------------------------------------------
-# Minimal 2-DOF planar arm model (satisfies core.robot_model.RobotModel)
-# ---------------------------------------------------------------------------
-
-
-class _Planar2LinkRobot:
-    """2-DOF planar arm (L1=1.0, L2=0.8) with exact link-segment obstacle checks."""
-
-    def __init__(self, obstacles: List[Tuple[float, float, float]], l1: float = 1.0, l2: float = 0.8):
-        self.l1 = l1
-        self.l2 = l2
-        self.obstacles = obstacles  # (cx, cy, radius)
-        self._lower = np.array([-np.pi, -np.pi])
-        self._upper = np.array([np.pi, np.pi])
-
-    @property
-    def name(self) -> str:
-        return "Planar2Link"
-
-    def dof(self) -> int:
-        return 2
-
-    def joint_limits(self) -> Tuple[np.ndarray, np.ndarray]:
-        return self._lower.copy(), self._upper.copy()
-
-    def link_points(self, q: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        elbow = np.array([self.l1 * np.cos(q[0]), self.l1 * np.sin(q[0])])
-        ee = elbow + np.array([self.l2 * np.cos(q[0] + q[1]), self.l2 * np.sin(q[0] + q[1])])
-        return elbow, ee
-
-    def fk(self, q: np.ndarray) -> np.ndarray:
-        _, ee = self.link_points(q)
-        T = np.eye(4)
-        T[0, 3], T[1, 3] = ee[0], ee[1]
-        return T
-
-    def link_positions(self, q: np.ndarray) -> np.ndarray:
-        elbow, ee = self.link_points(q)
-        return np.array([[0.0, 0.0, 0.0], [elbow[0], elbow[1], 0.0], [ee[0], ee[1], 0.0]])
-
-    def in_collision(self, q: np.ndarray) -> bool:
-        elbow, ee = self.link_points(q)
-        origin = np.zeros(2)
-        for cx, cy, r in self.obstacles:
-            c = np.array([cx, cy])
-            for a, b in ((origin, elbow), (elbow, ee)):
-                ab = b - a
-                t = float(np.clip(np.dot(c - a, ab) / np.dot(ab, ab), 0.0, 1.0))
-                if np.linalg.norm(a + t * ab - c) <= r:
-                    return True
-        return False
-
-    def distance(self, q1: np.ndarray, q2: np.ndarray) -> float:
-        return float(np.linalg.norm(q2 - q1))
-
-
 def _seg_circle_grid(ax1: np.ndarray, ay1: np.ndarray, ax2: np.ndarray, ay2: np.ndarray, cx: float, cy: float, r: float) -> np.ndarray:
     """Vectorized segment-to-circle intersection mask over a 2D C-space grid."""
     dx, dy = ax2 - ax1, ay2 - ay1
@@ -121,7 +67,7 @@ def _seg_circle_grid(ax1: np.ndarray, ay1: np.ndarray, ax2: np.ndarray, ay2: np.
     return dist2 <= r * r
 
 
-def _cspace_obstacle_grid(robot: _Planar2LinkRobot, n: int = 200) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _cspace_obstacle_grid(robot: Planar2LinkRobot, n: int = 200) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     t1 = np.linspace(-np.pi, np.pi, n)
     t2 = np.linspace(-np.pi, np.pi, n)
     T1, T2 = np.meshgrid(t1, t2)
@@ -142,6 +88,13 @@ def _save(fig: plt.Figure, out_path: Path) -> None:
     plt.close(fig)
 
 
+# Chapters 05 and 06 plan around the same two disks as the ch06_two_disks fixture.
+CH05_DISKS = [
+    {"cx": 1.15, "cy": 0.75, "radius": 0.28},
+    {"cx": -1.1, "cy": 0.85, "radius": 0.28},
+]
+
+
 # ---------------------------------------------------------------------------
 # Figure builders (one per course concept)
 # ---------------------------------------------------------------------------
@@ -149,12 +102,13 @@ def _save(fig: plt.Figure, out_path: Path) -> None:
 
 def draw_01_cspace_twin(out_path: Path) -> None:
     """Ch 01: Workspace vs C-space twin with true link-based C-obstacles."""
-    obstacles = [(0.9, 0.7, 0.25), (-0.65, 0.8, 0.26)]
-    robot = _Planar2LinkRobot(obstacles)
+    scene = cspace_scenes()["two_disks"]  # the same scene the chapter 01 widget uses
+    robot = Planar2LinkRobot(scene["obstacles"])
+    obstacles = robot.obstacles  # (cx, cy, radius)
     T1, T2, occ = _cspace_obstacle_grid(robot, n=220)
 
-    q_free = np.array([-0.55, 0.95])
-    q_hit = np.array([0.85, -0.55])  # forearm crosses first disk
+    q_free = np.array(scene["q_start"])
+    q_hit = np.array(scene["q_goal"])  # forearm crosses first disk
 
     fig, (ax_w, ax_c) = plt.subplots(1, 2, figsize=(11.5, 4.8))
 
@@ -198,21 +152,17 @@ def draw_01_cspace_twin(out_path: Path) -> None:
     _save(fig, out_path)
 
 
-def _ur5_geometric_jacobian(kinematics, q: np.ndarray) -> np.ndarray:
-    """Compute the 6x6 world-frame geometric Jacobian from URDFKinematics frames."""
-    frames = kinematics.link_transforms(q)
-    p_ee = frames["ee_link"][:3, 3]
-    J = np.zeros((6, len(kinematics.joints)))
-    for i, joint in enumerate(kinematics.joints):
-        T = frames[joint.child]
-        z_i = T[:3, :3] @ np.asarray(joint.axis, dtype=float)
-        J[:3, i] = np.cross(z_i, p_ee - T[:3, 3])
-        J[3:, i] = z_i
-    return J
+def _load_demo_02():
+    """Load demos/02_fk_jacobian.py, which owns the geometric Jacobian taught in chapter 02."""
+    spec = importlib.util.spec_from_file_location("demo_02_fk_jacobian", ROOT / "demos" / "02_fk_jacobian.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    return demo
 
 
 def draw_02_fk_jacobian(out_path: Path) -> None:
     """Ch 02: UR5 8-frame vs 9-point skeleton + manipulability & DLS near q5=0."""
+    demo_02 = _load_demo_02()
     robot = UR5RobotModel()
     kin = robot.kinematics
     q_pose = np.array([0.4, -1.05, 1.35, -1.25, -1.45, 0.2])
@@ -262,9 +212,8 @@ def draw_02_fk_jacobian(out_path: Path) -> None:
     qdot_dls = np.zeros_like(q5_vals)
     lam = 0.08
     for k, q in enumerate(q_sweep):
-        J = _ur5_geometric_jacobian(kin, q)
-        s = np.linalg.svd(J, compute_uv=False)
-        manip[k] = float(np.prod(s))
+        J = demo_02.geometric_jacobian(kin, q)
+        manip[k] = demo_02.manipulability(J)
         # Exact least-squares inverse blows up near q5=0 (cap only for y-axis plotting)
         try:
             qdot_exact[k] = float(np.linalg.norm(np.linalg.solve(J, v_unit)))
@@ -423,8 +372,7 @@ def draw_04_collision_capsules(out_path: Path) -> None:
 
 def draw_05_sampling_planners(out_path: Path) -> None:
     """Ch 05: Compare RRT, RRT-Connect, RRT*, PRM from planners/scratch.py via on_event."""
-    obstacles = [(1.15, 0.75, 0.28), (-1.1, 0.85, 0.28)]
-    robot = _Planar2LinkRobot(obstacles)
+    robot = Planar2LinkRobot(CH05_DISKS)
     space = JointStateSpace(robot)
     T1, T2, occ = _cspace_obstacle_grid(robot, n=180)
 
@@ -486,8 +434,7 @@ def draw_05_sampling_planners(out_path: Path) -> None:
 
 def draw_06_path_smoothing(out_path: Path) -> None:
     """Ch 06: Raw jagged RRT path vs shortcut vs collision-checked spline smoothing."""
-    obstacles = [(1.15, 0.75, 0.28), (-1.1, 0.85, 0.28)]
-    robot = _Planar2LinkRobot(obstacles)
+    robot = Planar2LinkRobot(CH05_DISKS)
     space = JointStateSpace(robot)
     T1, T2, occ = _cspace_obstacle_grid(robot, n=180)
 

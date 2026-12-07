@@ -2,8 +2,6 @@
 
 > Planning ends when physics begins.
 
-This document explains **how trajectories are actually executed**, and why a valid plan can still be executed badly.
-
 ## At a glance
 
 - **Explain** the difference between position, velocity and torque control, and what each expects from a trajectory.
@@ -126,6 +124,12 @@ Common reasons:
 
 Planning must respect **controller assumptions**.
 
+Think of it as driving a car with suspension: the road (trajectory) must be smooth enough for the suspension
+(controller) to handle. Margin beats optimality: a time-optimal trajectory rides some limit at every instant and leaves the controller no
+room to correct errors. Time with limits a little below the hardware's (e.g. 80–90 %), and bound jerk where
+vibration matters. If execution fails, check both ends: is the trajectory smooth and within limits (upstream), and
+does the controller get it on time and with a good model (downstream)?
+
 ---
 
 ## 6. Execution in Real Systems
@@ -141,42 +145,6 @@ accelerations). Send them.
 Their own programs use built-in motion commands with blending. When you stream setpoints instead (UR `servoj`,
 KUKA RSI, ABB EGM), they expect a smooth, fixed-rate stream. A jump is either filtered, which adds lag, or stops
 the robot with a following-error or limit fault.
-
----
-
-## 7. Mental Model
-
-Think of execution as:
-
-> Driving a car with suspension.
-
-The road (trajectory) must be smooth enough for the suspension (controller) to handle.
-
----
-
-## 8. Takeaway
-
-* Planners create intent
-* Controllers face reality
-* Margin beats optimality: a time-optimal trajectory rides some limit at every instant and leaves the controller no
-  room to correct errors. Time with limits a little below the hardware's (e.g. 80–90 %), and bound jerk where
-  vibration matters.
-
-If execution fails, check both ends: is the trajectory smooth and within limits (upstream), and does the controller
-get it on time and with a good model (downstream)?
-
----
-
-## 9. What Comes Next
-
-That completes the main path, from configuration space to a trajectory a controller can follow. Three appendices go
-deeper:
-
-* [A1: Ceres and trajectory optimization](A1_ceres_and_trajectory_optimization.md): when you optimize a whole trajectory instead of timing a fixed path
-* [A2: Seidel and linear programming](A2_seidel_and_linear_programming.md): the tiny LPs inside TOPP-RA
-* [A3: Nearest neighbours](A3_nearest_neighbours.md): the hidden cost inside every sampling planner
-
-Or go back to the [course map](../README.md#course-map) and pick a demo to break.
 
 ---
 
@@ -273,4 +241,4 @@ Answer each question in your head first, then open it.
 
 ---
 
-**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md)
+**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** the main path ends here. The appendices go deeper: [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md), [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md) and [A3 Nearest Neighbours](A3_nearest_neighbours.md). Or go back to the [course map](../README.md#course-map).

@@ -169,7 +169,7 @@ def test_planners_package_imports_without_ompl():
 
 
 def test_edge_step_and_counter_attributes():
-    """Doc 04 Exercises 3 & 4: finer edge_step increases collision checks."""
+    """Doc 04 §8 (edge resolution): finer edge_step increases collision checks."""
     space = _make_demo09_space()
 
     p_coarse = ScratchPlanner(space, "RRT-Connect", edge_step=0.25, seed=42)
