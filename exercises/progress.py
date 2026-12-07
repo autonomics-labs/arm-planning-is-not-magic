@@ -15,7 +15,7 @@ import re
 
 import pytest
 
-from exercises import CHAPTERS, use_solutions
+from exercises import CHAPTERS, class_seed, use_solutions
 from exercises.__main__ import HERE, _Tally, _where
 
 MAIN_PATH = [f"{n:02d}" for n in range(1, 11)]   # chapters 01-10; anything else in CHAPTERS is optional
@@ -24,17 +24,29 @@ MAIN_PATH = [f"{n:02d}" for n in range(1, 11)]   # chapters 01-10; anything else
 def title(module: str) -> str:
     """'Configuration space' from the exercise file's first line, 'Chapter 01 — Configuration space: ...'."""
     path = HERE / f"{module}.py"
-    first = path.read_text(encoding="utf-8").lstrip('"').splitlines()[0] if path.exists() else ""
+    # A learner's file may be empty, or saved in another encoding (cp1252 on Windows): never a reason to crash.
+    lines = path.read_text(encoding="utf-8", errors="replace").lstrip('"').splitlines() if path.exists() else []
+    first = lines[0] if lines else ""
     found = re.search(r"—\s*(.+?):", first)
     return found.group(1) if found else module.split("_", 1)[-1].replace("_", " ")
 
 
 def tally(test_file) -> _Tally:
     """Run one check file with all of pytest's output swallowed, and count its results."""
-    counts = _Tally()
+    counts, ctrl_c = _Tally(), _CtrlC()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        pytest.main([str(test_file), "-q", "--no-header", "-p", "no:cacheprovider", "--tb=no"], plugins=[counts])
+        pytest.main([str(test_file), "-q", "--no-header", "-p", "no:cacheprovider", "--tb=no"], plugins=[counts, ctrl_c])
+    if ctrl_c.pressed:   # pytest catches Ctrl-C: pass it on, rather than report a half-run chapter and carry on
+        raise KeyboardInterrupt
     return counts
+
+
+class _CtrlC:
+    """Notices the Ctrl-C pytest catches. (Its exit code can't tell: a collection error returns INTERRUPTED too.)"""
+    pressed = False
+
+    def pytest_keyboard_interrupt(self, excinfo):
+        self.pressed = excinfo is None or not excinfo.errisinstance(pytest.Session.Interrupted)
 
 
 def status(counts: _Tally, module: str) -> tuple[bool, str]:
@@ -60,7 +72,7 @@ def stub_untouched(path, function: str) -> bool | None:
     if not path.exists():
         return True
     try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
     except SyntaxError:
         return None
     for node in ast.walk(tree):
@@ -96,8 +108,18 @@ def challenge_lines() -> list[str]:
 
 
 def progress() -> int:
+    try:
+        return _progress()
+    except KeyboardInterrupt:
+        print("\nStopped (Ctrl-C). Nothing was changed.")
+        return 130
+
+
+def _progress() -> int:
     which = "the reference solutions (EXERCISES_SOLUTIONS=1)" if use_solutions() else "your files"
-    print(f"Your progress, read from {which} now (nothing is stored):\n")
+    seed = class_seed()
+    variant = f", with class variant {seed} of the checks' inputs" if seed else ""
+    print(f"Your progress, read from {which} now{variant} (nothing is stored):\n")
     done, first_open = [], None
     optional = [nn for nn in CHAPTERS if nn not in MAIN_PATH]
     for nn in [nn for nn in CHAPTERS if nn in MAIN_PATH] + optional:

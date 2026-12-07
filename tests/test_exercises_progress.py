@@ -88,3 +88,68 @@ def test_a_written_function_that_keeps_a_not_implemented_case_is_written(tmp_pat
     assert stub_untouched(stub, "f") is True and stub_untouched(written, "f") is False
     (tmp_path / "bad.py").write_text("def f(:\n")
     assert stub_untouched(tmp_path / "bad.py", "f") is None
+
+
+def test_an_empty_or_non_utf8_exercise_file_is_a_line_not_a_crash(tmp_path):
+    """A learner may empty a file to start over, or save it as cp1252 on Windows: progress still prints everything."""
+    shutil.copytree(EXERCISES, tmp_path / "exercises", ignore=shutil.ignore_patterns("__pycache__"))
+    (tmp_path / "exercises" / "ch01_configuration_space.py").write_text("", encoding="utf-8")
+    with open(tmp_path / "exercises" / "ch02_forward_kinematics.py", "ab") as f:
+        f.write("\n# caf\xe9, saved as cp1252\n".encode("cp1252"))
+    run = _run(tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert "\n  01  " in run.stdout and "\n  02  " in run.stdout and "Next: chapter 01" in run.stdout
+
+
+def test_ctrl_c_stops_progress_at_once_and_reports_no_half_run_chapter(monkeypatch, capsys):
+    """pytest catches Ctrl-C inside a chapter's run and returns INTERRUPTED: progress passes it on, and stops."""
+    import pytest
+
+    from exercises import progress as prog
+    def run(error):
+        def pytest_main(args, plugins):         # what pytest does: calls the hook with what it caught, returns 2
+            try:
+                raise error
+            except KeyboardInterrupt:
+                info = pytest.ExceptionInfo.from_current()
+            for plugin in plugins:
+                getattr(plugin, "pytest_keyboard_interrupt", lambda excinfo: None)(info)
+            return pytest.ExitCode.INTERRUPTED
+        return pytest_main
+
+    monkeypatch.setattr(prog.pytest, "main", run(pytest.Session.Interrupted("1 error during collection")))
+    assert prog.tally(EXERCISES / "checks" / "test_ch01.py") is not None   # a collection error is no Ctrl-C
+    interrupted_run = run(KeyboardInterrupt())
+    monkeypatch.setattr(prog.pytest, "main", interrupted_run)
+    with pytest.raises(KeyboardInterrupt):
+        prog.tally(EXERCISES / "checks" / "test_ch01.py")
+    assert prog.progress() == 130
+    out = capsys.readouterr().out
+    assert "Stopped (Ctrl-C)" in out and "checks failing" not in out
+
+
+def test_a_console_without_the_course_symbols_gets_plain_text_not_a_crash(tmp_path):
+    """Windows' cp1252 (output redirected) has no ✓: the commands print OK instead of raising UnicodeEncodeError."""
+    import os
+    env = {k: v for k, v in os.environ.items() if k != "EXERCISES_SOLUTIONS"} | {"PYTHONIOENCODING": "cp1252"}
+    for args in (["check", "01", "--solutions"], ["progress"]):
+        run = subprocess.run([sys.executable, "-m", "exercises", *args], cwd=EXERCISES.parent, env=env,
+                             capture_output=True, timeout=300)
+        assert run.returncode == 0, run.stderr.decode("cp1252", "replace")[-800:]
+        assert b"UnicodeEncodeError" not in run.stderr
+    assert b"OK All" in subprocess.run([sys.executable, "-m", "exercises", "check", "01", "--solutions"],
+                                       cwd=EXERCISES.parent, env=env, capture_output=True, timeout=300).stdout
+
+
+def test_a_bad_class_seed_in_the_environment_is_one_usage_error(tmp_path):
+    """Not a traceback from check, and not false failures in progress: exit 2, one line naming the variable."""
+    import os
+    env = {k: v for k, v in os.environ.items() if k != "EXERCISES_SOLUTIONS"} | {"EXERCISES_CLASS_SEED": "abc"}
+    for args in (["check", "03", "--solutions"], ["progress"]):
+        run = subprocess.run([sys.executable, "-m", "exercises", *args], cwd=EXERCISES.parent, env=env,
+                             capture_output=True, text=True, timeout=300)
+        assert run.returncode == 2 and "EXERCISES_CLASS_SEED" in run.stderr and "Traceback" not in run.stderr, run.stderr
+    env["EXERCISES_CLASS_SEED"] = "7"
+    run = subprocess.run([sys.executable, "-m", "exercises", "progress"], cwd=EXERCISES.parent, env=env,
+                         capture_output=True, text=True, timeout=300)
+    assert "class variant 7" in run.stdout.splitlines()[0]     # progress says which inputs it checked with

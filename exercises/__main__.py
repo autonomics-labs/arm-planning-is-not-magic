@@ -1,6 +1,7 @@
 """python -m exercises list | check <NN|all> [--solutions] | challenge [--solutions] | capstone [--solutions]"""
 
 import argparse
+import codecs
 import importlib
 import os
 import re
@@ -82,7 +83,8 @@ def _run_checks(title, module, test_file, what) -> bool:
 
 
 def check(chapters) -> int:
-    variant = f", class variant {class_seed()}" if class_seed() else ""
+    seed = class_seed()   # the checks' conftest fixes it for the run, before any exercise file is imported
+    variant = f", class variant {seed}" if seed else ""
     results = [_run_checks(f"Chapter {chapter}{variant}", CHAPTERS[chapter], HERE / "checks" / f"test_ch{chapter}.py",
                            f"chapter {chapter}") for chapter in chapters]
     return 0 if all(results) else 1
@@ -166,7 +168,28 @@ def _class_seed_arg(text: str) -> int:
         raise argparse.ArgumentTypeError(str(exc)) from None
 
 
+# What the output uses that a console may not have (Windows' cp1252 has no ✓ or ✗), and what to print instead.
+_PLAIN = {"✓": "OK", "✗": "X", "…": "...", "·": "-", "—": "-", "–": "-", "²": "^2", "³": "^3", "°": " deg"}
+
+
+def _plain_text(error: UnicodeEncodeError):
+    return "".join(_PLAIN.get(c, "?") for c in error.object[error.start:error.end]), error.end
+
+
+def _safe_console() -> None:
+    """Print on any console: where the output's encoding has no ✓ (cp1252 when redirected on Windows, an ASCII
+    terminal), symbols become their plain-text stand-ins instead of crashing the command with UnicodeEncodeError."""
+    codecs.register_error("exercises-plain", _plain_text)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            "✓✗…·—²".encode(stream.encoding or "utf-8")
+        except (UnicodeEncodeError, LookupError):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(errors="exercises-plain")
+
+
 def main(argv=None) -> int:
+    _safe_console()
     parser = argparse.ArgumentParser(prog="python -m exercises", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="list the exercises")
@@ -192,6 +215,10 @@ def main(argv=None) -> int:
         os.environ["EXERCISES_SOLUTIONS"] = "1"
     if getattr(args, "class_seed", None) is not None:
         os.environ["EXERCISES_CLASS_SEED"] = str(args.class_seed)
+    try:   # checked once, up front, for every command: a bad EXERCISES_CLASS_SEED is a usage error, not 6 failures
+        class_seed()
+    except ValueError as exc:
+        parser.error(f"EXERCISES_CLASS_SEED: {exc}")
     if args.command == "progress":
         from exercises.progress import progress
         return progress()
