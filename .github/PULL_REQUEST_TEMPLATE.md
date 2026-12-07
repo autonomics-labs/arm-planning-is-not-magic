@@ -23,8 +23,8 @@
 <!-- How was this tested? Check all that apply -->
 - [ ] `pytest tests/ -m "not ompl"` passes
 - [ ] Ran relevant demo(s)
-- [ ] Manually verified behaviour in PyBullet
-- [ ] OMPL planner tests pass (requires OMPL installed)
+- [ ] Manually verified behaviour in a visualizer (Meshcat, PyBullet or matplotlib)
+- [ ] Full suite `pytest tests/` passes, including OMPL tests (`pip install -e ".[all]"`)
 - [ ] N/A — docs / config only
 
 ## Notes
