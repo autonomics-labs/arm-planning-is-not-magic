@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.1.0] - 2026-12-07
+
 Each idea now lives in one place across the docs, widgets and tools, the site loads faster with nothing from third parties, and the remaining fact-check findings are fixed. No library API is removed: names this release retires keep working with a `DeprecationWarning` and go in 2.0.0.
 
 - Deprecated (removed in 2.0.0, each warning names the replacement): the package-level re-exports `from core import X` and `from visualization import X` (import from the module instead); three unused `visualization.path_3d` plot helpers; `MeshcatVisualizer.get_end_effector_pose`, `visualize_trajectory_path` and `add_text`; the `core.pose_utils` quaternion/Euler helpers, `transform_to_pose` and `IKSolver.solve_from_position` (use SciPy's `Rotation` or `make_transform` with a 3x3 matrix) (#75)
