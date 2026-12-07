@@ -93,7 +93,9 @@ write must come from running the code: run it, then paste.
    register it in `FIGURES`. CI runs `python tools/make_figures.py --check`.
 4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
    with outputs (`tests/test_notebooks.py` checks that).
-5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Update the Previous/Next links
+5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the 00–10 path
+   (chapter 11 and later, the capstone, appendices) goes in the `Optional` group and the README's "Optional" table, so
+   the main path stays one sequence with one time estimate. Update the Previous/Next links
    of the neighbouring chapters and the README course map. With `zensical serve`, re-run `python tools/site_prep.py`
    after editing `docs/`, `README.md`, `exercises/README.md` or a notebook. The preview watches
    `build/site-src/`, so leave the server running and run preparation in a second terminal.
