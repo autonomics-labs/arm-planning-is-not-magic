@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- CI: the Post-Merge (release) workflow no longer has a manual trigger, which closes CodeQL's two cache-poisoning alerts. To retry a failed release, use "Re-run jobs" on that Post-Merge run (same commit). Automatic releases behave as before
+
 
 ## [1.1.0] - 2026-12-07
 
