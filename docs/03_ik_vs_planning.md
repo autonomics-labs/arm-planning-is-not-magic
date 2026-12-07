@@ -4,6 +4,13 @@
 >
 > It is not.
 
+## At a glance
+
+- You will distinguish static **inverse kinematics** ($T \mapsto \{q_1, \dots, q_8\}$) from continuous, collision-free **motion planning** ($q(t) \in \mathcal{C}_{\text{free}}$).
+- You will inspect how `URKinematics` analytically enumerates up to eight UR5 branches on the shared URDF chain, and how `IKSolver` filters limits and collisions.
+- You will predict why naive joint-space interpolation between valid IK solutions still clips obstacles.
+- **Time:** ~20 min reading + ~15 min notebook. **Prerequisites:** [02 Forward Kinematics and the Jacobian](02_forward_kinematics.md).
+
 This document explains **what inverse kinematics actually does**, what it **cannot do**, and how it fits into the broader motion‑planning pipeline.
 
 ---
@@ -16,18 +23,15 @@ Inverse kinematics answers a **single, static question**:
 
 Mathematically:
 
-```math
-[
+$$
 f(q) = x_{ee}
-]
-```
+$$
+
 IK solves:
 
-```math
-[
-q ;\text{such that}; f(q) = x_{ee}
-]
-```
+$$
+q \;\text{such that}\; f(q) = x_{ee}
+$$
 That’s it.
 
 No motion. No time. No obstacles.
@@ -38,18 +42,15 @@ No motion. No time. No obstacles.
 
 Forward kinematics maps:
 
-```math
-[
+$$
 q \rightarrow x
-]
-```
+$$
+
 Inverse kinematics maps:
 
-```math
-[
-x \rightarrow {q_1, q_2, ..., q_n}
-]
-```
+$$
+x \rightarrow \{q_1, q_2, \dots, q_n\}
+$$
 ### Visual intuition
 
 ```
@@ -84,11 +85,9 @@ For most robot arms:
 
 ### 2‑DOF planar arm example
 
-```math
-[
+$$
 q = [\theta_1, \theta_2]
-]
-```
+$$
 A single (x, y) can often be reached by **two** joint configurations.
 
 Industrial 6‑DOF arms often have:
@@ -143,22 +142,15 @@ Motion planning asks:
 
 Formally:
 
-```math
-[
-\exists; q(t),; t \in [0,1]
-]
-```
+$$
+\exists\; q(t),\; t \in [0, 1]
+$$
+
 Such that:
 
-```math
-* (q(0) = q_{start})
-```
-```math
-* (q(1) = q_{goal})
-```
-```math
-* (q(t) \in \mathcal{C}_{free}) for all (t)
-```
+* $q(0) = q_{\text{start}}$
+* $q(1) = q_{\text{goal}}$
+* $q(t) \in \mathcal{C}_{\text{free}}$ for all $t \in [0, 1]$
 This is a **connectivity problem**, not an inversion problem.
 
 ---
@@ -216,6 +208,10 @@ Planning *selects* among IK solutions.
 
 Two shoulder sides × two wrist bends × two elbow sides gives **up to eight** branches. Some targets have fewer. At a wrist singularity a free angle is chosen with `wrist_angle=0.0` by default; this returns representatives of the solution family. An unreachable target returns an empty `(0, 6)` array, not eight rows of NaNs. Malformed or nonrigid target matrices raise `ValueError`.
 
+![Eight exact UR5 IK branches in 3D and their joint-angle heatmap](figures/03_ik_branches.png)
+
+*What to notice: all eight 3D arm shapes on the left place the end-effector at the exact same gold-star pose (max FK residual $4.5 \times 10^{-16}\text{ m}$), yet the heatmap on the right shows completely different joint-angle signs across shoulder pan $q_1$, elbow $q_3$, and wrist joints $q_4$–$q_6$.*
+
 The guarantee is numerical agreement with **this URDF model**, not calibration accuracy for a physical arm. Regression tests sample 1,000 in-limit configurations and require every returned branch's FK to agree with the target position and rotation matrix within `1e-9`.
 
 The URDF is loaded once per file path. Its literal joint origins, axes, fixed tool transform and limits supply both solvers; there is no second DH table. `robot.joint_limits()` returns copies of the URDF bounds: five joints span ±6.283185 rad and the elbow spans ±3.141593 rad. The raw IK solver returns one angle representative per geometric branch in `[-π, π)`. Collision capsules use the same chain, with conservative radii derived from the URDF collision bodies.
@@ -232,9 +228,9 @@ if goal is not None:
     assert np.allclose(robot.fk(goal), target, atol=1e-9, rtol=0)
 ```
 
-`IKSolver(robot)` uses this solver by default, filters joint limits, checks collisions in distance order, and returns `None` if no candidate survives. The raw solver separates geometric branch enumeration from those application checks. [Notebook 02](../notebooks/02_ik_solutions.ipynb) displays the branches and their measured FK residuals.
+`IKSolver(robot)` uses this solver by default, filters joint limits, checks collisions in distance order, and returns `None` if no candidate survives. The raw solver separates geometric branch enumeration from those application checks. [Notebook 03](../notebooks/03_ik_solutions.ipynb) displays the branches and their measured FK residuals.
 
-The previous OPW approximation missed one URDF target by 0.57–1.10 m. It and its separate vendor parameter tables were removed by [#33](https://github.com/sshaizkhan/arm-planning-is-not-magic/issues/33). A closed-form formula still needs a matching robot model.
+The previous OPW approximation missed one URDF target by 0.57–1.10 m. It and its separate vendor parameter tables were removed by [#33](https://github.com/autonomics-labs/arm-planning-is-not-magic/issues/33). A closed-form formula still needs a matching robot model.
 
 ```
 Pose goal
@@ -277,6 +273,7 @@ Both are necessary.
 Now that we can:
 
 * Describe configurations (C‑space)
+* Compute link poses and velocities (FK and the Jacobian)
 * Generate goal configurations (IK)
 
 The next missing piece is obvious:
@@ -285,18 +282,41 @@ The next missing piece is obvious:
 
 That is the job of **collision checking**.
 
+## Run it
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb)
+
+```bash
+jupyter notebook notebooks/03_ik_solutions.ipynb   # hands-on branch & residual plots
+python demos/03_ik_goal_meshcat.py                 # browser 3D: IK goal -> plan around obstacles
+python demos/03_ik_goal_meshcat.py --headless      # non-interactive terminal summary
+```
+
+> [!TIP]
+> **Break it.** Every snippet below runs on the real UR5 model and Demo 03's box + sphere scene.
+>
+> 1. **Change:** Call `IKSolver(robot).solve(T_goal, reference_q=q_start)` without `collision_check=robot.in_collision` for a goal near the center box (`[0.4, 0.3, 0.4]`). **Predict:** Since `IKSolver` still returns an exact IK branch (`robot.fk(q) == T_goal`), is that configuration safe for a planner? **Then run:** `python -c "import numpy as np; from core.collision_manager import Box, ShapeCollisionManager, Sphere; from core.pose_utils import IKSolver, make_transform; from core.robot_model import UR5RobotModel; r = UR5RobotModel(); r.set_collision_manager(ShapeCollisionManager(r, [Box([0.4,0,0.4],[0.15,0.15,0.4]), Sphere([0,0.5,0.3],0.1)])); q0 = np.array([0,-1.57,1.05,-1.05,-1.57,0]); T = make_transform([0.4,0.3,0.4], np.eye(3)); q_no = IKSolver(r).solve(T, reference_q=q0); q_ok = IKSolver(r).solve(T, reference_q=q0, collision_check=r.in_collision); print('without check collides:', r.in_collision(q_no), 'with check collides:', r.in_collision(q_ok), 'joint jump [rad]:', round(float(np.linalg.norm(q_no-q_ok)), 3))"` **You should see:** `without check collides: True with check collides: False joint jump [rad]: 5.993` — the nearest IK branch hits the obstacle; passing `collision_check` skips it and picks another exact branch `5.993 rad` away.
+> 2. **Change:** Move a target beyond the UR5's reach (`x = 1.05 m`). **Predict:** Does `URKinematics` return an approximate nearest pose or NaN rows? **Then run:** `python -c "import numpy as np; from core.kinematics.ur_kinematics import URKinematics; from core.pose_utils import IKSolver, make_transform; from core.robot_model import UR5RobotModel; r = UR5RobotModel(); T = make_transform([1.05,0,0.3], np.eye(3)); print('raw:', URKinematics(r.kinematics).inverse_kinematics(T).shape, 'solve:', IKSolver(r).solve(T))"` **You should see:** `raw: (0, 6) solve: None` — unreachable targets fail cleanly with an empty array and `None`.
+> 3. **Change:** Interpolate linearly in joint space between two collision-free IK endpoints straddling Demo 03's center box (`y = -0.25` to `y = +0.25`). **Predict:** Both endpoints are exact and clear—will the straight joint-space segment stay collision-free? **Then run:** `python -c "import numpy as np; from core.collision_manager import Box, ShapeCollisionManager; from core.pose_utils import IKSolver, make_transform; from core.robot_model import UR5RobotModel; r = UR5RobotModel(); r.set_collision_manager(ShapeCollisionManager(r, [Box([0.4,0,0.4],[0.15,0.15,0.4])])); q0 = np.array([0,-1.57,1.05,-1.05,-1.57,0]); qa = IKSolver(r).solve(make_transform([0.35,-0.25,0.35], np.eye(3)), q0, r.in_collision); qb = IKSolver(r).solve(make_transform([0.35,0.25,0.35], np.eye(3)), qa, r.in_collision); hits = sum(r.in_collision((1-t)*qa + t*qb) for t in np.linspace(0,1,21)); print(f'endpoints collide: {r.in_collision(qa)}, {r.in_collision(qb)}; straight-line hits: {hits}/21')"` **You should see:** `endpoints collide: False, False; straight-line hits: 14/21` — two thirds of the naive interpolation clips through the box.
+
+## Check yourself
+
+Edit `select_ik_solution()` in [`exercises/ch03_ik_vs_planning.py`](../exercises/ch03_ik_vs_planning.py) and run the checker:
+
+```bash
+python -m exercises check 03
+```
+
 ## Exercises
 
 1. **Counting IK branches.** Call `URKinematics(robot.kinematics).inverse_kinematics(robot.fk(q))` for several configurations. Which targets have eight branches, and which have fewer? Verify each result with `robot.fk()`. Why do branches merge at a straight elbow or wrist singularity?
 
 2. **Geometric reachability vs application constraints.** Choose a target with several verified branches. Count how many survive a narrower application joint range and a collision check. Can `IKSolver.solve()` return `None` even when raw IK reaches the pose? At a wrist singularity, vary `wrist_angle` and inspect which finite representatives the solver finds.
 
-3. **IK interpolation is not planning.** Take two reachable poses that are close in Cartesian space. Verify the chosen IK branches with the same robot FK, select the nearest by joint distance, and interpolate between them in joint space. Check every interpolated configuration with the robot's `in_collision()` method. Why can the path collide even though both endpoint poses are exact?
+3. **IK interpolation is not planning.** Attach a `ShapeCollisionManager` with a box between two reachable poses that are close in Cartesian space. Verify the chosen IK branches with `robot.fk()`, select the nearest by joint distance, and interpolate between them in joint space. Check every interpolated configuration with `robot.in_collision()`. Why can the path collide even though both endpoint poses are exact?
 
 4. **IK solution selection matters.** A single Cartesian goal can have up to 8 IK solutions for a 6-DOF arm. Write a function that takes a current joint configuration `q_current` and a list of IK solutions, and returns the solution that minimizes joint-space distance to `q_current`. Run it on a demo scene. Does the closest-by-joints solution always correspond to the most intuitive motion?
 
 ---
 
-Continue with:
-
-[Collision Checking](03_collision_checking.md)
+**Previous:** [02 Forward Kinematics and the Jacobian](02_forward_kinematics.md) · **Next:** [04 Collision Checking](04_collision_checking.md)
