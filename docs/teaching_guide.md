@@ -30,6 +30,21 @@ exercises in your own course; please keep the attribution (see [How to cite](#ho
     - three scored challenges compare a student's entry to the repo's reference ("par");
     - every "Break it" box quotes measured numbers that students can reproduce.
 
+## Adopt in an afternoon: the instructor kit
+
+The [instructor kit](../instructor/README.md) has the tooling for running a class. It needs no GitHub Classroom, which
+closed in August 2026.
+
+- **A gradebook:** one private repo per student, created with two commands. Students get feedback on every push. At
+  the deadline, `instructor/classroom.sh collect` grades each repo as of its last push (by GitHub's clock), in a
+  clean copy of the course and a Docker sandbox with no network (student code is untrusted code), and writes
+  `grades.csv`.
+- **Slides:** a Marp deck drafted from any chapter (`tools/teaching_materials.py deck`), with the section text and
+  the answers in the speaker notes, and the chapter's live widgets in the HTML version.
+- **Lab handouts:** a printable two-page A4 sheet per chapter. Students write each prediction before running the
+  experiment, then answer the quiz questions on the back. The answers aren't printed.
+- **The answers story:** what to grade when the solutions are public (below, and in the kit).
+
 ## The course map
 
 The chapters, their times, notebooks and demos are listed once, in the
@@ -100,20 +115,25 @@ and the "Break it" box, and start the exercise.
 **Be aware before you grade:** the reference solutions are public in
 [`exercises/solutions/`](../exercises/solutions) (and `python -m exercises check NN --solutions` runs them). That
 is deliberate for self-learners, but it means a passing exercise proves completion, not understanding. Weight the
-auto-checked part lightly and grade understanding through predictions, explanations and the challenges.
+auto-checked part lightly and grade understanding through predictions, explanations and the challenges. The kit
+explains [why the solutions stay public and what to grade instead](../instructor/README.md#6-the-answers-are-public-what-to-grade).
 
 ### 1. Exercises (auto-graded completion, ~20 %)
 
 Students edit `exercises/chNN_*.py` and run `python -m exercises check NN`. The command exits with **0 when every
 check passes** and 1 otherwise. Untouched stubs are reported as *waiting*, not as errors.
 
-To grade a batch, copy each student's `exercises/chNN_*.py` into a clean clone and run:
+To grade a class, use the kit's grader. It runs the same checker, but only on each student's own exercise files,
+inside a clean copy of the course, so changed checks or test settings in a student's repo don't count:
 
 ```bash
-python -m exercises check NN        # exit code 0 = every check passed; anything else is not a pass
+python tools/grade_class.py --course path/to/course --chapters 05,06 --csv grades.csv submissions/*/
 ```
 
-Use that exit code as the grade. An untouched stub (reported as *waiting*) and a failing check both exit 1.
+A chapter scores full points only when every check passes. An untouched stub (reported as *waiting*) and a failing
+check both score 0. Copied or imported solutions are flagged for a conversation, not penalised. See
+[Grade at the deadline](../instructor/README.md#3-grade-at-the-deadline) for collecting the repos and what the grader
+can and can't detect.
 
 If you need a machine-readable report, pytest can write JUnit XML. Be careful: pytest counts untouched stubs as
 **skipped**, not failed, so it exits 0 for a blank submission. Only count a report as a pass if it shows
@@ -133,7 +153,7 @@ per chapter with three columns:
 - a two-sentence explanation of the gap.
 
 Grade the reasoning, not whether the prediction was right. This is the assignment that the public solutions cannot
-shortcut.
+shortcut. The kit's [lab handouts](../instructor/README.md#5-lab-handouts) are this journal, ready to print.
 
 ### 3. Challenges (~20 %)
 
