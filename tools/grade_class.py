@@ -33,7 +33,7 @@ import tempfile
 import tokenize
 from pathlib import Path
 
-STUDENT_FILE = re.compile(r"ch\d\d_\w+\.py|my_challenges\.py")
+STUDENT_FILE = re.compile(r"ch\d\d_\w+\.py|a\d_\w+\.py|my_challenges\.py")   # chapters, appendix A1, challenges
 RESULT_LINE = re.compile(r"^[✓✗…] ", re.M)
 ALL_PASS = re.compile(r"^✓ All (\d+) checks pass", re.M)
 IMPORTS_REFERENCE = re.compile(r"\bexercises\.solutions\b|from\s+\.solutions\b|\bsolutions\s+import\b")
@@ -169,7 +169,9 @@ def expected_counts(course: Path, chapters: list, timeout: int) -> dict:
 
 def grade(course: Path, student: Path, chapters: list, points: int, timeout: int, counts: dict) -> dict:
     row = {"student": student.name}
-    mine = {nn: next(iter(sorted((course / "exercises").glob(f"ch{nn}_*.py")))) for nn in chapters}
+    # Chapter "05" is ch05_*.py, appendix "A1" is a1_*.py (exercises/__init__.py's CHAPTERS).
+    mine = {nn: next(iter(sorted((course / "exercises").glob(f"{'ch' + nn if nn.isdigit() else nn.lower()}_*.py"))))
+            for nn in chapters}
     # Read every submitted file before any of the student's code runs: a running exercise could rewrite its own file.
     texts = {}
     for nn, ref in mine.items():

@@ -131,6 +131,18 @@ def test_one_chapters_code_cant_forge_the_next_chapters_checks(tmp_path):
     assert "waiting" in row["ch02 result"]
 
 
+def test_the_grader_grades_appendix_a1_from_the_students_own_file(tmp_path):
+    """--chapters A1 used to crash (no ch"A1"_*.py), and a1_*.py was never copied, so every student got the stub."""
+    a1 = "a1_trajectory_optimization.py"
+    students = tmp_path / "students"
+    done = _student(students, "done", extra={f"exercises/{a1}": (ROOT / "exercises" / "solutions" / a1).read_text()})
+    stub = _student(students, "stub")
+    out = tmp_path / "grades.csv"
+    grade_class.main(["--course", str(ROOT), "--chapters", "A1", "--csv", str(out), str(done), str(stub)])
+    rows = {row["student"]: row for row in csv.DictReader(out.open())}
+    assert rows["done"]["chA1"] == "10" and rows["stub"]["chA1"] == "0"
+
+
 def test_the_grader_refuses_a_chapter_without_checks(tmp_path, capsys):
     with pytest.raises(SystemExit):
         grade_class.main(["--course", str(ROOT), "--chapters", "99", "--csv", str(tmp_path / "g.csv"), str(tmp_path)])
