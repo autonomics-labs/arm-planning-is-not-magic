@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [0.7.0] - 2026-12-07
+
+- Releases travel inside the pull request: `python .github/scripts/release.py bump <patch|minor|major>` sets the version and moves the [Unreleased] entries into a version section, the `release-check` job verifies the PR's release box against them, and Post-Merge only tags and publishes a GitHub Release, never pushing to master (#26)
+
+
 ## [0.6.2] - 2026-12-07
 
 - Rewrite README as a runnable learner front page: one-command install, deterministic first example, course map, demo/notebook tables with Colab badges, references and citation; remove false claims and the stale file tree (#50)

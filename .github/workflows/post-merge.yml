@@ -1,20 +1,16 @@
 name: Post-Merge
 
-# Runs after CI passes on master: bumps the version chosen in the merged PR's
-# template checkbox, updates CHANGELOG.md, tags, and publishes a GitHub Release.
-# Logic lives in .github/scripts/post_merge.py (tested in tests/test_post_merge.py).
+# Runs after CI passes on master. The merged PR already carries the version bump and
+# CHANGELOG section (see .github/scripts/release.py and the release-check workflow), so
+# this job only publishes: if the version in pyproject.toml has no tag yet, it builds the
+# sdist and wheel and creates the tag + GitHub Release on the merged commit.
+# It never pushes to master, so master can be protected by a ruleset.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [master]
-  workflow_dispatch:
-    inputs:
-      bump_type:
-        description: 'Version bump type — use for manual retrigger'
-        required: true
-        type: choice
-        options: [patch, minor, major]
+  workflow_dispatch:  # retry publishing the current master version
 
 concurrency:
   group: post-merge
@@ -25,55 +21,46 @@ permissions:
 
 jobs:
   release:
-    name: version bump and release
+    name: tag and release
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: read
+      contents: write  # create the tag and the GitHub Release (tags are not covered by the branch ruleset)
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: master
+          ref: ${{ env.SHA }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
-      - name: Bump version and update CHANGELOG.md
-        id: bump
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MANUAL_BUMP: ${{ inputs.bump_type }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: python .github/scripts/post_merge.py
-
-      - name: Commit, tag, and push
-        if: steps.bump.outputs.version
-        env:
-          VERSION: ${{ steps.bump.outputs.version }}
+      - name: Find an unreleased version
+        id: version
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add pyproject.toml CHANGELOG.md
-          git commit -m "chore: bump version to $VERSION [skip ci]"
-          git pull --rebase origin master
-          git tag "v$VERSION"
-          git push --atomic origin HEAD:master "v$VERSION"
+          version=$(python .github/scripts/release.py version)
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already released; nothing to do."
+          else
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build sdist and wheel
-        if: steps.bump.outputs.version
+        if: steps.version.outputs.version
         run: |
           python -m pip install build
           python -m build
 
-      - name: Create GitHub Release
-        if: steps.bump.outputs.version
+      - name: Create tag and GitHub Release
+        if: steps.version.outputs.version
         env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.bump.outputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v$VERSION" dist/* --verify-tag --title "v$VERSION" \
-            --notes-file "$RUNNER_TEMP/release-notes.md"
+          python .github/scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" dist/* --target "$SHA" --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"

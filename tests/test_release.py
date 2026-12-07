@@ -1,0 +1,124 @@
+"""Tests for the release helper (.github/scripts/release.py).
+
+The version bump travels inside the pull request (so CI never pushes to master),
+CI checks that it matches the PR's checked box, and after merge CI only tags and
+publishes the version that is already in pyproject.toml.
+"""
+
+import importlib.util
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("release", ROOT / ".github" / "scripts" / "release.py")
+release = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(release)
+
+TEMPLATE = (ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text()
+PYPROJECT = '[project]\nname = "x"\nversion = "0.6.2"\n\n[tool.x]\nversion = "9.9.9"\n'
+CHANGELOG = (
+    "# Changelog\n\nIntro.\n\n## [Unreleased]\n\n- Fix A (#1)\n- Add B (#2)\n\n\n"
+    "## [0.6.2] - 2026-12-07\n\n- Old\n"
+)
+
+
+def _check(body, label):
+    return body.replace(f"- [ ] `{label}`", f"- [x] `{label}`")
+
+
+# --- which release does the PR ask for? -------------------------------------
+
+def test_unchecked_template_requests_no_release():
+    assert release.parse_bump(TEMPLATE) is None
+
+
+def test_none_box_requests_no_release():
+    assert release.parse_bump(_check(TEMPLATE, "none")) is None
+
+
+@pytest.mark.parametrize("label", ["patch", "minor", "major"])
+def test_single_checked_box_is_used(label):
+    assert release.parse_bump(_check(TEMPLATE, label)) == label
+
+
+def test_uppercase_x_is_accepted():
+    assert release.parse_bump(TEMPLATE.replace("- [ ] `minor`", "- [X] `minor`")) == "minor"
+
+
+@pytest.mark.parametrize("labels", [("patch", "major"), ("none", "minor")])
+def test_more_than_one_checked_box_is_an_error(labels):
+    body = _check(_check(TEMPLATE, labels[0]), labels[1])
+    with pytest.raises(ValueError, match="more than one"):
+        release.parse_bump(body)
+
+
+def test_empty_body_requests_no_release():
+    assert release.parse_bump("") is None
+    assert release.parse_bump(None) is None
+
+
+# --- version and changelog edits (what `release.py bump` does) --------------
+
+@pytest.mark.parametrize("bump, expected", [("patch", "1.2.4"), ("minor", "1.3.0"), ("major", "2.0.0")])
+def test_semver_bump(bump, expected):
+    assert release.semver_bump("1.2.3", bump) == expected
+
+
+def test_set_version_only_touches_project_version():
+    text = release.set_version(PYPROJECT, "0.7.0")
+    assert release.read_version(text) == "0.7.0"
+    assert 'version = "9.9.9"' in text
+
+
+def test_release_changelog_moves_unreleased_entries_into_a_new_section():
+    out = release.release_changelog(CHANGELOG, "0.7.0", "2026-12-08")
+    assert out.index("## [Unreleased]") < out.index("## [0.7.0] - 2026-12-08") < out.index("## [0.6.2]")
+    assert release.changelog_section(out, "0.7.0") == "- Fix A (#1)\n- Add B (#2)"
+    assert release.changelog_section(out, "Unreleased") is None, "Unreleased starts empty again"
+    assert out.startswith("# Changelog\n\nIntro.\n\n")
+
+
+def test_release_changelog_refuses_an_empty_unreleased_section():
+    empty = "# Changelog\n\n## [Unreleased]\n\n\n## [0.6.2] - 2026-12-07\n\n- Old\n"
+    with pytest.raises(ValueError, match="Unreleased"):
+        release.release_changelog(empty, "0.7.0", "2026-12-08")
+
+
+def test_template_tells_contributors_how_to_bump():
+    assert "release.py bump" in TEMPLATE
+    assert re.search(r"- \[ \] `none`", TEMPLATE)
+
+
+# --- the CI check on every pull request ---------------------------------------
+
+def _bumped(version):
+    return release.set_version(PYPROJECT, version), release.release_changelog(CHANGELOG, version, "2026-12-08")
+
+
+def test_check_passes_for_a_matching_bump():
+    head_pyproject, head_changelog = _bumped("0.7.0")
+    assert release.check(_check(TEMPLATE, "minor"), PYPROJECT, head_pyproject, head_changelog) == []
+
+
+def test_check_passes_when_no_release_and_version_unchanged():
+    assert release.check(TEMPLATE, PYPROJECT, PYPROJECT, CHANGELOG) == []
+
+
+@pytest.mark.parametrize("body_label, head_version, problem", [
+    ("minor", "0.6.2", "pyproject.toml"),        # box checked, bump forgotten
+    ("minor", "0.6.3", "pyproject.toml"),        # wrong kind of bump
+    (None, "0.7.0", "no version box"),           # version bumped without a box
+])
+def test_check_reports_mismatches(body_label, head_version, problem):
+    body = _check(TEMPLATE, body_label) if body_label else TEMPLATE
+    head_pyproject = release.set_version(PYPROJECT, head_version)
+    problems = release.check(body, PYPROJECT, head_pyproject, CHANGELOG)
+    assert any(problem in p for p in problems), problems
+
+
+def test_check_requires_a_changelog_section_for_the_new_version():
+    head_pyproject = release.set_version(PYPROJECT, "0.7.0")
+    problems = release.check(_check(TEMPLATE, "minor"), PYPROJECT, head_pyproject, CHANGELOG)
+    assert any("CHANGELOG.md" in p for p in problems), problems

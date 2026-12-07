@@ -2,21 +2,22 @@
 
 <!-- Describe what this PR does and why -->
 
-## Type
+## Release
 
-<!-- Choose ONE -->
+<!-- Choose ONE. For a version bump, also run this in your branch and commit the result:
+       python .github/scripts/release.py bump <patch|minor|major>
+     It sets the version in pyproject.toml and moves the [Unreleased] entries of CHANGELOG.md
+     into a new version section. The `release-check` CI job verifies that this box matches those files.
+     After merge, CI tags that version and publishes a GitHub Release; it never pushes to master. -->
+- [ ] `none` — no release yet (changelog entries stay under [Unreleased])
 - [ ] `patch` — bug fix / internal change (0.1.0 → 0.1.1)
 - [ ] `minor` — new feature, backwards-compatible (0.1.0 → 0.2.0)
 - [ ] `major` — breaking change (0.1.0 → 1.0.0)
 
 ## Changelog
 
-<!-- Summarize your changes. CI will extract these entries and append them
-     to CHANGELOG.md on merge. Leave the block empty and the job will skip. -->
-
-```changelog
--
-```
+<!-- Add one bullet per change under `## [Unreleased]` in CHANGELOG.md, e.g.
+     - Fix TOPP-RA stopping at every waypoint (#43) -->
 
 ## Testing
 
