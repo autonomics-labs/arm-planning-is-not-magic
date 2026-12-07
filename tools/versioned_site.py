@@ -273,6 +273,18 @@ def _run_engine(engine: str, cfg: Path, out_dir: Path, work_dir: Path) -> None:
                 shutil.move(str(backup), str(z_out))
 
 
+def _todays_theme(repo: Path, snap: Path) -> None:
+    """Give a release's snapshot today's theme pieces, so every version looks and behaves like the current site: the
+    whole overrides/ folder (the outdated-version banner) for a tag from before the Zensical switch, and in every case
+    today's repository link, which fetches nothing from api.github.com (a page asks no other server for anything)."""
+    if not (snap / "overrides").exists() and (repo / "overrides").is_dir():
+        shutil.copytree(repo / "overrides", snap / "overrides")
+    source_link = repo / "overrides" / "partials" / "source.html"
+    if source_link.is_file() and (snap / "overrides").is_dir():
+        (snap / "overrides" / "partials").mkdir(exist_ok=True)
+        shutil.copy2(source_link, snap / "overrides" / "partials" / "source.html")
+
+
 def build_version(
     target: dict,
     *,
@@ -306,8 +318,8 @@ def build_version(
         if widgets_dir and widgets_dir.is_dir() and not (snap_widgets / "widgets.js").exists():
             shutil.copytree(widgets_dir, snap_widgets, dirs_exist_ok=True)
         pre_e1 = _run_site_prep(snap, target["link_ref"], fallback_prep=fallback_prep, engine=engine)
-        if engine == "zensical" and not (snap / "overrides").exists() and (repo / "overrides").is_dir():
-            shutil.copytree(repo / "overrides", snap / "overrides")    # a tag from before the switch: today's banner
+        if engine == "zensical":
+            _todays_theme(repo, snap)
         cfg_path = snap / "mkdocs.versioned.yml"
         prepare_config(snap / "mkdocs.yml", cfg_path, target["version"], site_url_base=site_url_base, pre_e1=pre_e1,
                        engine=engine)

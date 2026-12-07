@@ -214,3 +214,66 @@ def test_edit_this_page_opens_the_file_the_page_is_made_from(page_src, expected)
 def test_a_notebook_page_has_no_edit_button():
     out = post.edit_links("<article>" + _edit_button("notebooks/01_configuration_space.md") + "<p>x</p></article>")
     assert out == "<article><p>x</p></article>"
+
+
+# --- badges: local SVGs on the site, so no page asks another server for anything (docs/privacy.md) -----------
+@pytest.mark.parametrize("url, name, label, message", [
+    ("https://colab.research.google.com/assets/colab-badge.svg", "colab.svg", "Open in", "Colab"),
+    ("https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic", "release.svg", "release", "v1.3.0"),
+    ("https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml/badge.svg?branch=master",
+     "ci.svg", "CI", "GitHub Actions"),
+    ("https://img.shields.io/badge/license-MIT-green", "license-mit.svg", "license", "MIT"),
+    ("https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue",
+     "python-3-10-3-11-3-12-3-13.svg", "python", "3.10 | 3.11 | 3.12 | 3.13"),
+    ("https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white",
+     "run-in-your-browser-beta.svg", "run in your browser", "beta"),
+    ("https://img.shields.io/badge/a--b__c-d-red", "a-b-c-d.svg", "a-b_c", "d"),            # shields' escapes
+])
+def test_each_remote_badge_has_a_local_copy(url, name, label, message):
+    assert prep.badge_for(url, "1.3.0")[:3] == (name, label, message)
+
+
+def test_badges_are_rewritten_relative_to_each_page_and_written_once():
+    badges = {}
+    page = "[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/x)"
+    assert prep.localize_badges(page, "index.md", "1.3.0", badges) == \
+        "[![Open in Colab](assets/badges/colab.svg)](https://colab.research.google.com/x)"   # the link stays
+    nested = prep.localize_badges(page, "notebooks/01_configuration_space.md", "1.3.0", badges)
+    assert "](../assets/badges/colab.svg)" in nested
+    html = '<img src="https://img.shields.io/badge/license-MIT-green" alt="License">'
+    assert prep.localize_badges(html, "index.md", "1.3.0", badges) == '<img src="assets/badges/license-mit.svg" alt="License">'
+    assert sorted(badges) == ["colab.svg", "license-mit.svg"]
+
+
+def test_an_off_site_image_that_isnt_a_known_badge_fails_the_build():
+    with pytest.raises(ValueError, match="off-site image https://example.com/pic.png"):
+        prep.localize_badges("![pic](https://example.com/pic.png)", "index.md", "1.3.0", {})
+    with pytest.raises(ValueError, match="off-site image"):
+        prep.localize_badges("![dynamic](https://img.shields.io/github/stars/x/y)", "index.md", "1.3.0", {})
+
+
+def test_a_badge_svg_is_valid_named_and_readable():
+    import xml.etree.ElementTree as ET
+    svg = prep.badge_svg("run in your browser", "beta", "F37726")
+    root = ET.fromstring(svg)
+    assert root.get("role") == "img" and root.get("aria-label") == "run in your browser: beta"
+    texts = root.findall(".//{http://www.w3.org/2000/svg}text")
+    assert [t.text for t in texts] == ["run in your browser", "beta"]
+    assert texts[1].get("fill") == "#1b1f23"          # dark on orange reads better than white (WCAG contrast)
+    assert prep.badge_svg("x", "y", "blue") == prep.badge_svg("x", "y", "#007ec6")   # names are shields' colours
+
+
+def test_the_release_badge_shows_the_version_being_built(tmp_path):
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "1.4.0"\n', encoding="utf-8")
+    assert prep._version(tmp_path) == "1.4.0"
+
+
+def test_prepared_pages_reference_no_off_site_image(tmp_path):
+    pytest.importorskip("nbconvert")
+    import re
+    out = prep.prepare(tmp_path / "site-src")
+    for page in out.rglob("*.md"):
+        if page.relative_to(out).as_posix().startswith("assets/"):
+            continue
+        assert not re.search(r"!\[[^\]]*\]\(https?://|<img\b[^>]*\bsrc=\"https?://", page.read_text()), page
+    assert (out / prep.BADGE_DIR / "release.svg").exists()

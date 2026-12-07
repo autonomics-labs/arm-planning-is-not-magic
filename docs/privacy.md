@@ -7,11 +7,11 @@
 - **No cookies, no analytics, no ads.** We don't count you, follow you between pages, or build a profile.
 - **Your choices stay in your browser.** The light/dark switch is remembered in your browser's local storage, on your
   device only. Search runs entirely in your browser, from a file this site serves.
-- **Some images come from other servers:** the Open-in-Colab and "Run in your browser" badges on chapter pages
-  (`colab.research.google.com`, `img.shields.io`),
-  the status badges on the home page (`img.shields.io`, `github.com`), and the repository box's star and fork counts
-  (`api.github.com`). Your browser fetches them like any image, so those servers see your IP address. Everything else
-  (pages, figures, widgets, the KaTeX maths fonts) comes from this site.
+- **Everything comes from this site.** Pages, figures, widgets, the KaTeX maths fonts and the badges are all served
+  from here: reading a page sends no request to any other server, so no other server sees your IP address. (The
+  badges are copies made when the site is built; the release badge shows the version this site was built from, and
+  the repository link in the header doesn't fetch star or fork counts. The README on GitHub shows the live ones.) The
+  site's own check fails the build if a page ever asks another server for anything.
 - **The host keeps server logs.** The site is hosted on GitHub Pages. GitHub, not us, keeps request logs (including IP
   addresses) as described in the [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
   We have no access to them.

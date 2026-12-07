@@ -184,6 +184,18 @@ def deep_link_problems(site_dir: Path) -> list:
     return problems
 
 
+def _own_files_only(base: str, errors: list):
+    """A route handler that lets this site's files through and refuses, and records, anything else. (One parameter:
+    Playwright calls a handler with a second, the request, when it declares two.)"""
+    def handler(route):
+        if route.request.url.startswith(base):
+            route.continue_()
+        else:
+            errors.append(f"off-site request: {route.request.url}")
+            route.abort()
+    return handler
+
+
 def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -> list:
     # Imported here, so frozen_versions() can be tested without a browser.
     from playwright.sync_api import sync_playwright
@@ -203,12 +215,10 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                 url = base if rel == "." else f"{base}{rel}/"
                 page = browser.new_page(viewport={"width": 1200, "height": 900})
                 errors = []
-                # Only this site's own files are fetched, and only they count. Third-party calls (badges, the
-                # theme's GitHub stats, which GitHub rate-limits) used to load too, and one slow answer held
-                # "networkidle" open until goto timed out on the home page (Pages run 47916926317). A page that
-                # needs a third-party script still fails, with an exception; failures are reported by URL below.
-                page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base)
-                           else route.abort())
+                # A page makes no request to another server (docs/privacy.md): badges are local SVGs and the
+                # repository link fetches no stats. Any off-site request is a failure, and it is refused, so a slow
+                # third party can't hold "networkidle" open either (Pages run 47916926317 timed out that way).
+                page.route("**/*", _own_files_only(base, errors))
                 page.on("console", lambda msg: msg.type == "error"
                         and not msg.text.startswith("Failed to load resource")
                         and errors.append(f"console: {msg.text}"))
