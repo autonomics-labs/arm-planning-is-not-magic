@@ -298,3 +298,41 @@ def test_an_off_site_srcset_fails_and_links_stay_links():
     for page in ("[docs][d]\n\n[d]: https://docs.example.com/page", "[a](https://example.com/x.png)",
                  "Write `src=\"https://example.com\"` in prose."):
         assert prep.localize_badges(page, "index.md", "1.3.0", {}) == page
+
+
+def test_a_formula_that_becomes_too_wide_after_load_is_reachable_by_keyboard(tmp_path):
+    """KaTeX renders formulas, and their fonts arrive, after a11y.js first measures the page: a display formula that
+    only overflows then must still get its tabindex (WCAG 2.1.1). The site's axe gate caught this once, by chance."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import Error, sync_playwright
+
+    tools = Path(__file__).resolve().parents[1] / "tools"
+    import sys
+    sys.path.insert(0, str(tools))
+    from static_server import serve
+
+    root = Path(__file__).resolve().parents[1]
+    (tmp_path / "a11y.js").write_text((root / "docs" / "assets" / "javascripts" / "a11y.js").read_text(encoding="utf-8"),
+                                      encoding="utf-8")
+    (tmp_path / "index.html").write_text(
+        "<!doctype html><html lang='en'><head><title>t</title><style>article{width:300px}"
+        ".katex-display{display:block;overflow-x:auto}</style></head><body><article class='md-typeset'><p>text</p>"
+        "</article><script src='a11y.js'></script></body></html>", encoding="utf-8")
+    server, base = serve(tmp_path)
+    try:
+        with sync_playwright() as pw:
+            try:
+                browser = pw.chromium.launch()
+            except Error as error:
+                pytest.skip(f"no headless Chromium: {error}")
+            page = browser.new_page()
+            page.goto(base, wait_until="load")
+            page.wait_for_timeout(100)                       # a11y.js has measured: nothing overflows yet
+            page.evaluate("""() => { const a = document.createElement('div'); a.className = 'arithmatex';
+                a.innerHTML = '<span class="katex-display"><span style="display:inline-block;width:900px">x</span></span>';
+                document.querySelector('article').appendChild(a); }""")
+            page.wait_for_timeout(300)
+            assert page.evaluate("document.querySelector('.katex-display').getAttribute('tabindex')") == "0"
+            browser.close()
+    finally:
+        server.shutdown()

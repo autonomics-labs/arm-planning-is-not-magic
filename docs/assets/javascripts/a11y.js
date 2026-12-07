@@ -37,3 +37,12 @@ fixThemeNodes();
 if (typeof document$ !== "undefined") document$.subscribe(() => setTimeout(a11yFixes, 0));
 else document.addEventListener("DOMContentLoaded", a11yFixes);
 window.addEventListener("resize", a11yFixes);
+// Math and code can become too wide after the page loads: KaTeX renders formulas, and the maths fonts arrive later
+// than the first measurement. Measure again then (at most once a frame), or a formula that only overflows once its
+// fonts load is never reachable by keyboard.
+let a11yFrame = null;
+const a11yLater = () => {
+  if (a11yFrame === null) a11yFrame = requestAnimationFrame(() => { a11yFrame = null; a11yFixes(); });
+};
+new MutationObserver(a11yLater).observe(document.documentElement, { childList: true, subtree: true });
+if (document.fonts) document.fonts.ready.then(a11yLater);
