@@ -5,8 +5,7 @@
 > if you only follow the course, nothing changes for you.
 
 2.0.0 will remove only names that were deprecated in 1.1.0. If your own scripts use them, switch to the replacement
-now, or pin 1.x: `pip install "arm-planning-is-not-magic>=1.1,<2.0"` (or `git checkout v1.1.1`). The full guide, with
-search-and-replace recipes, arrives with 2.0.
+now, or stay on a 1.x release tag (for example `git checkout v1.2.0`). The full guide arrives with 2.0.
 
 **Find them in your code:**
 
