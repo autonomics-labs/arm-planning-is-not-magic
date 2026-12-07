@@ -8,13 +8,16 @@ Demonstrates:
 3. Logging collision detections
 """
 
+import argparse
+import os
+
 import numpy as np
 
 from core.collision_manager import Box, Cylinder, ShapeCollisionManager, Sphere
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners import OMPLPlanner
+from planners import OMPL_AVAILABLE, ScratchPlanner
 
 
 def add_collision_objects_at_pose(collision_manager, robot, q, create_collision=True):
@@ -108,13 +111,18 @@ def add_collision_objects_along_path(collision_manager, robot, path, num_obstacl
 
 def main():
     """Main demo function."""
+    parser = argparse.ArgumentParser(description="Collision-aware planning demo")
+    parser.add_argument("--headless", action="store_true", help="Run non-interactively")
+    args = parser.parse_args()
+    _ = args.headless or bool(os.environ.get("HEADLESS"))
+
     print("=" * 80)
     print("COLLISION-AWARE PLANNING DEMO")
     print("=" * 80)
 
     # Setup robot
     print("\n1. Setting up robot...")
-    robot = UR5RobotModel(use_opw=True)
+    robot = UR5RobotModel()
     state_space = JointStateSpace(robot)
 
     # Setup collision manager
@@ -122,9 +130,9 @@ def main():
     collision_manager = ShapeCollisionManager(robot)
     robot.set_collision_manager(collision_manager)
 
-    # Define start and goal
+    # Define start and goal (above-floor, self-collision-free poses)
     print("\n3. Defining start and goal configurations...")
-    q_start = np.array([0.0, 0.927747217, 0.0, 0.642, 0.0, 0.0])
+    q_start = np.array([0.0, -1.2, 1.2, -1.57, -1.57, 0.0])
     q_goal = np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])
 
     print(f"   Start: {q_start}")
@@ -186,7 +194,12 @@ def main():
     temp_shapes = collision_manager.shapes.copy()
     collision_manager.clear_shapes()
 
-    planner = OMPLPlanner(state_space, "RRT-Connect", step_size=0.1)
+    if OMPL_AVAILABLE:
+        from planners import OMPLPlanner
+
+        planner = OMPLPlanner(state_space, "RRT-Connect", step_size=0.1)
+    else:
+        planner = ScratchPlanner(state_space, "RRT-Connect", seed=1)
     path = planner.plan(q_start, q_goal, timeout=5.0)
 
     if path is None:

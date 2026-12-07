@@ -62,17 +62,40 @@ PLANNERS: Dict[str, Any] = {
 
 ## How to Add a New Collision Shape
 
-1. Subclass `CollisionShape`, implement `check_point(point)` and `get_type()`.
-2. See `Box`, `Sphere`, `Cylinder` in `core/collision_manager.py` for reference.
+Collision checking asks one question: *is a capsule axis (segment) closer to the shape than the capsule's
+radius?* (See `docs/03_collision_checking.md` §4.3.) A new **convex** shape only has to say how far points are:
+
+1. Subclass `CollisionShape` and implement `distance_to_points(points)`: distance from each point
+   (array `(..., 3)`) to the solid shape, `0` inside. That is enough. The default `segment_distances`
+   searches along each link for the closest point, so a link touched in its middle is still caught.
+2. Recommended: implement `bounds()` -> `(lowest corner, highest corner)` of an enclosing box, so the
+   broadphase can skip the shape when it is far from the arm.
+3. Optional, for speed: override the classmethod `segment_distances(shapes, p1, p2, max_distance)` with an
+   exact closed form that handles all shapes of your type at once (see `Sphere` and `Box`).
+4. Add a test that compares your distances with dense sampling along random segments (see
+   `test_segment_distances_match_dense_sampling` in `tests/test_collision_manager.py`).
 
 ```python
-class Capsule(CollisionShape):
-    def check_point(self, point: np.ndarray) -> bool:
-        ...
+class Pole(CollisionShape):
+    """Vertical capsule obstacle: a segment from bottom to top, inflated by radius."""
 
-    def get_type(self) -> str:
-        return "capsule"
+    def __init__(self, bottom, top, radius):
+        self.bottom, self.top = np.asarray(bottom, float), np.asarray(top, float)
+        self.radius = float(radius)
+
+    def distance_to_points(self, points):
+        axis = self.top - self.bottom
+        t = np.clip(((points - self.bottom) @ axis) / (axis @ axis), 0.0, 1.0)
+        closest = self.bottom + t[..., None] * axis
+        return np.maximum(np.linalg.norm(points - closest, axis=-1) - self.radius, 0.0)
+
+    def bounds(self):
+        low, high = np.minimum(self.bottom, self.top), np.maximum(self.bottom, self.top)
+        return low - self.radius, high + self.radius
 ```
+
+Do not test only the link end points (`check_point` at each joint): an obstacle touching the middle of a
+long link is missed that way.
 
 ## Code Style
 

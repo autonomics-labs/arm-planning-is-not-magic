@@ -6,14 +6,16 @@ planner shares the exact same setup:
 1. Build an OMPL RealVectorStateSpace from joint limits
 2. Attach a StateValidityChecker delegating to JointStateSpace.is_valid
 3. Instantiate the requested algorithm from PLANNERS
-4. Solve (optionally seeded via ompl.util.RNG.setSeed) and extract the path
+4. Solve (optionally seeded once per process via ``ompl.util.RNG.setSeed``) and extract the path
 """
 
-import time
 import warnings
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
+
+from planners.benchmark import benchmark, print_comparison_table  # noqa: F401
+from planners.scratch import compute_path_length  # noqa: F401
 
 try:
     from ompl import base as ob  # type: ignore
@@ -62,6 +64,11 @@ class _StateValidityChecker(ob.StateValidityChecker):
         return bool(self._state_space.is_valid(q))
 
 
+# OMPL initializes a process-wide master RNG once on first use and ignores any
+# subsequent ompl.util.RNG.setSeed() call in the same process.
+_OMPL_RNG_LOCKED = False
+
+
 class OMPLPlanner:
     """Data-driven wrapper around OMPL's geometric motion planners."""
 
@@ -79,7 +86,10 @@ class OMPLPlanner:
             state_space: JointStateSpace instance
             algorithm: Key in PLANNERS (e.g. "RRT", "RRT-Connect", "RRT*", "PRM", "KPIECE1", "BKPIECE1")
             step_size: Optional max extension step size in radians
-            seed: Optional RNG seed passed to ompl.util.RNG.setSeed before planning
+            seed: Optional process-wide seed for ``ompl.util.RNG.setSeed``.
+                OMPL only honours ``setSeed`` before the first planner/RNG runs in
+                a process; subsequent seeded calls in the same process warn and run
+                without re-seeding. Use ``ScratchPlanner`` for isolated per-run seeds.
         """
         if algorithm not in PLANNERS:
             raise ValueError(
@@ -150,8 +160,19 @@ class OMPLPlanner:
         Returns:
             List of joint configurations, or None if no exact solution was found
         """
+        global _OMPL_RNG_LOCKED
         if self.seed is not None:
-            ou.RNG.setSeed(self.seed)
+            if not _OMPL_RNG_LOCKED:
+                ou.RNG.setSeed(self.seed)
+            else:
+                warnings.warn(
+                    "OMPL honours ompl.util.RNG.setSeed() only once per process; "
+                    "subsequent in-process runs are not deterministically re-seeded. "
+                    "Use a fresh subprocess or ScratchPlanner for independent per-run seeds.",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+        _OMPL_RNG_LOCKED = True
 
         si = self._build_space_information()
 
@@ -179,150 +200,3 @@ class OMPLPlanner:
             np.array([state[i] for i in range(self.dim)])
             for state in path_geometric.getStates()
         ]
-
-
-def compute_path_length(path: Optional[List[np.ndarray]]) -> float:
-    """Compute total Euclidean joint-space length of a waypoint path."""
-    if path is None or len(path) < 2:
-        return 0.0
-    return float(sum(np.linalg.norm(path[i + 1] - path[i]) for i in range(len(path) - 1)))
-
-
-def benchmark(
-    state_space,
-    q_start: np.ndarray,
-    q_goal: np.ndarray,
-    planners: Optional[Iterable[str]] = None,
-    n_runs: int = 10,
-    timeout: float = 2.0,
-    seed: Optional[int] = 1,
-    step_size: Optional[float] = 0.1,
-    planner_kwargs: Optional[Dict[str, Dict[str, Any]]] = None,
-    postprocess: Optional[Callable[[List[np.ndarray]], List[np.ndarray]]] = None,
-    parameterizer: Optional[Any] = None,
-) -> Dict[str, Dict[str, Any]]:
-    """
-    Benchmark OMPL planners across repeated seeded runs.
-
-    Returns per-algorithm summary metrics (success rate, median and IQR of
-    planning time and path length) plus a representative path/trajectory for
-    visualization.
-    """
-    names = list(planners) if planners is not None else list(PLANNERS)
-    per_planner_kwargs = planner_kwargs or {}
-    results: Dict[str, Dict[str, Any]] = {}
-
-    for name in names:
-        extra = per_planner_kwargs.get(name, {})
-        run_timeout = float(extra.get("timeout", timeout))
-        run_step = extra.get("step_size", step_size)
-        runs = []
-
-        for run_idx in range(n_runs):
-            run_seed = None if seed is None else seed + run_idx
-            planner = OMPLPlanner(
-                state_space,
-                algorithm=name,
-                step_size=run_step,
-                seed=run_seed,
-            )
-            t0 = time.perf_counter()
-            path = planner.plan(q_start, q_goal, timeout=run_timeout)
-            elapsed = time.perf_counter() - t0
-
-            if path is None:
-                runs.append({
-                    "success": False,
-                    "planning_time": elapsed,
-                    "path_length": 0.0,
-                    "num_waypoints": 0,
-                    "path": None,
-                    "duration": 0.0,
-                    "trajectory": None,
-                    "timestamps": None,
-                    "error": None,
-                })
-                continue
-
-            if postprocess is not None:
-                path = postprocess(path)
-
-            length = compute_path_length(path)
-            timestamps = trajectory = None
-            duration = 0.0
-            error = None
-            if parameterizer is not None:
-                try:
-                    timestamps, trajectory = parameterizer.compute(path)
-                    duration = float(timestamps[-1]) if len(timestamps) > 0 else 0.0
-                except Exception as exc:
-                    error = f"{type(exc).__name__}: {exc}"
-                    warnings.warn(
-                        f"Time parameterization failed for planner {name!r}: {error}",
-                        RuntimeWarning,
-                        stacklevel=2,
-                    )
-                    timestamps = trajectory = None
-                    duration = 0.0
-
-            runs.append({
-                "success": True,
-                "planning_time": elapsed,
-                "path_length": length,
-                "num_waypoints": len(path),
-                "path": path,
-                "duration": duration,
-                "trajectory": trajectory,
-                "timestamps": timestamps,
-                "error": error,
-            })
-
-        ok = [r for r in runs if r["success"]]
-        n_ok = len(ok)
-        if n_ok > 0:
-            times = np.array([r["planning_time"] for r in ok])
-            lengths = np.array([r["path_length"] for r in ok])
-            waypoints = np.array([r["num_waypoints"] for r in ok])
-            durations = np.array([r["duration"] for r in ok])
-            t_q25, t_med, t_q75 = np.percentile(times, [25, 50, 75])
-            l_q25, l_med, l_q75 = np.percentile(lengths, [25, 50, 75])
-            d_q25, d_med, d_q75 = np.percentile(durations, [25, 50, 75])
-            # Pick the median-time successful run as the representative path
-            rep = sorted(ok, key=lambda r: r["planning_time"])[n_ok // 2]
-        else:
-            t_med = float(np.median([r["planning_time"] for r in runs])) if runs else 0.0
-            t_q25 = t_q75 = t_med
-            l_med = l_q25 = l_q75 = 0.0
-            d_med = d_q25 = d_q75 = 0.0
-            waypoints = np.array([0])
-            rep = runs[0] if runs else {
-                "path": None,
-                "trajectory": None,
-                "timestamps": None,
-            }
-
-        results[name] = {
-            "success": n_ok > 0,
-            "n_success": n_ok,
-            "n_runs": n_runs,
-            "success_rate": n_ok / n_runs if n_runs > 0 else 0.0,
-            "time_median": float(t_med),
-            "time_iqr": float(t_q75 - t_q25),
-            "length_median": float(l_med),
-            "length_iqr": float(l_q75 - l_q25),
-            "waypoints_median": int(np.median(waypoints)),
-            "duration_median": float(d_med),
-            "duration_iqr": float(d_q75 - d_q25),
-            # Compatibility fields for single-run visualizers
-            "planning_time": float(t_med),
-            "path_length": float(l_med),
-            "num_waypoints": int(np.median(waypoints)),
-            "trajectory_duration": float(d_med),
-            "duration": float(d_med),
-            "path": rep["path"],
-            "trajectory": rep["trajectory"],
-            "timestamps": rep["timestamps"],
-            "runs": runs,
-        }
-
-    return results

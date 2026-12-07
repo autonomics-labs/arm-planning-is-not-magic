@@ -1,14 +1,6 @@
-"""Kinematics implementations for robot arms.
+"""Forward and analytical inverse kinematics for the same UR joint chain."""
 
-This module provides:
-- OPWKinematics: Closed-form IK for 6DOF industrial robots
-- OPWParameters: Robot-specific kinematic parameters
-"""
+from core.kinematics.ur_kinematics import URKinematics
+from core.kinematics.urdf_kinematics import URDFKinematics
 
-from core.kinematics.opw import OPWKinematics
-from core.kinematics.opw_parameters import OPWParameters
-
-__all__ = [
-    "OPWKinematics",
-    "OPWParameters",
-]
+__all__ = ["URKinematics", "URDFKinematics"]

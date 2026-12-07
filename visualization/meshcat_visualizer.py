@@ -8,7 +8,13 @@ Requirements:
     yourdfpy>=0.0.53
 """
 
+import atexit
+import os
+import signal
+import subprocess
+import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -44,8 +50,9 @@ def _cylinder_align() -> np.ndarray:
 
 def get_default_ur5_urdf() -> Optional[str]:
     """Return path to the bundled UR5 URDF, or None if not found."""
-    urdf = Path(__file__).parent.parent / "robots" / "ur5" / "ur5.urdf"
-    return str(urdf) if urdf.exists() else None
+    from core.kinematics.urdf_kinematics import DEFAULT_URDF_PATH
+
+    return str(DEFAULT_URDF_PATH) if DEFAULT_URDF_PATH.exists() else None
 
 
 _DEFAULT_LINK_COLORS = [
@@ -60,12 +67,44 @@ _DEFAULT_LINK_COLORS = [
 ]
 
 
+_LIVE_VISUALIZERS: "weakref.WeakSet[MeshcatVisualizer]" = weakref.WeakSet()
+_SIGTERM_INSTALLED = False
+
+
+def _cleanup_live_visualizers() -> None:
+    """Close every still-open MeshcatVisualizer on interpreter shutdown or signal."""
+    for viz in list(_LIVE_VISUALIZERS):
+        try:
+            viz.close()
+        except Exception:
+            pass
+
+
+atexit.register(_cleanup_live_visualizers)
+
+
+def _install_sigterm_handler() -> None:
+    """Ensure SIGTERM reaps owned meshcat server children instead of orphaning them."""
+    global _SIGTERM_INSTALLED
+    if _SIGTERM_INSTALLED or threading.current_thread() is not threading.main_thread():
+        return
+    if signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
+        return
+    _SIGTERM_INSTALLED = True
+
+    def _on_sigterm(signum, _frame):
+        _cleanup_live_visualizers()
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    signal.signal(signal.SIGTERM, _on_sigterm)
+
+
 class MeshcatVisualizer:
     """
     Browser-based 3D visualizer for robot arm trajectories using meshcat.
 
     Opens a local web server; navigate to the printed URL in any browser.
-    Drop-in API replacement for PyBulletVisualizer (no collision checking).
     """
 
     def __init__(
@@ -74,19 +113,27 @@ class MeshcatVisualizer:
         open_browser: bool = True,
         zmq_url: Optional[str] = None,
         base_position: Tuple[float, float, float] = (0, 0, 0),
+        fk: Optional[object] = None,
     ):
         if not MESHCAT_AVAILABLE:
             raise ImportError("meshcat is not installed. Install with: pip install meshcat")
         if not YOURDFPY_AVAILABLE:
             raise ImportError("yourdfpy is not installed. Install with: pip install yourdfpy")
 
+        self._closed = False
+        self._viz = None
         self.base_position = np.array(base_position)
         self._path_object_paths: List[str] = []
         self._obstacle_count: Dict[str, int] = {"box": 0, "sphere": 0, "cylinder": 0, "marker": 0, "text": 0}
         self._last_ee_pos = np.zeros(3)
         self._last_ee_rot = np.eye(3)
 
+        # Note: upstream meshcat spawns zmqserver with start_new_session=True (and Tornado
+        # listening on all interfaces without a host option), so we track live instances
+        # and reap window.server_proc on close(), context exit, atexit, and SIGTERM.
         self._viz = meshcat.Visualizer(zmq_url) if zmq_url else meshcat.Visualizer()
+        _LIVE_VISUALIZERS.add(self)
+        _install_sigterm_handler()
         if open_browser:
             self._viz.open()
         print(f"Meshcat running at: {self._viz.url()}")
@@ -111,7 +158,14 @@ class MeshcatVisualizer:
         self._viz["ground/plane"].set_transform(tf.translation_matrix([0, 0, -0.0025]))
 
         from core.kinematics.urdf_kinematics import URDFKinematics
-        self._fk = URDFKinematics()
+
+        if fk is not None:
+            self._fk = fk
+        elif Path(urdf_path).exists():
+            self._fk = URDFKinematics(urdf_path)
+        else:
+            # Test mocks may pass a placeholder path such as "fake.urdf".
+            self._fk = URDFKinematics()
 
         self.set_joint_positions(np.zeros(6))
 
@@ -478,8 +532,30 @@ class MeshcatVisualizer:
         return self._viz.url()
 
     def close(self):
-        """Stop the meshcat server (no-op; GC handles cleanup)."""
-        pass
+        """Stop the owned meshcat zmqserver subprocess and close the ZMQ socket."""
+        if getattr(self, "_closed", True):
+            return
+        self._closed = True
+        window = getattr(getattr(self, "_viz", None), "window", None)
+        if window is None:
+            return
+        zmq_socket = getattr(window, "zmq_socket", None)
+        if zmq_socket is not None:
+            try:
+                zmq_socket.close(linger=0)
+            except Exception:
+                pass
+        proc = getattr(window, "server_proc", None)
+        if isinstance(proc, subprocess.Popen) and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=1)
+
+    def __del__(self):
+        self.close()
 
     def __enter__(self):
         return self

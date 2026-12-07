@@ -158,13 +158,17 @@ def transform_to_pose(T: np.ndarray) -> tuple:
 class IKSolver:
     """Wrapper for inverse kinematics solving with solution selection."""
 
-    def __init__(self, robot, ik_solver):
+    def __init__(self, robot, ik_solver=None):
         """
         Args:
             robot: Robot model with joint_limits() method
-            ik_solver: IK solver with an inverse_kinematics() method
+            ik_solver: Optional candidate solver for another robot or a test.
+                The default UR solver shares robot.kinematics with FK.
         """
         self.robot = robot
+        if ik_solver is None:
+            from core.kinematics.ur_kinematics import URKinematics
+            ik_solver = URKinematics(robot.kinematics)
         self.ik_solver = ik_solver
 
     def solve(
