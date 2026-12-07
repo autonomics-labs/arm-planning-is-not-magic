@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Issue chooser sends questions to Discussions Q&A (blank issues off); release-check is covered by a test showing Dependabot PRs (no box, no version change) pass as `none`
+
 
 ## [0.8.0] - 2026-12-07
 
