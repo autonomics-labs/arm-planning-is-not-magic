@@ -29,6 +29,11 @@ import numpy as np
 
 from core.robot_model import RobotModel
 
+# Every ShapeCollisionManager.in_collision call made in this process, counted inside the method itself. The
+# challenges' fewest-checks score reads it before and after an entry runs, so a check is counted however the entry
+# reaches the method, even through a reference it took before counting started (#95).
+CHECKS = [0]
+
 # ---------------------------------------------------------------------------
 # Obstacle shapes
 # ---------------------------------------------------------------------------
@@ -428,6 +433,7 @@ class ShapeCollisionManager(CollisionManager):
         self.collision_log.clear()
 
     def in_collision(self, q: np.ndarray) -> bool:
+        CHECKS[0] += 1
         if len(self._housing_radii):                               # chain capsules, then housings
             p1, p2 = self.robot.capsule_segments(q)
         else:

@@ -146,17 +146,17 @@ def test_visualize_trajectory_path_samples_correctly(mock_viz):
     def fake_fk(q):
         return np.zeros(3), np.eye(3)
 
-    with pytest.warns(DeprecationWarning, match="visualize_path"):
+    with pytest.warns(FutureWarning, match="visualize_path"):
         viz.visualize_trajectory_path(traj, fk_func=fake_fk, sample_every=5)
 
 
 def test_deprecated_methods_warn_but_still_work(mock_viz):
     """Deprecated in 1.1.0, removed in 2.0.0: each still works and names its replacement."""
     viz, _ = mock_viz
-    with pytest.warns(DeprecationWarning, match="forward kinematics"):
+    with pytest.warns(FutureWarning, match="forward kinematics"):
         position, rotation = viz.get_end_effector_pose()
     assert position.shape == (3,) and rotation.shape == (3, 3)
-    with pytest.warns(DeprecationWarning, match="add_marker"):
+    with pytest.warns(FutureWarning, match="add_marker"):
         assert "text" in viz.add_text("start", (0.0, 0.0, 0.5))
 
 
@@ -238,7 +238,7 @@ def test_meshcat_available_flag_exported():
 
 
 def test_package_level_names_still_work_but_are_deprecated():
-    """`from visualization import X` keeps working until 2.0.0, with a DeprecationWarning naming the module."""
+    """`from visualization import X` keeps working until 2.0.0, with a FutureWarning naming the module."""
     import visualization
     from visualization import meshcat_visualizer, scene, trajectory_plots
 
@@ -247,9 +247,9 @@ def test_package_level_names_still_work_but_are_deprecated():
 
     for name, module in [("MeshcatVisualizer", meshcat_visualizer), ("Scene", scene),
                          ("plot_joint_trajectory", trajectory_plots)]:
-        with pytest.warns(DeprecationWarning, match=f"from {module.__name__} import {name}"):
+        with pytest.warns(FutureWarning, match=f"from {module.__name__} import {name}"):
             assert getattr(visualization, name) is getattr(module, name)
-    with pytest.warns(DeprecationWarning):
+    with pytest.warns(FutureWarning):
         assert isinstance(visualization.MESHCAT_AVAILABLE, bool)
 
 

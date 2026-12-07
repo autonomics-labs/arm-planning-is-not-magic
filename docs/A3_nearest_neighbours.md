@@ -279,4 +279,4 @@ Answer each question in your head first, then open it.
 
 ---
 
-**Previous:** [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md) · **Next:** [Back to the course map](../README.md#course-map)
+**Previous:** [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md) · **Next:** [A4 From This Course to MoveIt 2](A4_moveit_bridge.md)

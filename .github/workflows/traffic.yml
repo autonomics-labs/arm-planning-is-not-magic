@@ -1,0 +1,52 @@
+name: Traffic archive
+
+# GitHub keeps repository traffic (views, clones, popular paths, referrers) for 14 days only. Once a week this copies
+# those aggregate counts into the `traffic-data` branch, so trends survive (tools/traffic_archive.py; what is and
+# isn't collected: docs/privacy.md).
+#
+# Needs a repository secret TRAFFIC_TOKEN: a fine-grained token for this repository with "Administration: read"
+# (the traffic API requires it, and the workflow's own GITHUB_TOKEN can't be given that permission). Without the
+# secret the run does nothing and says so. No manual trigger, on purpose (see post-merge.yml).
+on:
+  schedule:
+    - cron: "30 6 * * 1"
+
+permissions:
+  contents: write  # push to the traffic-data branch (not covered by master's ruleset)
+
+concurrency:
+  group: traffic-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Archive this week's traffic
+        env:
+          GH_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No TRAFFIC_TOKEN secret: nothing archived (see the comment at the top of traffic.yml)."
+            exit 0
+          fi
+          remote="https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if ! git clone --quiet --depth 1 --branch traffic-data "$remote" archive; then
+            git init --quiet -b traffic-data archive
+            git -C archive remote add origin "$remote"
+          fi
+          python3 tools/traffic_archive.py archive/traffic
+          cd archive
+          git add traffic
+          if git diff --cached --quiet; then
+            echo "No new traffic data."
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "traffic: $(date -u +%F)"
+            git push --quiet origin traffic-data
+          fi

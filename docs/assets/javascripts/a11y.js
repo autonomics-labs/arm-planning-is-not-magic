@@ -13,6 +13,14 @@ function a11yFixes() {
       }
     });
 }
+// Material adds a <nav class="md-code__nav"> (the copy button) to every code block after the page loads. Repeated
+// and unnamed, those are many unlabelled navigation landmarks (#92). They hold a button, not navigation, so take the
+// landmark role away (the button stays where it is, and stays announced), whenever Material adds one.
+function unlandmarkCodeButtons() {
+  document.querySelectorAll(".md-code__nav:not([role])").forEach((el) => el.setAttribute("role", "none"));
+}
+new MutationObserver(unlandmarkCodeButtons).observe(document.documentElement, { childList: true, subtree: true });
+unlandmarkCodeButtons();
 if (typeof document$ !== "undefined") document$.subscribe(() => setTimeout(a11yFixes, 0));
 else document.addEventListener("DOMContentLoaded", a11yFixes);
 window.addEventListener("resize", a11yFixes);

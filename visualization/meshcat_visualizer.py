@@ -17,7 +17,6 @@ import subprocess
 import sys
 import threading
 import time
-import warnings
 import weakref
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -25,6 +24,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from core.kinematics.urdf_kinematics import urdf_visuals
+from visualization.scene import warn_deprecated_method
 
 try:
     import meshcat
@@ -33,12 +33,6 @@ try:
     MESHCAT_AVAILABLE = True
 except ImportError:
     MESHCAT_AVAILABLE = False
-
-
-def _deprecated(old: str, new: str) -> None:
-    """Warn that a MeshcatVisualizer method is deprecated since 1.1.0 and goes in 2.0.0."""
-    warnings.warn(f"MeshcatVisualizer.{old} is deprecated and will be removed in 2.0.0; use {new}.",
-                  DeprecationWarning, stacklevel=3)
 
 
 # Max joint-space distance [rad] between forward-kinematics samples of a drawn tool path.
@@ -292,7 +286,7 @@ class MeshcatVisualizer:
 
     def get_end_effector_pose(self) -> Tuple[np.ndarray, np.ndarray]:
         """Deprecated (removed in 2.0.0): use the model's forward kinematics, e.g. ``robot.fk(q)``."""
-        _deprecated("get_end_effector_pose()", "the robot model's forward kinematics, e.g. robot.fk(q)")
+        warn_deprecated_method("MeshcatVisualizer", "get_end_effector_pose()")
         return self._last_ee_pos.copy(), self._last_ee_rot.copy()
 
     def visualize_trajectory(
@@ -430,7 +424,7 @@ class MeshcatVisualizer:
         lifetime: float = 0,  # not supported by meshcat; reserved for API compatibility
     ) -> List[str]:
         """Deprecated (removed in 2.0.0): use ``visualize_path(trajectory, show_waypoints=False)``."""
-        _deprecated("visualize_trajectory_path()", "visualize_path(trajectory, show_waypoints=False)")
+        warn_deprecated_method("MeshcatVisualizer", "visualize_trajectory_path()")
         sampled = trajectory[::sample_every]
         if not np.array_equal(sampled[-1], trajectory[-1]):
             sampled = np.vstack([sampled, trajectory[-1]])
@@ -531,7 +525,7 @@ class MeshcatVisualizer:
         lifetime: float = 0,  # not supported by meshcat; reserved for API compatibility
     ) -> str:
         """Deprecated (removed in 2.0.0): meshcat has no text, so this only draws a dot and prints the label."""
-        _deprecated("add_text()", "add_marker() for the dot, and print() for the label")
+        warn_deprecated_method("MeshcatVisualizer", "add_text()")
         return self._add_label(text, position, color, size)
 
     def _add_label(self, text, position, color=(1, 1, 1), size=1.5) -> str:

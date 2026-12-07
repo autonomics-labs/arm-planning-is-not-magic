@@ -1,5 +1,6 @@
 # Docs site: https://autonomics-labs.github.io/arm-planning-is-not-magic/
-# Build locally:  pip install -e ".[site]" && mkdocs serve   (CI: mkdocs build --strict)
+# Build locally:  pip install -e ".[site]" && python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site
+#   (`mkdocs serve` works too after site_prep; re-run site_prep after editing docs/, the README or a notebook.)
 site_name: Arm Planning Is Not Magic
 site_description: Robot arm motion planning from first principles, with code you can run and break.
 site_url: https://autonomics-labs.github.io/arm-planning-is-not-magic/
@@ -8,11 +9,10 @@ repo_name: autonomics-labs/arm-planning-is-not-magic
 edit_uri: edit/master/docs/
 copyright: MIT License · Copyright (c) 2026 Shahwaz Khan
 
-docs_dir: docs
-# README.md (home), exercises/README.md and notebooks/*.ipynb are added by this hook, and links
-# outside docs/ are pointed at GitHub. See the module docstring.
-hooks:
-  - tools/mkdocs_hooks.py
+# tools/site_prep.py writes this tree from docs/ + README.md (home) + exercises/README.md + notebooks/*.ipynb
+# (converted to Markdown), with links re-pointed for the site. No hooks, no plugins beyond search: any engine
+# that reads plain Markdown can build it (#66). tools/site_post.py finishes the HTML afterwards.
+docs_dir: build/site-src
 
 theme:
   name: material
@@ -43,12 +43,6 @@ theme:
 
 plugins:
   - search
-  - mkdocs-jupyter:
-      include: ["notebooks/*.ipynb"]
-      execute: false          # notebooks are committed with outputs (and CI's nbmake job runs them)
-      include_source: true    # "download notebook" link on each page
-      ignore_h1_titles: true  # nav and tab titles come from `nav:` below ("01 Configuration space"), not the notebook's H1
-      no_prompt: true         # no In [n]/Out [n] gutter: on a phone it left code cells about 30 characters wide
 
 markdown_extensions:
   - admonition
@@ -77,8 +71,8 @@ extra_javascript:
   # current browser picks first): no third-party request, nothing a CDN could change.
   - assets/katex/katex.min.js
   - assets/katex/contrib/auto-render.min.js
-  # Interactive widgets (web/): built by the Pages workflow into docs/assets/widgets/.
-  # Pages keep a static fallback when the bundle is absent (local builds).
+  # Interactive widgets (web/): built by the Pages workflow into docs/assets/widgets/. Without them (local builds),
+  # site_prep writes an empty module, and every widget keeps its static fallback figure.
   - path: assets/widgets/widgets.js
     type: module
 
@@ -101,20 +95,23 @@ nav:
       - 09 Ruckig vs TOPP-RA: 09_ruckig_vs_toppra.md
       - 10 Controllers and execution: 10_controllers_and_execution.md
   - Notebooks:
-      - 01 Configuration space: notebooks/01_configuration_space.ipynb
-      - 02 Forward kinematics: notebooks/02_forward_kinematics.ipynb
-      - 03 IK solutions: notebooks/03_ik_solutions.ipynb
-      - 04 Collision checking: notebooks/04_collision_checking.ipynb
-      - 05 RRT step by step: notebooks/05_rrt_step_by_step.ipynb
-      - 06 Path smoothing: notebooks/06_path_smoothing.ipynb
-      - 07 Path vs trajectory: notebooks/07_path_vs_trajectory.ipynb
-      - 08 TOPP-RA phase plane: notebooks/08_timing_comparison.ipynb
-      - 09 Ruckig vs TOPP-RA: notebooks/09_ruckig_vs_toppra.ipynb
-      - 10 Controllers and execution: notebooks/10_controllers_and_execution.ipynb
+      - 01 Configuration space: notebooks/01_configuration_space.md
+      - 02 Forward kinematics: notebooks/02_forward_kinematics.md
+      - 03 IK solutions: notebooks/03_ik_solutions.md
+      - 04 Collision checking: notebooks/04_collision_checking.md
+      - 05 RRT step by step: notebooks/05_rrt_step_by_step.md
+      - 06 Path smoothing: notebooks/06_path_smoothing.md
+      - 07 Path vs trajectory: notebooks/07_path_vs_trajectory.md
+      - 08 TOPP-RA phase plane: notebooks/08_timing_comparison.md
+      - 09 Ruckig vs TOPP-RA: notebooks/09_ruckig_vs_toppra.md
+      - 10 Controllers and execution: notebooks/10_controllers_and_execution.md
   - Exercises: exercises.md
   - Appendices:
       - A1 Ceres and trajectory optimization: A1_ceres_and_trajectory_optimization.md
       - A2 Seidel and linear programming: A2_seidel_and_linear_programming.md
       - A3 Nearest neighbours: A3_nearest_neighbours.md
+      - A4 From this course to MoveIt 2: A4_moveit_bridge.md
   - Glossary: glossary.md
   - Teaching guide: teaching_guide.md
+  - Privacy: privacy.md
+  - Upgrading to 2.0: migration-2.0.md

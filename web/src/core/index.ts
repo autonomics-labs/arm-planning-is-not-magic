@@ -3,6 +3,7 @@ export * from "./planar2link";
 export * from "./planners";
 export * from "./edgeCheck";
 export * from "./smoothing";
+export * from "./jacobian";
 
 import { DEFAULT_CHAPTER01_OBSTACLES, CircleObstacle, Vec2 } from "./planar2link";
 

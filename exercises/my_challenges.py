@@ -11,7 +11,8 @@ from planners import ScratchPlanner
 def plan(state_space, q_start, q_goal):
     """Return a collision-free path [q_start, ..., q_goal] (list of 6-joint arrays).
 
-    Scored on: collision checks used (every state_space.is_valid() call counts), and path length.
+    Scored on: collision checks used (every call into the collision checker counts, however you reach it),
+    and path length. Run on 3 scene variants; the score is the median.
     Ideas: a bidirectional planner, a bigger step, shortcutting the result,
     or checking edges midpoint-first so a blocked edge is rejected early.
     Careful: every edge you return is re-verified every 0.02 rad, so skimping on edge checks

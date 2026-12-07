@@ -715,10 +715,17 @@ def main() -> int:
                     print(f"OK: {filename} ({_file_sha256(expected)[:12]})")
             return 1 if stale else 0
 
+    from tools.optimize_images import (  # only when writing: --check compares pixels
+        optimize_file,
+        previous_bytes,
+    )
+
     for key in args.only:
         filename, builder = FIGURES[key]
         out_path = args.out_dir / filename
+        previous = previous_bytes(out_path)
         builder(out_path)
+        optimize_file(out_path, previous)  # as the optimize-images hook would; an unchanged figure stays byte-equal
         print(f"Wrote {out_path} ({_file_sha256(out_path)[:12]})")
     return 0
 

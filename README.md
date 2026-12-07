@@ -11,13 +11,16 @@ by running, plotting and breaking every step yourself.**
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)
 
-<a href="docs/assets/start_here_meshcat.png"><picture>
-  <source srcset="docs/assets/start_here_meshcat.png" media="(prefers-reduced-motion: reduce)">
+**Start here:** [three ways in](#three-ways-in), from reading in your browser to the full install.
+
+<a href="docs/assets/hero_still.png"><picture>
+  <source srcset="docs/assets/hero_still.png" media="(prefers-reduced-motion: reduce)">
   <img src="docs/assets/hero.gif" width="800"
-       alt="Animation captured from demos/00_start_here.py in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes in grey, blue and black, starts beside a red slab, raises its forearm, swings back away from the obstacles, then reaches up and over the slab and an orange pillar to the goal on the other side, following its planned path drawn as a thin orange line.">
+       alt="Animation captured in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest; it plays at real speed along a green path, with the other three paths faint behind it.">
 </picture></a>
 
-<sub>The start-here demo, captured from Meshcat: the UR5 plans, smooths and times a 90° swing around three obstacles.
+<sub>Demo 00's problem, captured from Meshcat: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>), same seed, each path smoothed and timed with TOPP-RA as the demo does.
+The fastest, RRT*, plays last at real speed; the others play at 5×. Another seed can rank them differently, and chapter 05 shows why.
 Click it for a still image; with "reduce motion" switched on, you only see the still.
 What you're looking at: Universal Robots' own UR5 meshes, for display only; planning uses the simple capsule model of
 <a href="docs/04_collision_checking.md">chapter 04</a>, sized to enclose these meshes, so a planned path keeps the drawn arm
@@ -26,6 +29,22 @@ clear of every obstacle.</sub>
 </div>
 
 ---
+
+## Three ways in
+
+Pick the one that fits your next ten minutes. They go deeper in this order, and you can switch any time.
+
+1. **Read and play, nothing to install.** Open
+   [chapter 01 on the course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/01_configuration_space/)
+   and drag the arm in its configuration-space widget: a round obstacle becomes a curved band in joint space.
+   Chapters 01–06 and 08 have widgets like it. *The widget is ready in under a second (about 2.5 s on a slow mobile
+   connection).*
+2. **Run the notebooks, nothing to install.**
+   [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)
+   All ten run in Google Colab (you need a Google account). Their first cell installs the course, in about 4 s once
+   Colab has started. Each chapter page has its own badge.
+3. **Install for the full course.** The Quickstart below: the demos with the 3D viewer, the OMPL planners and the
+   exercises that check themselves. *About a minute from `git clone` to the first planned motion.*
 
 Motion planners feel like magic: you give MoveIt (the standard ROS motion-planning framework) a goal, and the arm
 somehow gets there without hitting anything. This repo opens the box. You build the stack **in the order it actually
@@ -40,6 +59,9 @@ You need Python 3.10–3.13 and comfort with NumPy and vectors. No ROS, no robot
 **It is not** a MoveIt replacement, a ROS tutorial, or a production planner.
 
 ## Quickstart (Linux & macOS 15+, about 1 minute)
+
+On macOS, run `xcode-select --install` once first if you haven't: pip compiles one dependency (toppra) there. On ARM
+Linux, install a C compiler (`build-essential`).
 
 ```bash
 git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git && cd arm-planning-is-not-magic
@@ -60,7 +82,7 @@ Every picture is a real capture of this repo running (regenerate them with `pyth
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="demos/00_start_here.py"><img src="docs/assets/start_here_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, mid-motion, its arm swung back and raised away from a red slab and an orange pillar and its planned path drawn as an orange line"></a><br><b>3D in your browser:</b> demo 00 mid-motion (<a href="docs/06_path_smoothing.md">chapter 06</a>)</td>
+<td align="center" width="50%"><a href="demos/00_start_here.py"><img src="docs/assets/start_here_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, mid-motion along a thick green tool path from a teal start to a yellow goal beyond a red slab and an orange pillar, with three other planners' tool paths drawn as faint loops above it"></a><br><b>3D in your browser:</b> demo 00's problem, mid-motion (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
 <td align="center" width="50%"><a href="demos/05_planners_meshcat.py"><img src="docs/assets/planners_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, beside a blue sphere obstacle, with four colored end-effector paths from RRT-Connect, RRT*, KPIECE1 and BKPIECE1"></a><br><b>Four planners, one problem:</b> demo 05 overlays their paths (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
 </tr>
 <tr>
@@ -188,10 +210,13 @@ include running the notebook or demo. Click a chapter to read it. **Run** is the
 | A1 | [Appendix: Ceres & trajectory optimization](docs/A1_ceres_and_trajectory_optimization.md) | ~25 min | | | |
 | A2 | [Appendix: Seidel & linear programming](docs/A2_seidel_and_linear_programming.md) | ~20 min | | | |
 | A3 | [Appendix: nearest neighbours](docs/A3_nearest_neighbours.md) | ~25 min | | | |
+| A4 | [Appendix: from this course to MoveIt 2](docs/A4_moveit_bridge.md) (optional ROS 2 walkthrough) | ~15 min | | | |
 
 Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sentence and links the chapter that teaches it.
 
 Teaching a class? The [teaching guide](docs/teaching_guide.md) has 4- and 10-week syllabi, graded assignments and lab setup.
+
+Prefer watching first? The [course videos](https://autonomics-labs.github.io/arm-planning-videos/) are short narrated clips, with captions and transcripts, for chapters 00, 01, 03–06 and 08 (CC BY 4.0).
 
 > [!NOTE]
 > The IK chapter uses an exact, closed-form UR solver (`URKinematics`, after Hawkins 2013). It inverts the
@@ -208,6 +233,12 @@ browser; the others print or plot.
 
 Click a badge in the course map to run a notebook in Colab. To run them locally: `pip install -e ".[notebooks]"`,
 then `jupyter notebook notebooks/`.
+
+## Videos
+
+Short narrated screen recordings (CC BY 4.0; a synthetic voice, with captions and transcripts) live on the
+[course videos site](https://autonomics-labs.github.io/arm-planning-videos/) — chapters 00, 01, 03–06 and 08 so far,
+with no cookies, analytics or embeds.
 
 ## Exercises and challenges
 
@@ -233,7 +264,9 @@ challenges with `python -m exercises challenge`. The rules are in [exercises/REA
 
 Found a confusing explanation, a wrong claim, or a bug? Please [open an issue](https://github.com/autonomics-labs/arm-planning-is-not-magic/issues/new/choose).
 Teaching fixes are as welcome as code. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, running the tests, style,
-and how to add a planner, a collision shape or a chapter. Look for [`good first issue`](https://github.com/autonomics-labs/arm-planning-is-not-magic/labels/good%20first%20issue).
+and how to add a planner, a collision shape or a chapter, and check the
+[Wiki](https://github.com/autonomics-labs/arm-planning-is-not-magic/wiki) for FAQ, troubleshooting and roadmap pages.
+Look for [`good first issue`](https://github.com/autonomics-labs/arm-planning-is-not-magic/labels/good%20first%20issue).
 Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Further reading

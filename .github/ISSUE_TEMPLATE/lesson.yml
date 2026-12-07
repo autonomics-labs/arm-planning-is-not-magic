@@ -1,6 +1,6 @@
 name: Lesson / docs feedback
 description: Stuck on a chapter, notebook or demo, found something confusing, or spotted a mistake in the explanations.
-labels: [documentation]
+labels: [documentation, needs-triage]
 body:
   - type: input
     id: where

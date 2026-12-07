@@ -131,6 +131,7 @@
         <a href="#widget-4">4. Path Smoothing</a>
         <a href="#widget-5">5. TOPP-RA Phase Plane</a>
         <a href="#widget-6">6. UR5 3D &amp; IK</a>
+        <a href="#widget-7">7. Jacobian Ellipse</a>
       </nav>
     </header>
 
@@ -204,6 +205,17 @@
       <ur5-viewer data-preset="chapter03">
         <img src="../docs/figures/03_ik_branches.png" alt="3D UR5 IK solution branches">
       </ur5-viewer>
+    </section>
+
+    <section id="widget-7" class="gallery-item">
+      <div class="item-head">
+        <h2>7. The Jacobian as a Velocity Ellipse</h2>
+        <a class="chapter-link" href="https://autonomics-labs.github.io/arm-planning-is-not-magic/02_forward_kinematics/">Chapter 02: Forward Kinematics →</a>
+      </div>
+      <p class="caption">Bend the UR5's elbow straight and watch the velocity ellipse flatten, the plain inverse blow up, and damping keep the joint speed bounded.</p>
+      <jacobian-ellipse data-q1="0.6" data-q2="1.2" data-lambda="0.05">
+        <em>Interactive widget: bend the UR5's elbow straight and watch the velocity ellipse flatten.</em>
+      </jacobian-ellipse>
     </section>
   </main>
 

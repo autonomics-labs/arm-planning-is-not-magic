@@ -12,7 +12,8 @@ and will be removed in 2.0.0. Importing the package itself loads nothing heavy (
 """
 
 import importlib
-import warnings
+
+from core._deprecation import deprecated
 
 _MODULE_OF = {
     "plot_joint_trajectory": "visualization.trajectory_plots",
@@ -50,8 +51,7 @@ def __getattr__(name):
     if name not in _MODULE_OF:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     module = _MODULE_OF[name]
-    warnings.warn(f"`from visualization import {name}` is deprecated and will be removed in 2.0.0; "
-                  f"use `from {module} import {name}`.", DeprecationWarning, stacklevel=2)
+    deprecated(f"`from visualization import {name}`", f"`from {module} import {name}`")
     # As before 1.1.0: these two answer without importing meshcat, and MeshcatVisualizer is None without it.
     if name == "MESHCAT_AVAILABLE":
         value = _meshcat_installed()

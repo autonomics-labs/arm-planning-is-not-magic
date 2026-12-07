@@ -8,7 +8,7 @@ import {
   solveTopp,
   trapezoidDuration,
 } from "../core/toppra";
-import { Announcer, SR_ONLY_CSS, themeColors, WIDGET_PALETTE } from "./page-theme";
+import { Announcer, RANGE_TARGET_CSS, SR_ONLY_CSS, themeColors, WIDGET_PALETTE } from "./page-theme";
 import { define, Widget } from "./widget";
 
 /**
@@ -54,7 +54,7 @@ const STYLES = `
   label b { font-variant-numeric: tabular-nums; }
   input[type="range"] { width: 100%; accent-color: var(--w-accent); }
   input[type="range"]:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 3px; }
-  @media (pointer: coarse) { input[type="range"] { min-height: 32px; } }
+  ${RANGE_TARGET_CSS}
   /* Phones: keep the sliders and the readout right under the phase plane they change. Only the visual order
      moves (display: contents + order); the DOM, focus and screen-reader order stay the same. */
   @media (max-width: 640px) {

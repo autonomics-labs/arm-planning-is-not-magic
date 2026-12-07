@@ -35,24 +35,40 @@ Reference solutions are in [`solutions/`](solutions). Try first: a failing check
 `my_challenges.py` holds two entries. They work, but they're naive. Improve them and run:
 
 ```bash
-python -m exercises challenge
+python -m exercises challenge          # the scoreboard
+python -m exercises challenge --json   # the same result as JSON, to paste into a Discussion
 ```
 
 ```text
 challenge            score (lower wins)          you        par
 ----------------------------------------------------------------
-fewest-checks        collision checks           6390        428
-shortest-path        path length [rad]         12.06       9.51
-fastest-trajectory   duration [s]               6.00       2.32
+fewest-checks        collision checks           6320        418
+shortest-path        path length [rad]         12.10       9.48
+fastest-trajectory   duration [s]               5.90       2.25
 ```
 
-- **fewest-checks / shortest-path:** plan the UR5 around demo 00's three obstacles. Every `state_space.is_valid()`
-  call is counted. Every edge you return is re-verified every 0.02 rad, so a path that clips an obstacle is
-  disqualified. Fewer checks and a shorter path pull against each other. Can you win both?
-- **fastest-trajectory:** time a fixed 12-waypoint path within velocity and acceleration limits, staying within
-  0.01 rad of it. The starter stops at every waypoint. Can you get under par?
+- **fewest-checks / shortest-path:** plan the UR5 around three obstacles. Every call into the course's collision
+  checker during your entry counts as one check, whatever route it takes (`state_space.is_valid()`,
+  `robot.in_collision()`, or a checker you build yourself). Every edge you return is re-verified every 0.02 rad, so a
+  path that clips an obstacle is disqualified. Fewer checks and a shorter path pull against each other. Can you win
+  both?
+- **fastest-trajectory:** time a 12-waypoint path within velocity and acceleration limits, staying within 0.01 rad of
+  it. The starter stops at every waypoint. Can you get under par?
 
-Your exact numbers can differ by a check or two between platforms; par is always recomputed on your machine.
+**How a score is made:**
+- Your entries run on **3 scene variants** (seeds 1, 2, 3). Each variant moves the goal and nudges the obstacles, and
+  the timing path changes with it. The score is the **median**; an entry that fails any variant is disqualified.
+- `--scene-seed 0` runs only the public demo 00 scene, for practice. A leaderboard picks fresh seeds on the day, so a
+  path recorded in advance can't win.
+- Scores are counts and lengths (checks, rad, seconds of *trajectory*), never how long your computer took.
+- Your paths and trajectories are re-checked outside your code, but your check count can only be measured while it
+  runs. So an entry that does more with the collision checker or the scorer than call `robot.in_collision()` or
+  `state_space.is_valid()` is read by a maintainer before it ranks on fewest-checks (#94).
+- NumPy's global random generator and Python's `random` are seeded before each run. Use them, or seed your own, and
+  you get the same score every time.
+- On Linux, scores are bit-for-bit the same on every machine. On macOS, the BLAS library rounds a few last bits
+  differently, so a planning entry can differ by a few checks (the starter: 6316 vs 6320). Leaderboard scores come from the scoring machine
+  (Linux).
 
 "Par" is the repo's own reference entry (`solutions/my_challenges.py`). The rules live in
 [`challenges.py`](challenges.py).

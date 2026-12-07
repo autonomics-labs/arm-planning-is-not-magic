@@ -27,7 +27,7 @@ import numpy as np
 
 from core.collision_manager import Box, Sphere
 from core.path_smoothing import smooth_path
-from core.robot_model import UR5RobotModel
+from core.robot_model import ROBOTS, robot_model
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPL_AVAILABLE, ScratchPlanner
@@ -61,10 +61,19 @@ SCENE = Scene(
     ],
 )
 
+# How far to move SCENE for each arm (x, y, z factors about the base), so that start and goal stay at least 5 mm clear
+# and the direct move is still blocked (tests/test_more_robots.py checks both). For this demo the table overrides
+# visualization.scene.scene_scale, which the other demos use: the UR10e's entry is what scene_scale computes (the UR5
+# scaled to its reach and height), but the UR3e needs its obstacles a little further out, because its capsules are
+# thick for its size (they enclose Universal Robots' coarse collision meshes).
+SCENE_SCALE = {"ur5": (1.0, 1.0, 1.0), "ur3e": (0.816, 0.816, 0.667), "ur10e": (1.428, 1.428, 1.567)}
+
 
 def main():
     parser = argparse.ArgumentParser(description="Meshcat collision-aware planning demo")
     parser.add_argument("--headless", action="store_true", help="Skip browser server, sleeps, and wait loop")
+    parser.add_argument("--robot", choices=list(ROBOTS), default="ur5",
+                        help="which arm (default ur5); the scene is scaled to its reach, so it still needs a detour")
     args = parser.parse_args()
     headless = args.headless or bool(os.environ.get("HEADLESS"))
 
@@ -78,15 +87,19 @@ def main():
 
     print("=== Demo 00 (start here): Meshcat Collision-Aware Planning ===\n")
 
-    robot = UR5RobotModel(collision_manager=None)
-    SCENE.apply_collision(robot)
+    robot = robot_model(args.robot)
+    # The obstacles were placed around the UR5's tool; move them to the same place for another arm.
+    scene = SCENE.scaled(SCENE_SCALE[args.robot])
+    scene.apply_collision(robot)
+    if args.robot != "ur5":                                  # the default output stays as it was
+        print(f"Robot: {robot.name} (scene scaled by {SCENE_SCALE[args.robot]})")
     fk = robot.kinematics
     state_space = JointStateSpace(robot)
 
     assert not robot.in_collision(Q_START), "BUG: start in collision"
     assert not robot.in_collision(Q_GOAL), "BUG: goal in collision"
 
-    viz_cm = HeadlessVisualizer() if headless else MeshcatVisualizer(open_browser=False, fk=fk)
+    viz_cm = HeadlessVisualizer() if headless else MeshcatVisualizer(open_browser=False, fk=fk, urdf_path=str(robot.kinematics.urdf_path))
     with viz_cm as viz:
         print()
         print(f"==> Open in browser: {viz.url}")
@@ -95,8 +108,8 @@ def main():
             time.sleep(6)
 
         print("Adding obstacles to scene...")
-        SCENE.draw(viz)
-        for obs in SCENE.obstacles:
+        scene.draw(viz)
+        for obs in scene.obstacles:
             print(f"  [{obs.label}]")
 
         start_ee = fk.forward_kinematics(Q_START)[:3, 3]

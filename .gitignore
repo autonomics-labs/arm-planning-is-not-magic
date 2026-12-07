@@ -6,7 +6,6 @@ venv/
 # Docs site build output and the widgets bundle copied in by the Pages workflow
 site/
 docs/assets/widgets/
-.cache/mkdocs-jupyter/
 # Local tool output: coverage data, the setuptools build dir, Playwright MCP screenshots, Hypothesis cache
 .coverage
 build/
@@ -19,3 +18,6 @@ dist/
 site-budget.json
 benchmarks/results/*
 !benchmarks/results/baseline.json
+
+# tools/moveit_export.py output (appendix A4)
+moveit_export/

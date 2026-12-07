@@ -1,0 +1,32 @@
+# Privacy
+
+> This site doesn't track you. Here is exactly what happens when you read it, run the code, or send feedback.
+
+## Reading the site
+
+- **No cookies, no analytics, no ads.** We don't count you, follow you between pages, or build a profile.
+- **Your choices stay in your browser.** The light/dark switch is remembered in your browser's local storage, on your
+  device only. Search runs entirely in your browser, from a file this site serves.
+- **Some images come from other servers:** the Open-in-Colab badge on chapter pages (`colab.research.google.com`),
+  the status badges on the home page (`img.shields.io`, `github.com`), and the repository box's star and fork counts
+  (`api.github.com`). Your browser fetches them like any image, so those servers see your IP address. Everything else
+  (pages, figures, widgets, the KaTeX maths fonts) comes from this site.
+- **The host keeps server logs.** The site is hosted on GitHub Pages. GitHub, not us, keeps request logs (including IP
+  addresses) as described in the [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+  We have no access to them.
+- **Links that leave the site** ("Open in Colab", GitHub) follow Google's and GitHub's own privacy policies.
+
+## Running the code
+
+`pip install`, the demos, the notebooks and `python -m exercises` send nothing anywhere: there is no telemetry in this
+course. The Meshcat demos open a viewer on your own machine (`127.0.0.1`).
+
+## What we do look at
+
+- **GitHub's repository traffic:** aggregate counts that GitHub shows every repository owner (views, clones, the most
+  visited files, and the sites that link here), with no names or addresses. GitHub keeps them for 14 days; we archive
+  the counts weekly so trends survive. The archive is public, in the repository's `traffic-data` branch.
+- **What you choose to post:** questions in Discussions and issues are public. Please don't include anything
+  private.
+
+Questions about this page: ask in [Discussions](https://github.com/autonomics-labs/arm-planning-is-not-magic/discussions).

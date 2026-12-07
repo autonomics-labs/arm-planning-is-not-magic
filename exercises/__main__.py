@@ -85,39 +85,35 @@ def check(chapters) -> int:
     return 0 if all_good else 1
 
 
-def challenge() -> int:
+def challenge(seeds=None, as_json=False) -> int:
     from exercises import challenges, load
 
+    seeds = tuple(seeds) if seeds else challenges.DEFAULT_SEEDS
     entries = load("my_challenges")
     reference = importlib.import_module("exercises.solutions.my_challenges")
+    if not as_json:
+        print(f"Scoring your entries and par on scene seeds {', '.join(map(str, seeds))} (the score is the median)...")
+    yours = challenges.score(entries, seeds)
+    par = challenges.score(reference, seeds)
+    if as_json:
+        print(challenges.result_json(yours, par, seeds, entries.__file__))
+    else:
+        def cell(result, fmt):
+            return "invalid" if result["problem"] else fmt.format(result["score"])
 
-    print("Scoring planning challenges (UR5 around demo 00's three obstacles)...")
-    yours = challenges.score_planner(entries.plan)
-    par = challenges.score_planner(reference.plan)
-    print("Scoring the timing challenge (12-waypoint path, v_max = 1 rad/s, a_max = 2 rad/s^2)...")
-    yours_t = challenges.score_timing(entries.time_path)
-    par_t = challenges.score_timing(reference.time_path)
-
-    def cell(problem, value, fmt):
-        return "invalid" if problem else fmt.format(value)
-
-    rows = [
-        ("fewest-checks", "collision checks", cell(yours[0], yours[1], "{:d}"), cell(par[0], par[1], "{:d}")),
-        ("shortest-path", "path length [rad]", cell(yours[0], yours[2], "{:.2f}"), cell(par[0], par[2], "{:.2f}")),
-        ("fastest-trajectory", "duration [s]", cell(yours_t[0], yours_t[1], "{:.2f}"),
-         cell(par_t[0], par_t[1], "{:.2f}")),
-    ]
-    print(f"\n{'challenge':20s} {'score (lower wins)':20s} {'you':>10s} {'par':>10s}")
-    print("-" * 64)
-    for row in rows:
-        print(f"{row[0]:20s} {row[1]:20s} {row[2]:>10s} {row[3]:>10s}")
-    for name, problem in [("planning", yours[0]), ("timing", yours_t[0])]:
-        if problem:
-            print(f"\nYour {name} entry was disqualified: {problem}")
-    if par[0] or par_t[0]:
-        print(f"\nThe reference entry is invalid ({par[0] or par_t[0]}): please report this as a bug.")
+        print(f"\n{'challenge':20s} {'score (lower wins)':20s} {'you':>10s} {'par':>10s}")
+        print("-" * 64)
+        for name, label, _unit, _scorer, _key, decimals in challenges.CHALLENGES:
+            fmt = "{:d}" if not decimals else "{:.2f}"
+            print(f"{name:20s} {label:20s} {cell(yours[name], fmt):>10s} {cell(par[name], fmt):>10s}")
+        for name in yours:
+            if yours[name]["problem"]:
+                print(f"\nYour {name} entry was disqualified: {yours[name]['problem']}")
+        print("\nTo post your result: python -m exercises challenge --json")
+    if any(result["problem"] for result in par.values()):
+        print("\nThe reference entry is invalid: please report this as a bug.", file=sys.stderr)
         return 1
-    return 0 if not (yours[0] or yours_t[0]) else 1
+    return 1 if any(result["problem"] for result in yours.values()) else 0
 
 
 def main(argv=None) -> int:
@@ -127,6 +123,9 @@ def main(argv=None) -> int:
     check_cmd = sub.add_parser("check", help="check one chapter (e.g. 05) or all")
     check_cmd.add_argument("chapter", choices=[*CHAPTERS, "all"])
     challenge_cmd = sub.add_parser("challenge", help="score my_challenges.py against par")
+    challenge_cmd.add_argument("--scene-seed", type=int, nargs="+", metavar="SEED",
+                               help="score on these scene variants (default 1 2 3; 0 is the public demo 00 scene)")
+    challenge_cmd.add_argument("--json", action="store_true", help="print the result as JSON, to paste into a Discussion")
     for cmd in (check_cmd, challenge_cmd):
         cmd.add_argument("--solutions", action="store_true",
                          help="use the reference solutions (what CI does)")
@@ -141,7 +140,7 @@ def main(argv=None) -> int:
         return 0
     if args.command == "check":
         return check(list(CHAPTERS) if args.chapter == "all" else [args.chapter])
-    return challenge()
+    return challenge(args.scene_seed, args.json)
 
 
 if __name__ == "__main__":

@@ -225,6 +225,13 @@ The geometry is the same, but the timing is almost 6× faster. Forty stops are p
 
 One honest caveat, straight from section 7: TOPP-RA enforces the limits **at its gridpoints**, every `GRID_STEP = 0.005` rad of path here. Between gridpoints, on a tight curve, the acceleration can overshoot a little: about 6 % at a sharp corner. If a limit is truly hard, pass a slightly lower `a_max` (e.g. 95 %) or a finer grid. The third "Break it" experiment below makes the effect visible.
 
+**Use TOPP-RA's own velocities and accelerations.** `compute(path, derivatives=True)` also returns them at every
+sample: section 2's `q'(s)·ṡ` and `q''(s)·ṡ² + q'(s)·s̈`, evaluated on the timed curve. Don't rebuild them from the
+positions. On the README's first-plan scene, a cubic spline fitted through the 100 timed samples reaches 1.0055 rad/s
+and 2.16 rad/s² against limits of 1.0 and 2.0, while TOPP-RA's own values peak at 1.000 rad/s and 2.001 rad/s² (the
+gridpoint caveat above). A controller would be sent the first numbers if you exported re-derived velocities;
+`parameterization.trajectory_export` writes the exact ones.
+
 <toppra-phase-plane data-preset="chapter08"><img src="figures/08_toppra_phase_profile.png" alt="Left: the phase plane, path speed ṡ against arc length s for one 3-waypoint path. The smooth timing (1.95 s) and the stop-at-waypoints timing (2.00 s) both rise and fall along the acceleration limits; at the middle waypoint the stop version drops to zero while the smooth one dips only to about 0.3 rad/s. Right: the three joint velocities of the smooth timing over 1.95 s, all inside the ±2 rad/s limit lines."></toppra-phase-plane>
 *What to notice: the whole timing problem lives in this 2D (s, ṡ) plane. Each limit becomes a ceiling on ṡ, and the corner is where the ceiling dips. Here it is acceleration, not velocity, that binds.*
 
@@ -241,6 +248,8 @@ It treats time parameterization as a global problem along a fixed path, not a lo
 ## Run it
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb)
+
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#08-toppra) — TOPP-RA: which limit sets the time? (36 s, narrated, with captions).
 
 Notebook 08 opens the solver on this chapter's path and plots each step of section 9 on the phase plane: the
 maximum velocity curve, the backward pass's *can still stop* bound, the greedy forward pass, and what a coarser grid

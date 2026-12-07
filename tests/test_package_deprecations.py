@@ -16,7 +16,7 @@ def test_core_names_still_work_but_are_deprecated(monkeypatch):
         monkeypatch.delitem(core.__dict__, name, raising=False)  # forget a value an earlier access kept
     for name, module in [("UR5RobotModel", robot_model), ("JointStateSpace", state_space),
                          ("ShapeCollisionManager", collision_manager), ("Box", collision_manager)]:
-        with pytest.warns(DeprecationWarning, match=f"from {module.__name__} import {name}"):
+        with pytest.warns(FutureWarning, match=f"from {module.__name__} import {name}"):
             assert getattr(core, name) is getattr(module, name)
 
 
@@ -41,7 +41,7 @@ def test_from_import_warns_once():
     code = ("import warnings; warnings.simplefilter('always'); "
             "from core import Box; from visualization import Scene")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
-    assert out.stderr.count("DeprecationWarning") == 2  # one for core.Box, one for visualization.Scene
+    assert out.stderr.count("FutureWarning") == 2  # one for core.Box, one for visualization.Scene
 
 
 FK = lambda q: np.eye(4)  # noqa: E731
@@ -63,5 +63,5 @@ def test_unused_path_3d_plots_are_deprecated(name):
             getattr(path_3d, name)(*PATH_3D_CALLS[name], show=False)
         except Exception:
             pass
-    messages = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
+    messages = [str(w.message) for w in caught if issubclass(w.category, FutureWarning)]
     assert any(f"path_3d.{name} is deprecated and will be removed in 2.0.0" in m for m in messages)

@@ -157,7 +157,7 @@ describe("<path-smoothing> keyboard", () => {
 });
 
 describe("widget lifecycle", () => {
-  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "toppra-phase-plane"])("%s: removing it cancels its pending frame", (tag) => {
+  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "jacobian-ellipse"])("%s: removing it cancels its pending frame", (tag) => {
     const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
     document.body.innerHTML = `<${tag}></${tag}>`; // connecting schedules the first draw
     document.body.innerHTML = "";
@@ -216,5 +216,29 @@ describe("tapToEdit (touch screens)", () => {
     const root = document.querySelector("edge-tunnel")!.shadowRoot!;
     expect(root.querySelector(".edit-chip")).toBeNull();
     document.body.innerHTML = "";
+  });
+});
+
+describe("target size (#93)", () => {
+  // Every widget with a slider includes the shared rule, so no slider falls back to the browser's 16 px track.
+  // (tools/site_smoke.py measures the real sliders in Chromium too.)
+  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "planner-stepper", "toppra-phase-plane", "jacobian-ellipse"])(
+    "%s: every slider is at least 24 px tall",
+    async (tag) => {
+      const { RANGE_TARGET_CSS } = await import("../widgets/page-theme");
+      document.body.innerHTML = `<${tag}></${tag}>`;
+      const root = document.querySelector(tag)!.shadowRoot!;
+      expect(root.querySelectorAll('input[type="range"]').length).toBeGreaterThan(0);
+      const css = [...root.querySelectorAll("style")].map((style) => style.textContent).join("\n");
+      expect(css).toContain(RANGE_TARGET_CSS);
+      expect(RANGE_TARGET_CSS).toMatch(/input\[type="range"\] \{ min-height: 24px; \}/);
+    },
+  );
+
+  it("cspace-twin's prompt names the base by its shape, not a colour that flips in dark mode", () => {
+    document.body.innerHTML = "<cspace-twin></cspace-twin>";
+    const text = document.querySelector("cspace-twin")!.shadowRoot!.textContent!;
+    expect(text).toContain("square shoulder base at (0, 0)");
+    expect(text).not.toMatch(/\b(black|white) base\b/);
   });
 });

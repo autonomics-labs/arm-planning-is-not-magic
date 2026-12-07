@@ -1074,6 +1074,67 @@ def build_smoothing_fixture() -> Dict[str, Any]:
     }
 
 
+def _ur5_elbow_plane(fk: URDFKinematics, theta1: float, theta2: float):
+    """The UR5's elbow plane as a planar 2-link arm, read off the real URDF chain (no hand-written formula).
+
+    The shoulder-lift and elbow axes are parallel, so with the base at q1 = 0 and the wrists at 0 the wrist_1
+    origin moves in the x-z plane. A positive turn about those axes (+y) moves +x towards -z, so the planar
+    angles are theta1 = -q[1] and theta2 = -q[2]. Returns the wrist_1 position in the plane (relative to the
+    shoulder-lift axis) and the 2x2 Jacobian: chapter 02's geometric Jacobian, z_i x (p - o_i), for those two
+    joints at the wrist_1 origin, projected onto (x, z) and with the angle sign applied.
+    """
+    q = np.zeros(6)
+    q[1], q[2] = -theta1, -theta2
+    frames = fk.link_transforms(q)
+    point = frames["wrist_1_link"][:3, 3]
+    columns = []
+    for index, link in ((1, "upper_arm_link"), (2, "forearm_link")):
+        axis = frames[link][:3, :3] @ np.asarray(fk.joints[index].axis, dtype=float)
+        columns.append(-np.cross(axis, point - frames[link][:3, 3])[[0, 2]])
+    position = (point - frames["upper_arm_link"][:3, 3])[[0, 2]]
+    return position, np.column_stack(columns)
+
+
+def build_jacobian_2link_fixture() -> Dict[str, Any]:
+    """Golden velocity kinematics of the UR5's elbow plane for <jacobian-ellipse> (chapter 02): the Jacobian from
+    the real URDF chain, then NumPy's SVD, Yoshikawa w and Damped Least Squares (``np.linalg.solve``)."""
+    fk = URDFKinematics()
+    l1 = float(fk.joints[2].xyz[2])     # shoulder-lift axis to elbow axis, along the upper arm
+    l2 = float(fk.joints[3].xyz[2])     # elbow axis to wrist_1 axis, along the forearm
+    rng = np.random.default_rng(2)
+    poses = [(0.6, 1.2), (0.0, 0.0), (0.3, np.pi), (-1.0, 1e-3), (2.0, -0.7)]
+    poses += [tuple(x) for x in rng.uniform(-np.pi, np.pi, (20, 2))]
+    arm = Planar2LinkRobot([], l1=l1, l2=l2)                # chapter 01's 2-link forward kinematics
+    cases = []
+    for theta1, theta2 in poses:
+        position, J = _ur5_elbow_plane(fk, theta1, theta2)
+        planar = arm.link_points((theta1, theta2))[1]
+        # The URDF chain must BE this 2-link arm. Only to 1e-6 m, not to rounding: the URDF writes the shoulder
+        # pitch as 1.5707963 (7 decimals), which tilts the plane by 2.7e-8 rad, about 2e-8 m at full reach.
+        if not np.allclose(position, planar, atol=1e-6, rtol=0):
+            raise AssertionError(f"UR5 elbow plane is not the {l1}/{l2} m 2-link arm at {theta1, theta2}")
+        U, sigma, _ = np.linalg.svd(J)
+        v = 0.1 * planar / np.linalg.norm(planar)                    # 0.1 m/s straight out from the base
+        dls = {str(lam): (J.T @ np.linalg.solve(J @ J.T + lam**2 * np.eye(2), v)).tolist() for lam in (0.02, 0.1)}
+        cases.append({
+            "q": [float(theta1), float(theta2)],
+            "J": J.tolist(),
+            "s": sigma.tolist(),
+            "u1_angle_mod_pi": float(np.arctan2(U[1, 0], U[0, 0]) % np.pi),
+            "w": float(np.sqrt(abs(np.linalg.det(J @ J.T)))),
+            "v": v.tolist(),
+            "dls": dls,
+        })
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "urdf": "robots/ur5/ur5.urdf",
+        "plane": "shoulder_lift + elbow, tool point = wrist_1_link origin, angles theta = -q",
+        "l1": l1,
+        "l2": l2,
+        "cases": cases,
+    }
+
+
 FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("prng.json", build_prng_fixture),
     ("kinematics_2link.json", build_kinematics_2link_fixture),
@@ -1083,6 +1144,7 @@ FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("edge_tunnel.json", build_edge_tunnel_fixture),
     ("ur5_ik.json", build_ur5_ik_fixture),
     ("smoothing.json", build_smoothing_fixture),
+    ("jacobian_2link.json", build_jacobian_2link_fixture),
 ]
 
 

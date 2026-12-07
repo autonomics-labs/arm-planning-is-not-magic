@@ -1,4 +1,4 @@
-import { Announcer, SR_ONLY_CSS, followPageScheme } from "./page-theme";
+import { Announcer, RANGE_TARGET_CSS, SR_ONLY_CSS, followPageScheme } from "./page-theme";
 import type { Ur5Scene } from "./ur5-scene";
 
 /**
@@ -29,8 +29,8 @@ const STYLES = `
   :host { container-type: inline-size; } /* stack by the widget's own width (docs column), not the window's */
   @container (max-width: 760px) { .wrap { grid-template-columns: minmax(0, 1fr); } } /* 0 min: never wider than a phone */
   canvas { width: 100%; height: 22rem; display: block; border-radius: 6px; }
-  input[type="range"] { min-height: 24px; min-width: 0; }
-  @media (pointer: coarse) { input[type="range"] { min-height: 32px; } }
+  input[type="range"] { min-width: 0; }
+  ${RANGE_TARGET_CSS}
   ${SR_ONLY_CSS}
   .prompt, .hint { grid-column: 1 / -1; margin: 0; font-size: 0.9rem; }
   .hint { color: var(--ur-muted); font-size: 0.8rem; }

@@ -1,6 +1,7 @@
-"""The small robot interface used by planners, and its URDF-backed UR5 model."""
+"""The small robot interface used by planners, and its URDF-backed models: the UR5 and its e-series siblings."""
 
 import math
+from pathlib import Path
 from typing import Protocol
 
 import numpy as np
@@ -20,6 +21,13 @@ def euclidean_distance(q1, q2) -> float:
     return math.sqrt(sum(x * x for x in d))
 
 
+def dot(q1, q2) -> float:
+    """Dot product of two joint vectors, bit-for-bit the same on every machine (np.dot calls BLAS)."""
+    a = np.asarray(q1, dtype=float).tolist()
+    b = np.asarray(q2, dtype=float).tolist()
+    return sum(x * y for x, y in zip(a, b))
+
+
 class RobotModel(Protocol):
     """Structural interface: teaching examples need no inherited boilerplate."""
 
@@ -33,10 +41,12 @@ class RobotModel(Protocol):
     def distance(self, q1: np.ndarray, q2: np.ndarray) -> float: ...
 
 
-class UR5RobotModel:
-    """One geometry source: robots/ur5/ur5.urdf.
+class URDFRobotModel:
+    """A Universal Robots arm read from its URDF: one geometry source for everything.
 
-    FK, IK, limits, collision points and visualization share this parsed chain.
+    FK, IK, limits, collision points and visualization share this parsed chain. Any URDF with the
+    UR joint chain works (six revolute joints in the UR layout, the closed-form IK's assumption):
+    robots/ur5/ur5.urdf by default, or robots/ur3e/ and robots/ur10e/ (see ``ROBOTS``).
     Limits are the URDF limits; applications may choose narrower planning bounds
     separately. A model without a collision manager assumes free space.
     """
@@ -47,7 +57,9 @@ class UR5RobotModel:
 
     @property
     def name(self) -> str:
-        return 'UR5'
+        """The URDF's robot name, written the way Universal Robots does: 'UR5', 'UR3e', 'UR10e'."""
+        name = self.kinematics.robot_name or self.kinematics.urdf_path.stem    # a URDF may leave <robot name> out
+        return "UR" + name[2:] if name.lower().startswith("ur") else name
 
     def dof(self) -> int:
         return len(self.kinematics.joints)
@@ -91,3 +103,31 @@ class UR5RobotModel:
     def distance(self, q1: np.ndarray, q2: np.ndarray) -> float:
         """Euclidean joint distance; limits define a bounded, unwrapped space."""
         return euclidean_distance(q1, q2)
+
+
+class UR5RobotModel(URDFRobotModel):
+    """The course's UR5: robots/ur5/ur5.urdf, or an edited copy of it passed as ``urdf_path``."""
+
+    @property
+    def name(self) -> str:
+        return 'UR5'
+
+
+_ROBOTS_DIR = Path(__file__).resolve().parents[1] / "robots"
+
+# The arms the course ships, by command-line name. All three use the same UR joint chain, so the
+# same closed-form IK, capsule checker and planners work on each; only the numbers change.
+ROBOTS = {
+    "ur5": _ROBOTS_DIR / "ur5" / "ur5.urdf",
+    "ur3e": _ROBOTS_DIR / "ur3e" / "ur3e.urdf",
+    "ur10e": _ROBOTS_DIR / "ur10e" / "ur10e.urdf",
+}
+
+
+def robot_model(name: str = "ur5", collision_manager=None) -> URDFRobotModel:
+    """The robot called ``name`` in ``ROBOTS`` ('ur5', 'ur3e' or 'ur10e'; any case, so ``robot_model(r.name)`` works)."""
+    key = name.strip().lower()
+    if key not in ROBOTS:
+        raise ValueError(f"Unknown robot {name!r}: choose one of {', '.join(ROBOTS)}")
+    cls = UR5RobotModel if key == "ur5" else URDFRobotModel
+    return cls(collision_manager=collision_manager, urdf_path=ROBOTS[key])

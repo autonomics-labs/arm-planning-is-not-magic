@@ -53,13 +53,20 @@ class ToppraTimeParameterizer:
 
     TOPP-RA enforces the limits exactly at its gridpoints (every ``GRID_STEP`` radians of path in
     "smooth" mode), not between them. On a tight curve the acceleration can overshoot slightly in
-    between, about 6 % at a sharp corner with the default grid. If a limit is hard, pass a
-    slightly lower ``a_max`` or use a finer grid (slower to solve).
+    between: about 6 % at the demo's sharp corner, and 9.4 % observed on random paths with
+    the default grid. The amount depends on the path and grid; these examples are not an upper
+    bound. If a limit is hard, pass a lower ``a_max`` or use a finer grid (slower to solve).
 
     ``n_samples`` is how many (time, position) rows ``compute`` returns. It sets
     playback resolution, not the physics. In "smooth" mode the samples are
     evenly spaced in time. In "stop_at_waypoints" mode every waypoint is
     included, so the output can have more rows than ``n_samples``.
+
+    ``compute(path, derivatives=True)`` also returns TOPP-RA's own joint velocities and
+    accelerations at the same samples: what a controller's feedforward or a ROS
+    ``JointTrajectory`` needs (``parameterization.trajectory_export`` writes them). They are
+    exact derivatives of the timed curve. Differentiating the sampled positions instead, or
+    fitting a new spline through them, adds its own error and can overshoot the limits.
     """
 
     def __init__(
@@ -87,8 +94,12 @@ class ToppraTimeParameterizer:
         self.mode = mode
         self.max_deviation = float(max_deviation)
 
-    def compute(self, path: List[np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
-        """Return ``(time_stamps, positions)`` for a path from rest to rest."""
+    def compute(self, path: List[np.ndarray], derivatives: bool = False) -> Tuple[np.ndarray, ...]:
+        """Return ``(time_stamps, positions)`` for a path from rest to rest.
+
+        With ``derivatives=True``, return ``(time_stamps, positions, velocities, accelerations)``:
+        each an array with one row per time stamp, velocities zero at both ends.
+        """
         if len(path) < 2:
             raise ValueError("Path must contain at least two waypoints")
 
@@ -101,12 +112,12 @@ class ToppraTimeParameterizer:
             raise ValueError("Path contains duplicate consecutive waypoints")
 
         if self.mode == "smooth":
-            return self._compute_smooth(waypoints)
-        return self._compute_stop_at_waypoints(waypoints)
+            return self._compute_smooth(waypoints, derivatives)
+        return self._compute_stop_at_waypoints(waypoints, derivatives)
 
     # -- mode="smooth" -------------------------------------------------------
 
-    def _compute_smooth(self, waypoints: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _compute_smooth(self, waypoints: np.ndarray, derivatives: bool) -> Tuple[np.ndarray, ...]:
         curve = _spline_near_polyline(waypoints, self.max_deviation)
         # TOPP-RA enforces the limits only at its gridpoints, so place them densely
         # enough (every GRID_STEP radians of path) to catch tight curves.
@@ -115,13 +126,13 @@ class ToppraTimeParameterizer:
         trajectory = self._solve(curve, gridpoints)
 
         times = np.linspace(0.0, trajectory.duration, self.n_samples)
-        positions = trajectory(times)
-        positions[0], positions[-1] = waypoints[0], waypoints[-1]
-        return times, positions
+        samples = _sample(trajectory, times, derivatives)
+        _pin_ends(samples, waypoints[0], waypoints[-1])
+        return (times, *samples)
 
     # -- mode="stop_at_waypoints" --------------------------------------------
 
-    def _compute_stop_at_waypoints(self, waypoints: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    def _compute_stop_at_waypoints(self, waypoints: np.ndarray, derivatives: bool) -> Tuple[np.ndarray, ...]:
         # A spline through exactly two points is a straight line, and each one is
         # timed from rest to rest, so the robot stops fully at every waypoint.
         ta = _toppra()
@@ -140,17 +151,17 @@ class ToppraTimeParameterizer:
         extra[order[:remaining-int(extra.sum())]] += 1
         intervals = 1 + extra
 
-        time_parts, position_parts = [], []
+        time_parts, sample_parts = [], []
         offset = 0.0
         for i, (segment, duration, count) in enumerate(zip(segments, durations, intervals)):
             times = np.linspace(0, duration, int(count) + 1)
-            positions = segment(times)
-            positions[0], positions[-1] = waypoints[i], waypoints[i+1]
-            start = 0 if i == 0 else 1
+            samples = _sample(segment, times, derivatives)
+            _pin_ends(samples, waypoints[i], waypoints[i+1])
+            start = 0 if i == 0 else 1  # a segment's first sample is the previous one's last
             time_parts.append(offset + times[start:])
-            position_parts.append(positions[start:])
+            sample_parts.append([values[start:] for values in samples])
             offset += duration
-        return np.concatenate(time_parts), np.vstack(position_parts)
+        return (np.concatenate(time_parts), *(np.vstack(parts) for parts in zip(*sample_parts)))
 
     # -- shared --------------------------------------------------------------
 
@@ -172,6 +183,19 @@ class ToppraTimeParameterizer:
                 "Check the path and the velocity/acceleration limits."
             )
         return trajectory
+
+
+def _sample(trajectory, times, derivatives):
+    """Positions at ``times`` and, if ``derivatives``, velocities and accelerations too."""
+    orders = (0, 1, 2) if derivatives else (0,)
+    return [trajectory(times, order) for order in orders]
+
+
+def _pin_ends(samples, start, end):
+    """Put a rest-to-rest piece's first and last samples exactly on its waypoints, at rest."""
+    samples[0][0], samples[0][-1] = start, end
+    if len(samples) > 1:
+        samples[1][[0, -1]] = 0.0
 
 
 def _spline_near_polyline(waypoints: np.ndarray, max_deviation: float, max_rounds: int = 30):

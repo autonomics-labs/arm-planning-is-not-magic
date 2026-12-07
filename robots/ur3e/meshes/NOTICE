@@ -1,0 +1,13 @@
+UR3e collision meshes in this directory are unmodified copies from Universal Robots' official ROS 2 description:
+
+  Repository: https://github.com/UniversalRobots/Universal_Robots_ROS2_Description
+  Release:    4.4.1
+  Commit:     0eb1a861f7772fceb38510d90fa2f98ec668070c
+  Paths:      meshes/ur3e/collision/*.stl -> collision/
+  License:    BSD-3-Clause, see LICENSE in this directory (copied from the same commit)
+  Copyright:  not stated upstream: its LICENSE has no copyright line and package.xml names no holder
+              (it lists the ur_description authors, with Universal Robots A/S as maintainer).
+
+They are used for display and to fit and test the capsule model (tools/fit_capsules.py,
+tests/test_more_robots.py). Collision checking for planning uses the capsules in core/collision_manager.py,
+not these meshes. The visual DAE meshes are not copied, to keep the package small (about 9.7 MB each).

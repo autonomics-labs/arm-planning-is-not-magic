@@ -81,6 +81,14 @@ A trajectory must satisfy:
 
 > Trajectories are *physical*. Paths are *geometric*.
 
+In this repo, a trajectory is what a time parameterizer's `compute()` returns: time stamps and joint positions, plus,
+with `derivatives=True`, the joint velocities and accelerations at the same times
+(`t, q, qd, qdd = ToppraTimeParameterizer(v_max, a_max).compute(path, derivatives=True)`, and the same for
+`RuckigTimeParameterizer`). Those four arrays are what a robot controller consumes, so
+`parameterization.trajectory_export` writes them out: `save_csv` for a spreadsheet or a plot, and
+`save_joint_trajectory` for a JSON file with the fields of ROS 2's `trajectory_msgs/JointTrajectory`. Chapter 10 shows
+what a controller does with each of them.
+
 ---
 
 ## 4. The Missing Link: Time Parameterization

@@ -273,6 +273,8 @@ It is the solution.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb)
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#05-sampling-based-planning) — RRT and a narrow passage (19 s, narrated, with captions).
+
 Step through tree growth visually in [`notebooks/05_rrt_step_by_step.ipynb`](../notebooks/05_rrt_step_by_step.ipynb):
 
 ```bash
@@ -353,7 +355,7 @@ thin obstacle.
    ```bash
    python -m exercises check 05
    ```
-2. **Challenge leaderboard (`fewest-checks` & `shortest-path`):** Once the unit checks pass, open [`exercises/my_challenges.py`](../exercises/my_challenges.py) and improve `plan(state_space, q_start, q_goal)` (starter uses single-tree `ScratchPlanner(state_space, "RRT", ...)` with `6390` checks and `12.06 rad` length). Score against par (`428` checks, `9.51 rad`)—hint: try a bidirectional planner, adjust `step_size`, or shortcut the result while still surviving `0.02 rad` re-verification:
+2. **Challenge leaderboard (`fewest-checks` & `shortest-path`):** Once the unit checks pass, open [`exercises/my_challenges.py`](../exercises/my_challenges.py) and improve `plan(state_space, q_start, q_goal)` (starter uses single-tree `ScratchPlanner(state_space, "RRT", ...)` with about `6300` checks and `12.1 rad` length). Score against par (`418` checks, `9.48 rad`, each the median of 3 scene variants)—hint: try a bidirectional planner, adjust `step_size`, or shortcut the result while still surviving `0.02 rad` re-verification:
    ```bash
    python -m exercises challenge
    ```

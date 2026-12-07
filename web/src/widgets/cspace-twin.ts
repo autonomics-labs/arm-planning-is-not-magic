@@ -132,7 +132,7 @@ export class CSpaceTwinElement extends Widget {
         <div class="readout" id="readout"></div>
         <p class="sr" id="announce" aria-live="polite"></p>
         <div class="prompt">
-          <strong>Predict, then try:</strong> Drag <em>Obstacle 1</em> straight toward the black base at (0, 0).
+          <strong>Predict, then try:</strong> Drag <em>Obstacle 1</em> straight toward the square shoulder base at (0, 0).
           Predict whether all θ₁ values or all θ₂ values vanish first, then watch the orange C-obstacle sweep across the right plot.
         </div>
       </div>

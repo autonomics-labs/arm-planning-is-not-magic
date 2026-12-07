@@ -88,9 +88,10 @@ write must come from running the code: run it, then paste.
 4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
    with outputs (`tests/test_notebooks.py` checks that).
 5. **Site:** add the page to `nav` in `mkdocs.yml`, or `mkdocs build --strict` fails. Update the Previous/Next links
-   of the neighbouring chapters and the README course map.
-6. **Check:** `mkdocs build --strict` (with the `site` extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with
-   `--headless`, and `pre-commit run --files <files>`.
+   of the neighbouring chapters and the README course map. With `mkdocs serve`, re-run `python tools/site_prep.py`
+   after editing `docs/`, `README.md` or a notebook.
+6. **Check:** `python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site` (with the `site`
+   extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with `--headless`, and `pre-commit run --files <files>`.
 
 ### A "Break it" experiment
 
@@ -168,11 +169,11 @@ truth.
    ```
 
    Keep the contents inline: an `<img>`, `<em>` or a link, never `<p>` or `<div>`, or the fallback leaks onto the
-   site. Then add the tag to `WIDGET_TAGS` in `tools/mkdocs_hooks.py` and to `WIDGETS` in `tools/site_smoke.py`.
+   site. Then add the tag to `WIDGET_TAGS` in `tools/site_post.py` and to `WIDGETS` in `tools/site_smoke.py`.
 6. **Check:**
    ```bash
    npm --prefix web test && npm --prefix web run build
-   mkdocs build --strict && python tools/site_smoke.py site --expect-widgets
+   python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site && python tools/site_smoke.py site --expect-widgets
    ```
 
 ### A good first issue
@@ -186,6 +187,59 @@ labelled `good first issue` (#68–#77) as templates:
 - **Acceptance criteria:** checkboxes a reviewer can verify.
 - **How to test:** copy-pasteable commands.
 - **Labels:** `good first issue` plus one area (`education`, `documentation`, `tests`, `enhancement` or `web-ui`).
+
+## Triage and replies (maintainers)
+
+Every issue form adds `needs-triage`, so the daily queue is short:
+
+```bash
+gh issue list --label needs-triage                       # new issues nobody has looked at
+gh issue list --label "good first issue" --search "comments:>0 no:assignee"   # someone may have asked to take one
+                                                       # (maintainer comments count too: open each)
+```
+
+Then open Discussions → **Q&A** and **Lessons** and look for posts with no reply.
+
+**Labels:**
+
+| Label | Means | Next step |
+|---|---|---|
+| `needs-triage` | New; nobody has looked yet | Replace it with one of the three below, and add a type/area label |
+| `needs-info` | Waiting on the reporter (command, output, setup) | Use the "Bug" reply below |
+| `confirmed` | Reproduced or agreed; ready to work on | Fix it, or label it `good first issue` with context and a test command |
+| `mentor-available` | A named maintainer has said, in a comment, that they'll guide a first-time contributor to a merged PR | Assign the contributor within a day of their asking |
+
+**Mentored good first issues:**
+- A comment claims the issue. Assign the claimer, and the mentor posts "I'll mentor this".
+- Check in after 14 quiet days. Unassign, with thanks, after 21.
+- Keep about 10 good first issues open: replace each merged one from the backlog.
+- At most 3 claimed issues per mentor.
+
+**Replies.** Answers to learners come from a person. Tools can draft, but a maintainer reads, edits and posts. Save
+these four as GitHub saved replies (Settings → Saved replies; they're per account), then adapt each one to the post
+and replace every `<...>` before posting:
+
+- **Bug:**
+
+  > Thanks! Can you add the exact command, its full output, and the output of
+  > `python -c "import sys, numpy; print(sys.version, numpy.__version__)"` (and OMPL's version, if the problem is
+  > with a planner)? I've labelled it `needs-info`; we'll pick it up when you reply.
+- **Chapter question:**
+
+  > Good question. It's chapter NN, section X. Short answer: … If that doesn't settle it, tell us which sentence lost
+  > you; that tells us what to rewrite.
+
+  Then mark the answer.
+- **"This explanation is wrong":**
+
+  > Thank you, this is the most useful kind of report a course gets. We'll check it against the code and the source.
+  > If you're right, the fix credits you in the CHANGELOG.
+
+  Then re-run the claim, as the fact-check rounds did, and reply with what you measured.
+- **First PR:**
+
+  > Welcome, and thanks! CI runs the same checks as `pre-commit run --files <your files>` and `pytest`. A draft PR
+  > early is fine. @<mentor> will review.
 
 ## How to Add a New Planner
 
@@ -257,4 +311,5 @@ All images are generated from the code, never drawn by hand, so they stay true w
   Meshcat inside a headless Chromium and captures the real terminal output of the commands the README names.
   It needs `pip install playwright && python -m playwright install chromium` once, takes about a minute, and leaves
   no Meshcat or browser process running. Rerun it when a demo's scene, the planners or a printed table change;
-  `--only hero|planners|terminal|controller` redoes one item.
+  `--only hero|planners|terminal|controller` redoes one item. With ffmpeg installed, it also refreshes `hero.mp4`, the
+  copy of the hero that the docs site plays.

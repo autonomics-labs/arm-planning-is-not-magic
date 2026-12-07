@@ -1,0 +1,310 @@
+"""Turn the GitHub-first repo into a plain-Markdown docs tree that any static-site engine can build.
+
+    python tools/site_prep.py                  # writes build/site-src/ (mkdocs.yml's docs_dir)
+    python tools/site_prep.py --out DIR
+
+The docs are written to read well on GitHub, so the site adapts them, not the other way round. This step does it
+before the engine runs, so the engine needs no hooks and no plugins (MkDocs today, Zensical later: #66):
+
+1. Pages from outside docs/ are added: README.md becomes the home page (index.md), exercises/README.md the exercises
+   page, and each notebook is converted to Markdown (nbconvert), its plots saved as PNGs with their titles as alt text.
+2. Relative links are re-pointed. A link to a file that is part of the site becomes a site link
+   (`../notebooks/08_x.ipynb` -> the notebook's page). Any other repo file (`../core/...`, `../demos/...`) becomes a
+   link to that file on GitHub, so strict builds catch real typos.
+3. GitHub-only Markdown is translated: `> [!TIP]` alerts become admonitions, `<details>` blocks get `markdown="1"`
+   so the Markdown inside them renders, and lists written the GitHub way (2-space nesting, or no blank line before
+   the list) are re-indented the way Python-Markdown needs.
+
+HTML-level touches (lazy images, GIF-to-video, integrity checks) run after the build: tools/site_post.py.
+"""
+
+import argparse
+import json
+import posixpath
+import re
+import shutil
+from pathlib import Path
+from urllib.parse import quote
+
+REPO_URL = "https://github.com/autonomics-labs/arm-planning-is-not-magic"
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OUT = ROOT / "build" / "site-src"
+
+# Repo files that become site pages: repo path -> path inside the site.
+EXTRA_PAGES = {"README.md": "index.md", "exercises/README.md": "exercises.md"}
+NOTEBOOK_DIR = "notebooks"
+WIDGETS = "assets/widgets/widgets.js"
+NOTEBOOK_SEARCH_BOOST = 0.5  # rank notebook pages below the chapter they accompany
+
+_LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
+_ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
+_ADMONITION = {"NOTE": "note", "TIP": "tip", "IMPORTANT": "info", "WARNING": "warning", "CAUTION": "danger"}
+
+
+def _repo_path(page_src: str) -> str:
+    """Where a site page lives in the repo (README.md for index.md, docs/X for chapter X, notebooks/X.ipynb)."""
+    for repo_path, site_path in EXTRA_PAGES.items():
+        if page_src == site_path:
+            return repo_path
+    if page_src.startswith(f"{NOTEBOOK_DIR}/"):
+        return page_src[:-len(".md")] + ".ipynb"
+    return f"docs/{page_src}"
+
+
+def _site_target(repo_target: str):
+    """Site path for a repo file that is part of the site, else None."""
+    if repo_target in EXTRA_PAGES:
+        return EXTRA_PAGES[repo_target]
+    if repo_target.startswith("docs/"):
+        return repo_target[len("docs/"):]
+    if repo_target.startswith(f"{NOTEBOOK_DIR}/") and repo_target.endswith(".ipynb"):
+        return repo_target[:-len(".ipynb")] + ".md"
+    if re.match(rf"{NOTEBOOK_DIR}/[^/]+_files/", repo_target):
+        return repo_target  # a notebook's plots, written next to its page by notebook_to_markdown()
+    return None
+
+
+def _page_url(site_path: str) -> str:
+    """The URL a site file ends up at, with directory URLs (`08_toppra.md` -> `08_toppra/`, `index.md` -> ``)."""
+    if not site_path.endswith(".md"):
+        return site_path
+    stem = site_path[:-len(".md")]
+    if stem == "index" or stem.endswith("/index"):
+        return stem[:-len("index")]
+    return stem + "/"
+
+
+def _rewrite(text: str, page_src: str) -> str:
+    """Re-point every relative link in `text` (a page at site path `page_src`).
+
+    Markdown links become relative `.md` paths, which the engine checks and resolves. Raw HTML attributes
+    (`src="..."`, `href="..."`) are not touched by the engine, so they get the final URL relative to the rendered page.
+    """
+    page_dir = posixpath.dirname(_repo_path(page_src))
+    page_url_dir = _page_url(page_src)
+
+    def fix(match):
+        prefix, target = match.groups()
+        if re.match(r"^([a-z]+:|#|/)", target):
+            return match.group(0)  # absolute URL, anchor or site-absolute path: leave it
+        path, _, anchor = target.partition("#")
+        repo_target = posixpath.normpath(posixpath.join(page_dir, path))
+        site_target = _site_target(repo_target)
+        if site_target is None:
+            kind = "tree" if (ROOT / repo_target).is_dir() else "blob"
+            new = f"{REPO_URL}/{kind}/master/{repo_target}"
+        elif prefix == "](":
+            new = posixpath.relpath(site_target, posixpath.dirname(page_src) or ".")
+        else:
+            new = posixpath.relpath(_page_url(site_target) or ".", page_url_dir or ".")
+            new = new + "/" if site_target.endswith(".md") and not new.endswith("/") else new
+        return prefix + new + (f"#{anchor}" if anchor else "")
+
+    return _LINK.sub(fix, text)
+
+
+def _alerts_to_admonitions(markdown: str) -> str:
+    out, lines, i = [], markdown.split("\n"), 0
+    while i < len(lines):
+        match = _ALERT.match(lines[i])
+        if not match:
+            out.append(lines[i])
+            i += 1
+            continue
+        out.append(f"!!! {_ADMONITION[match.group(1)]} \"\"")
+        i += 1
+        while i < len(lines) and lines[i].startswith(">"):
+            body = lines[i][2:] if lines[i].startswith("> ") else lines[i][1:]
+            out.append(("    " + body) if body else "")
+            i += 1
+    return "\n".join(out)
+
+
+_LIST_ITEM = re.compile(r"^( *)(?:[-*+]|\d+[.)]) +\S")
+
+
+def _normalize_lists(markdown: str) -> str:
+    """GitHub accepts lists that Python-Markdown misreads, so the site would show them as run-on paragraphs:
+    a list right after a paragraph line (no blank line), and nested items indented by 2 spaces (Python-Markdown
+    wants 4). Fix both, site-side only. Code fences and quotes ("> ...", turned into admonitions later) are
+    left alone, and a list that already nests by 4 is not touched."""
+    lines = markdown.split("\n")
+    out, block, in_fence = [], [], False
+
+    def flush():
+        # One top-level list (its items, nested items, continuation lines and code fences) is complete.
+        # If it nests by 2 spaces anywhere, double the indent of every item and text line (2 -> 4, 4 -> 8).
+        # A code fence inside an item needs at least 4 spaces: shift it, and everything inside it by the same
+        # amount, so the code's own indentation is kept.
+        two = any((m := _LIST_ITEM.match(line)) and len(m.group(1)) % 4 == 2 for line in block)
+        shift = None  # inside a fence: how far its lines move
+        for line in block:
+            body = line.lstrip()
+            indent = len(line) - len(body)
+            if body.startswith(("```", "~~~")):
+                if shift is None:  # opening fence
+                    target = indent * 2 if two else indent
+                    target = max(target, 4) if 0 < target < 4 else target
+                    shift = target - indent
+                    out.append(" " * target + body)
+                else:  # closing fence
+                    out.append(" " * (indent + shift) + body)
+                    shift = None
+            elif shift is not None:
+                out.append(" " * (indent + shift) + body if body else line)
+            elif body:
+                out.append(" " * (indent * 2 if two else indent) + body)
+            else:
+                out.append(line)
+        block.clear()
+
+    in_math = False
+    for line in lines:
+        stripped = line.lstrip()
+        is_fence = stripped.startswith(("```", "~~~"))
+        if is_fence and not in_fence and block and not line.startswith(" ") and not block[-1].strip():
+            flush()  # a top-level fence after a blank line is not part of the list above it
+        if is_fence:
+            in_fence = not in_fence
+        if line.count("$$") % 2 and not in_fence:
+            in_math = not in_math  # $$ ... $$ display math: a "- x" line in it is not a list
+            (block if block else out).append(line)
+            continue
+        if in_fence or is_fence or in_math:
+            (block if block else out).append(line)
+            continue
+        item = _LIST_ITEM.match(line)
+        if item and not item.group(1) and not block and re.match(r"\d+[.)]", line) and not re.match(r"1[.)]", line) \
+                and out and out[-1].strip():
+            item = None  # like GitHub: only an ordered list that starts at 1 can interrupt a paragraph
+        if block:
+            ends = line.strip() and not line.startswith(" ") and not item and (block[-1] or "").strip() == ""
+            if not ends:
+                block.append(line)
+                continue
+            flush()
+        if item and not item.group(1):
+            if out and out[-1].strip() and not out[-1].lstrip().startswith((">", "|", "<", "#")):
+                out.append("")  # a list needs a blank line before it
+            block.append(line)
+            continue
+        out.append(line)
+    flush()
+    return "\n".join(out)
+
+
+_CHAPTER = re.compile(r"^(\d\d|A\d)_[a-z0-9_]+\.md$")
+_FOOTER = "\n---\n\n**Previous:**"
+
+
+def add_feedback(markdown: str, page_src: str) -> str:
+    """A chapter or appendix gets two ways to tell us how it went, just above its Previous/Next footer.
+
+    Questions go to Discussions → Lessons; "this is wrong or unclear" opens the lesson-feedback issue form with the
+    chapter filled in. Nothing is sent unless the reader posts it.
+    """
+    if not _CHAPTER.match(page_src):
+        return markdown
+    report = f"{REPO_URL}/issues/new?template=lesson.yml&where={quote('docs/' + page_src, safe='')}"
+    block = ('\n!!! question "Was this chapter clear?"\n'
+             f"    Stuck on something? [Ask in Lessons]({REPO_URL}/discussions/categories/lessons). "
+             f"Found something wrong or unclear? [Tell us here]({report}): it's the most useful feedback a course "
+             "gets.\n")
+    at = markdown.rfind(_FOOTER)
+    return markdown[:at] + block + markdown[at:] if at != -1 else markdown.rstrip("\n") + "\n" + block
+
+
+def adapt(markdown: str, page_src: str) -> str:
+    """Everything a GitHub-first Markdown page needs to read the same on the site."""
+    markdown = _rewrite(markdown, page_src)
+    markdown = _normalize_lists(markdown)
+    markdown = _alerts_to_admonitions(markdown)
+    markdown = add_feedback(markdown, page_src)
+    return re.sub(r"<details>", '<details markdown="1">', markdown)
+
+
+_TITLE = re.compile(r"""(?:set_title|suptitle|plt\.title)\(\s*[rfbu]*(["'])(.+?)\1""")
+
+
+def _plot_alt_texts(notebook: dict) -> list:
+    """One alt text per image output, in order: the plot's own title(s) from its cell's source (WCAG 1.1.1)."""
+    alts = []
+    for cell in notebook.get("cells", []):
+        if cell.get("cell_type") != "code":
+            continue
+        source = "".join(cell.get("source", []))
+        titles = [re.sub(r"\{[^}]*\}", "…", t).strip() for _, t in _TITLE.findall(source)]
+        named = "; ".join(t for t in titles[:3] if t)
+        text = f"Plot: {named}" if named else "Plot produced by the code cell above"
+        for output in cell.get("outputs", []):
+            if "image/png" in output.get("data", {}):
+                alts.append(text)
+    return alts
+
+
+def notebook_to_markdown(path: Path, out_dir: Path) -> str:
+    """Convert one notebook (committed with its outputs) to Markdown, writing its plots next to it.
+
+    Returns the Markdown. Plots go to `<stem>_files/` beside the page; each gets its title as alt text.
+    """
+    import nbformat
+    from nbconvert import MarkdownExporter
+
+    notebook = nbformat.read(path, as_version=4)
+    resources = {"unique_key": path.stem, "output_files_dir": f"{path.stem}_files"}
+    body, resources = MarkdownExporter().from_notebook_node(notebook, resources=resources)
+    for name, data in resources.get("outputs", {}).items():
+        target = out_dir / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    alts = iter(_plot_alt_texts(json.loads(path.read_text(encoding="utf-8"))))
+
+    def with_alt(_match):
+        # Brackets inside the alt text would end the image's [...] early, so they become parentheses.
+        alt = next(alts, "Plot produced by the code cell above").replace("[", "(").replace("]", ")")
+        return f"![{alt}]("
+
+    body = re.sub(r"!\[png\]\(", with_alt, body)
+    source = f"{REPO_URL}/blob/master/{NOTEBOOK_DIR}/{path.name}"
+    # A notebook repeats its chapter's terms in code and printouts, so without this its page outranks the chapter
+    # that teaches the idea (tools/search_eval.py measures it). Theme-specific front matter; other engines ignore it.
+    front_matter = f"---\nsearch:\n  boost: {NOTEBOOK_SEARCH_BOOST}\n---\n\n"
+    return f"{front_matter}[Download this notebook]({source}){{ .md-button }}\n\n{body}"
+
+
+def prepare(out: Path = DEFAULT_OUT) -> Path:
+    """Write the whole site source tree to `out` (replacing it) and return it."""
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(ROOT / "docs", out)
+    for repo_path, site_path in EXTRA_PAGES.items():
+        (out / site_path).write_text((ROOT / repo_path).read_text(encoding="utf-8"), encoding="utf-8")
+    for notebook in sorted((ROOT / NOTEBOOK_DIR).glob("*.ipynb")):
+        page = out / NOTEBOOK_DIR / f"{notebook.stem}.md"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(notebook_to_markdown(notebook, page.parent), encoding="utf-8")
+    for page in sorted(out.rglob("*.md")):
+        site_path = page.relative_to(out).as_posix()
+        if site_path.startswith("assets/"):
+            continue  # vendored files (licences, READMEs) are not pages
+        page.write_text(adapt(page.read_text(encoding="utf-8"), site_path), encoding="utf-8")
+    widgets = out / WIDGETS
+    if not widgets.exists():
+        # Local builds without `npm --prefix web run build`: an empty module, so the page loads no 404 and every
+        # widget keeps its static fallback figure. The Pages workflow copies web/dist/ into docs/assets/widgets/.
+        widgets.parent.mkdir(parents=True, exist_ok=True)
+        widgets.write_text("// Widgets not built: pages show their fallback figures. See web/README.md.\nexport {};\n")
+    return out
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="where to write the tree (default: %(default)s)")
+    args = parser.parse_args(argv)
+    out = prepare(args.out)
+    print(f"Site source written to {out} ({sum(1 for _ in out.rglob('*.md'))} Markdown files)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

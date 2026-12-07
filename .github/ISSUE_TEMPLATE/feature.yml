@@ -1,6 +1,6 @@
 name: Feature or content suggestion
 description: Suggest a new planner, demo, chapter, exercise or tool improvement.
-labels: [enhancement]
+labels: [enhancement, needs-triage]
 body:
   - type: textarea
     id: idea

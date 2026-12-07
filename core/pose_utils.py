@@ -9,11 +9,12 @@ from typing import Callable, Optional, Union
 
 import numpy as np
 
+from core._deprecation import deprecated
+
 
 def _deprecated(name: str, instead: str) -> None:
     """Warn that ``name`` goes away in 2.0.0 (deprecated in 1.1.0: nothing in the course uses it)."""
-    warnings.warn(f"{name} is deprecated and will be removed in 2.0.0; use {instead} instead.",
-                  DeprecationWarning, stacklevel=3)
+    deprecated(name, instead, stacklevel=4)
 
 
 def quaternion_to_rotation_matrix(quat: np.ndarray) -> np.ndarray:
@@ -156,10 +157,12 @@ def make_transform(
     if rotation.shape == (3, 3):
         T[:3, :3] = rotation
     elif rotation.shape == (4,):
-        _deprecated("make_transform(position, quaternion)", "a 3x3 rotation matrix")
+        _deprecated("make_transform(position, quaternion)",
+                    "a 3x3 rotation matrix, e.g. scipy's Rotation.from_quat(q).as_matrix()")
         T[:3, :3] = _quaternion_to_rotation_matrix(rotation)
     elif rotation.shape == (3,):
-        _deprecated("make_transform(position, [roll, pitch, yaw])", "a 3x3 rotation matrix")
+        _deprecated("make_transform(position, [roll, pitch, yaw])",
+                    'a 3x3 rotation matrix, e.g. scipy\'s Rotation.from_euler("xyz", rpy).as_matrix()')
         T[:3, :3] = _euler_to_rotation_matrix(*rotation)
     else:
         raise ValueError(f"Invalid rotation shape: {rotation.shape}")
@@ -261,6 +264,6 @@ class IKSolver:
         """
         _deprecated("IKSolver.solve_from_position", "IKSolver.solve(make_transform(position, R))")
         with warnings.catch_warnings():     # warn once, not again for the rotation format
-            warnings.simplefilter("ignore", DeprecationWarning)
+            warnings.simplefilter("ignore", FutureWarning)
             target_pose = make_transform(position, rotation)
         return self.solve(target_pose, reference_q, collision_check)

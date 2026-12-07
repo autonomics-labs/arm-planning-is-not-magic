@@ -21,7 +21,7 @@ import {
   PlanResult,
 } from "../core/planners";
 import { clearCanvas, cObstacleBitmap, disk, polyline, squareView } from "./canvas-kit";
-import { prefersReducedMotion, themeColors, WIDGET_PALETTE } from "./page-theme";
+import { prefersReducedMotion, RANGE_TARGET_CSS, themeColors, WIDGET_PALETTE } from "./page-theme";
 import { define, Widget } from "./widget";
 
 // ---------------------------------------------------------------------------
@@ -290,6 +290,7 @@ const STYLES = `
   select, input[type="number"] { font: inherit; padding: 4px 6px; border-radius: 6px;
            border: 1px solid var(--w-border); background: var(--w-surface); color: var(--w-fg); }
   input[type="range"] { width: 100%; accent-color: var(--w-accent); cursor: pointer; }
+  ${RANGE_TARGET_CSS}
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
   button { font: inherit; font-size: 0.8rem; font-weight: 600; padding: 6px 10px; border-radius: 6px;
            border: 1px solid var(--w-border); background: var(--w-surface); color: var(--w-fg); cursor: pointer; }

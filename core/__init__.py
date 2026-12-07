@@ -11,7 +11,8 @@ and will be removed in 2.0.0.
 """
 
 import importlib
-import warnings
+
+from core._deprecation import deprecated
 
 _MODULE_OF = {
     "RobotModel": "core.robot_model",
@@ -31,8 +32,7 @@ def __getattr__(name):
     """Deprecated package-level names: warn, then hand back the name from its module."""
     if name in _MODULE_OF:
         module = _MODULE_OF[name]
-        warnings.warn(f"`from core import {name}` is deprecated and will be removed in 2.0.0; "
-                      f"use `from {module} import {name}`.", DeprecationWarning, stacklevel=2)
+        deprecated(f"`from core import {name}`", f"`from {module} import {name}`")
         value = getattr(importlib.import_module(module), name)
         # Keep it, so this module's lookups stop coming here: `from core import X` looks a name up twice (once
         # to see whether X is a submodule), and the warning should show once.

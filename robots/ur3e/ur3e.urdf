@@ -1,0 +1,184 @@
+<?xml version="1.0"?>
+<!--
+  UR3e Robot URDF Description (more-robots Phase 1)
+
+  Same classic link frames, joint names and axes as robots/ur5/ur5.urdf, so the closed-form UR IK and
+  the capsule checker read it unchanged. Kinematics are Universal Robots' own DH values for the UR3e
+  (d1=0.15185, a2=0.24355, a3=0.2132, d4=0.13105, d5=0.08535, d6=0.0921 m; the same numbers as
+  config/ur3e/default_kinematics.yaml in Universal_Robots_ROS2_Description @ 0eb1a86). The lateral d4 is
+  split shoulder 0.12 / elbow -0.093 / wrist 0.10405 m, read from that description's mesh offsets so each joint frame sits
+  on its housing. Limits: config/ur3e/joint_limits.yaml (a joint it leaves unlimited gets ±2π, as in the UR5 model). No inertials: nothing in this course reads them.
+  Display uses Universal Robots' collision meshes (meshes/NOTICE); their origins below place each mesh exactly where
+  UR's description does (the tiny offsets absorb its rounded mesh_offset values).
+  Collision proxies: one capsule per link (no joint housings were needed), fitted by tools/fit_capsules.py so every
+  vertex, face centre and edge midpoint of those meshes is inside its link's capsules. To regenerate them, run
+  tools/fit_capsules.py on this file with its write option.
+  This file was generated once from that description @ 0eb1a86 (the script is kept with the more-robots patch, not
+  shipped). Tests pin it: tests/test_more_robots.py (FK = UR's DH, mesh frames = upstream's), tests/test_ur5_meshes.py
+  (every mesh point inside the capsules) and tests/test_fit_capsules.py (the collision blocks = the tool's fit).
+-->
+<robot name="ur3e">
+  <material name="ur3e_grey">
+    <color rgba="0.7 0.7 0.7 1.0"/>
+  </material>
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/collision/base.stl"/>
+      </geometry>
+      <material name="ur3e_grey"/>
+    </visual>
+    <!-- Capsules fitted by tools/fit_capsules.py: every vertex of the collision mesh is inside -->
+    <collision>
+      <origin xyz="0 0 0.075925" rpy="0 0 1.5708"/>
+      <geometry>
+        <cylinder radius="0.065" length="0.15185"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="shoulder_pan_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="shoulder_link"/>
+    <origin xyz="0 0 0.15185" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-6.28318530718" upper="6.28318530718" effort="54" velocity="3.14159265359"/>
+  </joint>
+  <link name="shoulder_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/collision/shoulder.stl"/>
+      </geometry>
+      <material name="ur3e_grey"/>
+    </visual>
+    <!-- Capsules fitted by tools/fit_capsules.py: every vertex of the collision mesh is inside -->
+    <collision>
+      <origin xyz="0 0.06 0" rpy="-1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.073" length="0.12"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="shoulder_lift_joint" type="revolute">
+    <parent link="shoulder_link"/>
+    <child link="upper_arm_link"/>
+    <origin xyz="0 0.12 0" rpy="0 1.5707963267948966 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-6.28318530718" upper="6.28318530718" effort="54" velocity="3.14159265359"/>
+  </joint>
+  <link name="upper_arm_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/collision/upperarm.stl"/>
+      </geometry>
+      <material name="ur3e_grey"/>
+    </visual>
+    <!-- Capsules fitted by tools/fit_capsules.py: every vertex of the collision mesh is inside -->
+    <collision>
+      <origin xyz="0 0 0.121775" rpy="0 0 1.5708"/>
+      <geometry>
+        <cylinder radius="0.071" length="0.24355"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="elbow_joint" type="revolute">
+    <parent link="upper_arm_link"/>
+    <child link="forearm_link"/>
+    <origin xyz="0 -0.093 0.24355" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-3.14159265359" upper="3.14159265359" effort="28" velocity="3.14159265359"/>
+  </joint>
+  <link name="forearm_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/collision/forearm.stl"/>
+      </geometry>
+      <material name="ur3e_grey"/>
+    </visual>
+    <!-- Capsules fitted by tools/fit_capsules.py: every vertex of the collision mesh is inside -->
+    <collision>
+      <origin xyz="0 0 0.1066" rpy="0 0 1.5708"/>
+      <geometry>
+        <cylinder radius="0.058" length="0.2132"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="wrist_1_joint" type="revolute">
+    <parent link="forearm_link"/>
+    <child link="wrist_1_link"/>
+    <origin xyz="0 0 0.2132" rpy="0 1.5707963267948966 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-6.28318530718" upper="6.28318530718" effort="9" velocity="6.28318530718"/>
+  </joint>
+  <link name="wrist_1_link">
+    <visual>
+      <origin xyz="0 5e-05 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/collision/wrist1.stl"/>
+      </geometry>
+      <material name="ur3e_grey"/>
+    </visual>
+    <!-- Capsules fitted by tools/fit_capsules.py: every vertex of the collision mesh is inside -->
+    <collision>
+      <origin xyz="0 0.052025 0" rpy="-1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.060" length="0.10405"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="wrist_2_joint" type="revolute">
+    <parent link="wrist_1_link"/>
+    <child link="wrist_2_link"/>
+    <origin xyz="0 0.10405 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-6.28318530718" upper="6.28318530718" effort="9" velocity="6.28318530718"/>
+  </joint>
+  <link name="wrist_2_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/collision/wrist2.stl"/>
+      </geometry>
+      <material name="ur3e_grey"/>
+    </visual>
+    <!-- Capsules fitted by tools/fit_capsules.py: every vertex of the collision mesh is inside -->
+    <collision>
+      <origin xyz="0 0 0.042675" rpy="0 0 1.5708"/>
+      <geometry>
+        <cylinder radius="0.060" length="0.08535"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="wrist_3_joint" type="revolute">
+    <parent link="wrist_2_link"/>
+    <child link="wrist_3_link"/>
+    <origin xyz="0 0 0.08535" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-6.28318530718" upper="6.28318530718" effort="9" velocity="6.28318530718"/>
+  </joint>
+  <link name="wrist_3_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="meshes/collision/wrist3.stl"/>
+      </geometry>
+      <material name="ur3e_grey"/>
+    </visual>
+    <!-- Capsules fitted by tools/fit_capsules.py: every vertex of the collision mesh is inside -->
+    <collision>
+      <origin xyz="0 0.04605 0" rpy="-1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="0.038" length="0.0921"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="ee_fixed_joint" type="fixed">
+    <parent link="wrist_3_link"/>
+    <child link="ee_link"/>
+    <origin xyz="0 0.0921 0" rpy="0 0 1.5707963267948966"/>
+  </joint>
+  <link name="ee_link"/>
+</robot>
