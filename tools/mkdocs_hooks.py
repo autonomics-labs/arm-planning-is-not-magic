@@ -7,8 +7,9 @@ The docs are written to read well on GitHub, so the site adapts them, not the ot
 2. Relative links are re-pointed. A link to a file that is part of the site becomes a site link
    (`../notebooks/08_x.ipynb` -> the rendered notebook page). Any other repo file (`../core/...`,
    `../demos/...`) becomes a link to that file on GitHub, so strict builds catch real typos.
-3. GitHub-only Markdown is translated: `> [!TIP]` alerts become Material admonitions, and
-   `<details>` blocks get `markdown="1"` so the Markdown inside them renders.
+3. GitHub-only Markdown is translated: `> [!TIP]` alerts become Material admonitions,
+   `<details>` blocks get `markdown="1"` so the Markdown inside them renders, and lists written the GitHub way
+   (2-space nesting, or no blank line before the list) are re-indented the way Python-Markdown needs.
 
 Used by mkdocs.yml (`hooks: [tools/mkdocs_hooks.py]`).
 """
@@ -151,6 +152,79 @@ def _alerts_to_admonitions(markdown: str) -> str:
     return "\n".join(out)
 
 
+_LIST_ITEM = re.compile(r"^( *)(?:[-*+]|\d+[.)]) +\S")
+
+
+def _normalize_lists(markdown: str) -> str:
+    """GitHub accepts lists that Python-Markdown misreads, so the site would show them as run-on paragraphs:
+    a list right after a paragraph line (no blank line), and nested items indented by 2 spaces (Python-Markdown
+    wants 4). Fix both, site-side only. Code fences and quotes ("> ...", turned into admonitions later) are
+    left alone, and a list that already nests by 4 is not touched."""
+    lines = markdown.split("\n")
+    out, block, in_fence = [], [], False
+
+    def flush():
+        # One top-level list (its items, nested items, continuation lines and code fences) is complete.
+        # If it nests by 2 spaces anywhere, double the indent of every item and text line (2 -> 4, 4 -> 8).
+        # A code fence inside an item needs at least 4 spaces: shift it, and everything inside it by the same
+        # amount, so the code's own indentation is kept.
+        two = any((m := _LIST_ITEM.match(line)) and len(m.group(1)) % 4 == 2 for line in block)
+        shift = None  # inside a fence: how far its lines move
+        for line in block:
+            body = line.lstrip()
+            indent = len(line) - len(body)
+            if body.startswith(("```", "~~~")):
+                if shift is None:  # opening fence
+                    target = indent * 2 if two else indent
+                    target = max(target, 4) if 0 < target < 4 else target
+                    shift = target - indent
+                    out.append(" " * target + body)
+                else:  # closing fence
+                    out.append(" " * (indent + shift) + body)
+                    shift = None
+            elif shift is not None:
+                out.append(" " * (indent + shift) + body if body else line)
+            elif body:
+                out.append(" " * (indent * 2 if two else indent) + body)
+            else:
+                out.append(line)
+        block.clear()
+
+    in_math = False
+    for line in lines:
+        stripped = line.lstrip()
+        is_fence = stripped.startswith(("```", "~~~"))
+        if is_fence and not in_fence and block and not line.startswith(" ") and not block[-1].strip():
+            flush()  # a top-level fence after a blank line is not part of the list above it
+        if is_fence:
+            in_fence = not in_fence
+        if line.count("$$") % 2 and not in_fence:
+            in_math = not in_math  # $$ ... $$ display math: a "- x" line in it is not a list
+            (block if block else out).append(line)
+            continue
+        if in_fence or is_fence or in_math:
+            (block if block else out).append(line)
+            continue
+        item = _LIST_ITEM.match(line)
+        if item and not item.group(1) and not block and re.match(r"\d+[.)]", line) and not re.match(r"1[.)]", line) \
+                and out and out[-1].strip():
+            item = None  # like GitHub: only an ordered list that starts at 1 can interrupt a paragraph
+        if block:
+            ends = line.strip() and not line.startswith(" ") and not item and (block[-1] or "").strip() == ""
+            if not ends:
+                block.append(line)
+                continue
+            flush()
+        if item and not item.group(1):
+            if out and out[-1].strip() and not out[-1].lstrip().startswith((">", "|", "<", "#")):
+                out.append("")  # a list needs a blank line before it
+            block.append(line)
+            continue
+        out.append(line)
+    flush()
+    return "\n".join(out)
+
+
 def _page_relative_url(files, page):
     """Final URL of a site file, relative to the rendered page (for raw HTML)."""
     def as_url(site_path):
@@ -164,6 +238,7 @@ def on_page_markdown(markdown, page, config, files):
     markdown = _rewrite(markdown, page_src,
                         as_url=lambda site_path: posixpath.relpath(site_path, posixpath.dirname(page_src) or "."),
                         as_html_url=_page_relative_url(files, page))
+    markdown = _normalize_lists(markdown)
     markdown = _alerts_to_admonitions(markdown)
     return re.sub(r"<details>", '<details markdown="1">', markdown)
 

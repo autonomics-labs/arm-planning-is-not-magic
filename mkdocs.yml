@@ -46,6 +46,8 @@ plugins:
       include: ["notebooks/*.ipynb"]
       execute: false          # notebooks are committed with outputs (and CI's nbmake job runs them)
       include_source: true    # "download notebook" link on each page
+      ignore_h1_titles: true  # nav and tab titles come from `nav:` below ("01 Configuration space"), not the notebook's H1
+      no_prompt: true         # no In [n]/Out [n] gutter: on a phone it left code cells about 30 characters wide
 
 markdown_extensions:
   - admonition
@@ -60,12 +62,15 @@ markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
+  - pymdownx.tasklist:        # GitHub-style "- [ ]" items render as checkboxes, not literal brackets
+      custom_checkbox: true
   - pymdownx.arithmatex:
       generic: true
 
 extra_javascript:
   - assets/javascripts/katex.js
   - assets/javascripts/a11y.js     # keyboard access to sideways-scrolling math/code, search dialog name
+  - assets/javascripts/figure-zoom.js  # tap or press Enter on a figure to see it full size (small screens)
   # Third-party files: one exact version each, with its SRI hash in tools/mkdocs_hooks.py (THIRD_PARTY).
   - https://unpkg.com/katex@0.16.47/dist/katex.min.js
   - https://unpkg.com/katex@0.16.47/dist/contrib/auto-render.min.js
