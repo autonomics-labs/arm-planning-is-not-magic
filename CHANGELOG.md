@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-- Issue chooser sends questions to Discussions Q&A (blank issues off); release-check is covered by a test showing Dependabot PRs (no box, no version change) pass as `none`; Dependabot no longer proposes Ubuntu base-image bumps (upgraded by hand, LTS to LTS)
+- Issue chooser sends questions to Discussions Q&A (blank issues off); release-check is covered by a test showing Dependabot PRs (no box, no version change) pass as `none`; the 0.7.0 section now lists all of that round's changes (#36, #41, #42, #43); Dependabot no longer proposes Ubuntu base-image bumps (upgraded by hand, LTS to LTS)
 
 
 ## [0.8.0] - 2026-12-07
@@ -16,6 +16,11 @@ All notable changes to this project will be documented in this file.
 
 - Replace mismatched OPW IK with exact UR-specific closed-form IK, verified singular/unreachable handling, and executed teaching examples (#33).
 - Derive robot geometry, limits and capsule radii from one URDF; simplify the model interface and reduce FK/collision-query allocations (#40).
+- Rewrite collision checking as readable capsule-distance code (exact sphere/box, searched cylinder, broadphase + narrowphase), add a floor check and self-collision with a geometric allowed-collision rule, use URDF capsule radii, raise errors instead of reporting them as collisions, bound the collision log, and fix a missed-collision bug in the old box test (#42)
+- Add from-scratch NumPy planners (`rrt`, `rrt_connect`, `rrt_star`, `prm`, `ScratchPlanner`) on `JointStateSpace` with seeded `np.random.Generator` and `on_event` hooks (#36)
+- Standardize 3D visualization on Meshcat: remove PyBullet demos 06/07 and `pybullet_visualizer.py`, dedupe demo helpers via shared `Scene`/`benchmark`, add `--headless` mode, and terminate owned Meshcat `zmqserver` subprocesses on exit (#41)
+- TOPP-RA times paths as one smooth curve by default (no stop at every waypoint); mode="stop_at_waypoints" is the explicit fallback; smooth_path checks the curve against collisions and joint limits; docs 05/06/07/11, notebook 04 and the README example updated (#43)
+- Package the UR5 URDF in wheels, remove the PyBullet extra and mentions, run every demo headless in CI, add the collision-shape contributor guide (#40, #41, #42)
 
 
 ## [0.6.2] - 2026-12-07
