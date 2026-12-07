@@ -4,12 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.3.1] - 2026-12-07
+
 Old links to the course website work again, and so do the release PDF's links and the offline site opened from disk; the site also rebuilds itself after a release is tagged.
 
 - **Fixed: old and `/latest/` links to a page no longer 404 (fixes #119):** since the docs became versioned, pages lived only under a version folder (`/v1/`, `/dev/`), so the unversioned addresses used by the README, the video site, the wiki, bookmarks and search results, and every `/latest/<page>/` address, returned 404. The site now redirects `/<page>/` and `/latest/<page>/` to that page of the current release, keeping the `#section` and query; the redirects are hidden from search engines and name the real page. Links in the README and the docs now use `/latest/<page>/`, and the site's smoke test fails if any page of the current release can't be reached at either address.
 - **Fixed: the release PDF's links to the site work (fixes #120):** 30 of the 1.3.0 PDF's 39 links to the site were 404, because they pointed at unversioned pages. A release's PDF now links to its own version of the site (`/v1/` for 1.x), which stays online after later releases.
 - **Fixed: the offline site opens from disk (fixes #121):** links between pages in the site zip pointed at folders, which a browser opened from a file shows as a folder listing. They now name each page's `index.html`, so the pages can be read by opening `index.html`; the widgets and the search still need the folder served, as `OFFLINE.txt` says.
 - **Fixed: the site showed the previous release after a release was merged:** the docs site was built from the merge commit before the new release's tag existed, so `/v1/` kept serving 1.2.2 after 1.3.0 merged until it was rebuilt by hand. Post-Merge now starts the site build once it has tagged the release. The smoke test no longer waits on off-site requests (badges, the GitHub API), one of which stalled a build.
+
 
 ## [1.3.0] - 2026-12-07
 
