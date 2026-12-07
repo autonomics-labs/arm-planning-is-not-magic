@@ -47,10 +47,19 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[site]"
+      # site_prep writes the plain-Markdown tree mkdocs.yml builds (README home, exercises page, notebooks converted,
+      # links re-pointed); site_post finishes the HTML (lazy images, GIF -> video, integrity check).
       - name: Build the site (strict)
         env:
           NO_MKDOCS_2_WARNING: "1"
-        run: mkdocs build --strict
+        run: |
+          python tools/site_prep.py
+          mkdocs build --strict
+          python tools/site_post.py site
+      - name: Site build steps' tests (notebook conversion needs the [site] extra's nbconvert)
+        run: |
+          pip install "pytest>=7.0"
+          python -m pytest tests/test_site_build.py -q
       # The browser download (~170 MB) is cached per Playwright version; the pin keeps the key stable.
       - run: pip install "playwright==1.65.3"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

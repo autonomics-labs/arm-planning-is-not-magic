@@ -33,9 +33,9 @@ notebooks = [
     "matplotlib-inline==0.2.2",
 ]
 site = [
-    "mkdocs>=1.6",                   # File.generated(), used by tools/mkdocs_hooks.py
+    "mkdocs>=1.6",
     "mkdocs-material>=9.6,<10",      # end of life 2027-05-05, see #66
-    "mkdocs-jupyter>=0.25",
+    "nbconvert>=7",                  # tools/site_prep.py: notebooks -> Markdown + PNG plots
 ]
 test = [
     "pytest>=7.0",

@@ -1,6 +1,6 @@
 """Headless smoke test for the built docs site: every page loads cleanly, every widget comes alive.
 
-    mkdocs build --strict
+    python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site
     python tools/site_smoke.py site            # needs: pip install playwright && python -m playwright install chromium
 
 For every HTML page in the site it opens the page in headless Chromium (served over HTTP from a

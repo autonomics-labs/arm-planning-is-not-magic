@@ -18,18 +18,6 @@
 [data-md-color-scheme="slate"] .md-typeset a code { color: #6493ea; }
 .md-footer-meta .md-copyright { color: #828282; }
 
-/* Notebook pages (mkdocs-jupyter's Pygments palette). */
-[data-md-color-scheme="default"] .highlight-ipynb .mi,
-[data-md-color-scheme="default"] .highlight-ipynb .mf,
-[data-md-color-scheme="default"] .highlight-ipynb .k,
-[data-md-color-scheme="default"] .highlight-ipynb .kn { color: #008000; }
-[data-md-color-scheme="default"] .highlight-ipynb .ow { color: #a515ff; }
-[data-md-color-scheme="default"] .highlight-ipynb .c1,
-[data-md-color-scheme="default"] .highlight-ipynb .c { color: #3c7777; }
-[data-md-color-scheme="slate"] .highlight-ipynb .ow { color: #bf58ff; }
-[data-md-color-scheme="slate"] .highlight-ipynb .c1,
-[data-md-color-scheme="slate"] .highlight-ipynb .c { color: #4b9696; }
-
 /* Mobile (360 px): wide display math scrolls inside its own box instead of widening the page. */
 .md-typeset .katex-display { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
 
@@ -53,11 +41,6 @@ dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
 }
 .figure-zoom__close:focus-visible { outline: 3px solid var(--md-accent-fg-color); outline-offset: 2px; }
 
-/* M10: notebook printouts keep their columns (no mid-word wrapping); wide ones scroll sideways. */
-.md-typeset .jupyter-wrapper .jp-OutputArea-output pre {
-  white-space: pre !important; word-break: normal; overflow-wrap: normal; overflow-x: auto;   /* beats mkdocs-jupyter's pre-wrap */
-}
-
 /* M4 / M14 / L15: show that a wide table, equation or code block scrolls sideways. Shadows appear on the side
    that has more content (the "scroll shadow" pattern: the cover gradients scroll with the content). */
 .md-typeset__scrollwrap,
@@ -79,7 +62,7 @@ dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
 /* Material gives plain tables an opaque background, which would paint over the shadows. */
 .md-typeset__scrollwrap table:not([class]) { background-color: transparent; }
 /* Code blocks have their own background, so they get an always-visible thin scrollbar instead. */
-.md-typeset pre > code, .md-typeset .highlight-ipynb pre {
+.md-typeset pre > code {
   scrollbar-width: thin; scrollbar-color: var(--md-default-fg-color--lighter) transparent;
 }
 

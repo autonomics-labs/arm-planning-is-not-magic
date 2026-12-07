@@ -1,6 +1,6 @@
 """Page-load budget for the built docs site: how much each page downloads, and how fast it shows up.
 
-    mkdocs build --strict
+    python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site
     python tools/site_budget.py site                  # report (mobile + desktop)
     python tools/site_budget.py site --check          # also fail when a page goes over budget (CI)
     python tools/site_budget.py site --json out.json  # keep the numbers

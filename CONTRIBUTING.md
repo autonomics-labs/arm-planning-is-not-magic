@@ -88,9 +88,10 @@ write must come from running the code: run it, then paste.
 4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
    with outputs (`tests/test_notebooks.py` checks that).
 5. **Site:** add the page to `nav` in `mkdocs.yml`, or `mkdocs build --strict` fails. Update the Previous/Next links
-   of the neighbouring chapters and the README course map.
-6. **Check:** `mkdocs build --strict` (with the `site` extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with
-   `--headless`, and `pre-commit run --files <files>`.
+   of the neighbouring chapters and the README course map. With `mkdocs serve`, re-run `python tools/site_prep.py`
+   after editing `docs/`, `README.md` or a notebook.
+6. **Check:** `python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site` (with the `site`
+   extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with `--headless`, and `pre-commit run --files <files>`.
 
 ### A "Break it" experiment
 
@@ -168,11 +169,11 @@ truth.
    ```
 
    Keep the contents inline: an `<img>`, `<em>` or a link, never `<p>` or `<div>`, or the fallback leaks onto the
-   site. Then add the tag to `WIDGET_TAGS` in `tools/mkdocs_hooks.py` and to `WIDGETS` in `tools/site_smoke.py`.
+   site. Then add the tag to `WIDGET_TAGS` in `tools/site_post.py` and to `WIDGETS` in `tools/site_smoke.py`.
 6. **Check:**
    ```bash
    npm --prefix web test && npm --prefix web run build
-   mkdocs build --strict && python tools/site_smoke.py site --expect-widgets
+   python tools/site_prep.py && mkdocs build --strict && python tools/site_post.py site && python tools/site_smoke.py site --expect-widgets
    ```
 
 ### A good first issue

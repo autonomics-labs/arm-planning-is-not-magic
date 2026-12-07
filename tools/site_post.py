@@ -1,0 +1,105 @@
+"""Finish the built docs site's HTML (runs after the engine, on its output folder).
+
+    python tools/site_post.py site
+
+1. Images load when the reader scrolls near them, except a page's first one (often what paints first). A widget's
+   fallback figure is always lazy: once the widget is live, the figure is hidden, so it is never fetched.
+2. An animated GIF with a same-name .mp4 beside it plays as that video (the README keeps the GIF for GitHub).
+3. Every third-party <script>/<link> must be pinned with a Subresource Integrity hash (THIRD_PARTY); the step fails
+   on one that isn't, and adds integrity + crossorigin to the rest.
+
+Engine-independent on purpose (see tools/site_prep.py): it only reads and writes the built .html files.
+"""
+
+import posixpath
+import re
+import struct
+import sys
+from pathlib import Path
+
+# Every file the site loads from another server, pinned to one exact version, with the Subresource Integrity hash
+# of those bytes: if the server ever sent something else, the browser would refuse to run it. Empty today (KaTeX is
+# vendored under docs/assets/katex/).
+#   curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A
+THIRD_PARTY: dict = {}
+_THIRD_PARTY_TAG = re.compile(r'<(?:script|link)\b[^>]*\b(?:src|href)="(https?://[^"]+)"[^>]*>')
+_STYLESHEET_OR_SCRIPT = re.compile(r'^<script\b|rel="(?:stylesheet|modulepreload|preload)"')
+
+WIDGET_TAGS = "cspace-twin|planner-stepper|edge-tunnel|path-smoothing|toppra-phase-plane|ur5-viewer"
+_WIDGET_IMG = re.compile(rf"(<(?:{WIDGET_TAGS})\b[^>]*>\s*)<img(?![^>]*\bloading=)")
+_IMG = re.compile(r"<img(?![^>]*\bloading=)")
+_ARTICLE = re.compile(r"<article\b.*?</article>", re.DOTALL)
+
+
+def lazy_images(html: str) -> str:
+    """Every image after the page's first one (and every widget fallback) gets loading="lazy"."""
+    html = _WIDGET_IMG.sub(r'\1<img loading="lazy"', html)
+    first = _IMG.search(html)
+    if first is None:
+        return html
+    return html[: first.end()] + _IMG.sub('<img loading="lazy"', html[first.end():])
+
+
+_GIF_PICTURE = re.compile(r'(?:<a href="[^"]*">)?<picture>.*?<img[^>]*\bsrc="([^"]+)\.gif"[^>]*>.*?</picture>(?:</a>)?',
+                          re.DOTALL)
+_ATTRIBUTE = re.compile(r'\b(alt|width)="([^"]*)"')
+
+
+def gifs_to_videos(html: str, page_dir: Path) -> str:
+    """A GIF with an .mp4 twin becomes that video (the hero: 760 kB of GIF -> a 118 kB MP4 behind a poster that
+    paints at once, with a fixed size so nothing below it moves). hero.js plays it unless reduced motion is asked for.
+        ffmpeg -i docs/assets/hero.gif -vf "pad=800:534:0:0:white" -movflags +faststart -pix_fmt yuv420p \\
+               -c:v libx264 -crf 23 -preset veryslow -an docs/assets/hero.mp4
+    """
+    def video(match):
+        stem = match.group(1)
+        files = page_dir / posixpath.normpath(stem)
+        if not files.with_suffix(".mp4").exists() or not files.with_suffix(".gif").exists():
+            return match.group(0)
+        gif_width, gif_height = struct.unpack("<HH", files.with_suffix(".gif").read_bytes()[6:10])
+        attrs = dict(_ATTRIBUTE.findall(re.search(r"<img[^>]*>", match.group(0)).group(0)))
+        width = int(attrs.get("width", gif_width))
+        poster = re.search(r'srcset="([^"]+)"', match.group(0))
+        return (f'<video class="gif-video" muted loop playsinline preload="none" width="{width}" '
+                f'height="{round(width * gif_height / gif_width)}" aria-label="{attrs.get("alt", "")}"'
+                + (f' poster="{poster.group(1)}"' if poster else "")
+                + f'><source src="{stem}.mp4" type="video/mp4"></video>')
+    return _GIF_PICTURE.sub(video, html)
+
+
+def pin_third_party(html: str, page: str) -> str:
+    """integrity + crossorigin on pinned third-party scripts/stylesheets; an unpinned one is an error."""
+    def pin(match):
+        tag, url = match.group(0), match.group(1)
+        if not _STYLESHEET_OR_SCRIPT.search(tag):
+            return tag  # a plain <link> (canonical, alternate, icon) loads nothing that runs
+        if url not in THIRD_PARTY:
+            raise SystemExit(f"{page}: no integrity hash for {url}: add it to THIRD_PARTY in tools/site_post.py")
+        return re.sub(r"\s*/?>$", lambda m: f' integrity="{THIRD_PARTY[url]}" crossorigin="anonymous"{m.group(0).lstrip()}', tag)
+    return _THIRD_PARTY_TAG.sub(pin, html)
+
+
+def finish(site: Path) -> int:
+    """Apply every step to every page under `site`; return how many pages changed."""
+    changed = 0
+    for page in sorted(site.rglob("*.html")):
+        html = page.read_text(encoding="utf-8")
+        new = _ARTICLE.sub(lambda m: gifs_to_videos(lazy_images(m.group(0)), page.parent), html)
+        new = pin_third_party(new, page.relative_to(site).as_posix())
+        if new != html:
+            page.write_text(new, encoding="utf-8")
+            changed += 1
+    return changed
+
+
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 1 or not Path(argv[0]).is_dir():
+        print(__doc__)
+        return 2
+    print(f"site_post: finished {finish(Path(argv[0]))} page(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
