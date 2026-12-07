@@ -339,6 +339,17 @@ def page_redirects(stage: Path, landing: str, site_url_base: str = SITE_URL_BASE
     return written
 
 
+def root_404(stage: Path, landing: str) -> bool:
+    """GitHub Pages answers any missing path (/v9/, /v1/no-such-page/, a mistyped old address) with the ROOT 404.html,
+    or with its own bare page when there is none. Copy the latest release's 404 page there: its links and assets are
+    absolute (/<repo>/<landing>/...), so it is styled, with the course's navigation home, at any depth."""
+    page = stage / landing / "404.html"
+    if not page.is_file():
+        return False
+    shutil.copyfile(page, stage / "404.html")
+    return True
+
+
 def build_site(
     out: Path,
     *,
@@ -376,6 +387,7 @@ def build_site(
             latest_dir.mkdir(exist_ok=True)
             (latest_dir / "index.html").write_text(redirect_html(f"../{landing}/"), encoding="utf-8")
             page_redirects(stage, landing, site_url_base)
+        root_404(stage, landing)
 
         if out.exists():
             shutil.rmtree(out)

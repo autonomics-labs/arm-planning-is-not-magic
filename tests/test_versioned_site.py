@@ -57,6 +57,16 @@ def test_versions_json_and_redirects():
     assert 'url=v1/"' in html and '"v1/" + location.search + location.hash' in html
 
 
+def test_a_missing_path_gets_the_latest_releases_404_page(tmp_path):
+    """GitHub Pages serves the root 404.html for any missing path: it is the latest release's, links absolute."""
+    stage = tmp_path / "site"
+    (stage / "v1").mkdir(parents=True)
+    (stage / "v1" / "404.html").write_text('<a href="/repo/v1/">Home</a>', encoding="utf-8")
+    assert vs.root_404(stage, "v1")
+    assert (stage / "404.html").read_text(encoding="utf-8") == '<a href="/repo/v1/">Home</a>'
+    assert not vs.root_404(stage, "dev")                     # no 404 page in that version: nothing copied
+
+
 def test_prepare_config_sets_versioned_site_url_and_handles_pre_e1(tmp_path):
     pre_cfg = tmp_path / "mkdocs.yml"
     pre_cfg.write_text(
