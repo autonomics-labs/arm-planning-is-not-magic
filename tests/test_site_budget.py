@@ -104,3 +104,15 @@ def test_counts_every_image_a_reader_sees_and_the_widget_code_but_not_hidden_ima
 def test_the_count_is_the_same_on_every_run(tools, browser, site):
     totals = [_measure(tools, browser, site)["scrolled_kb"]["total"] for _ in range(3)]
     assert max(totals) - min(totals) <= 1.0, totals
+
+
+def test_check_refuses_a_site_where_it_finds_no_page(tools, tmp_path, monkeypatch, capsys):
+    """A wrong --prefix (or a moved site) used to measure nothing and still print "OK" with --check."""
+    site_budget, _ = tools
+    (tmp_path / "dev").mkdir()
+    (tmp_path / "dev" / "index.html").write_text("<html><body>home</body></html>")
+    monkeypatch.setattr(sys, "argv", ["site_budget.py", str(tmp_path), "--prefix", "v9/", "--check"])
+    with pytest.raises(SystemExit) as exit_info:
+        site_budget.main()
+    assert exit_info.value.code == 2
+    assert "none of the pages exist" in capsys.readouterr().err

@@ -150,3 +150,14 @@ def test_plan_constrained_refuses_an_end_off_the_constraint_at_once():
         plan_constrained(space, upright(robot), 2, q_start, q_goal, timeout=30.0,
                          is_valid=lambda q: not np.array_equal(q, q_goal))
     assert time.perf_counter() - t0 < 5.0
+
+
+def test_plan_constrained_measures_an_end_like_ompl():
+    """An end 0.9 x tolerance off in each of 3 equations is off by 1.56 x tolerance in OMPL's measure (the error's
+    length), so OMPL would never accept it: plan_constrained must refuse it at once, not search until the timeout."""
+    pytest.importorskip("ompl")
+    from planners.constrained import plan_constrained
+
+    space = JointStateSpace(UR5RobotModel())
+    with pytest.raises(ValueError, match="q_start is 1.56e-04 off the constraint"):
+        plan_constrained(space, lambda q: np.full(3, 0.9e-4), 3, SEED, SEED, tolerance=1e-4, timeout=2.0)

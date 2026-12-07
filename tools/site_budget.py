@@ -255,6 +255,8 @@ def main() -> int:
 
     prefix = args.prefix.strip("/") + "/" if args.prefix.strip("/") else ""
     pages = [p for p in args.pages if (args.site_dir / f"{prefix}{p}" / "index.html").is_file()]
+    if not pages:   # a wrong --prefix or a moved site must not pass --check having measured nothing
+        parser.error(f"none of the pages exist under {args.site_dir / prefix}: is the site built, and the prefix right?")
     server, base = serve(args.site_dir, gzip=True)
     results, problems = {}, []
     try:

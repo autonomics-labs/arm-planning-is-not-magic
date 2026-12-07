@@ -67,7 +67,7 @@ def plan_constrained(state_space, error, equations: int, q_start, q_goal, *, met
     is_valid = is_valid if is_valid is not None else state_space.is_valid
     for name, q in (("q_start", q_start), ("q_goal", q_goal)):
         q = np.asarray(q, dtype=float)
-        off = float(np.abs(np.asarray(error(q), dtype=float)).max())
+        off = float(np.linalg.norm(np.asarray(error(q), dtype=float)))   # OMPL's own measure (isSatisfied)
         if not off <= tolerance:                           # also catches NaN
             raise ValueError(f"{name} is {off:.2e} off the constraint (tolerance {tolerance:g}): both ends must "
                              "satisfy it, e.g. by IK for the constrained tool pose")
