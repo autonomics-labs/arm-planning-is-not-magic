@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-Demo 03: Compare all OMPL planners across repeated seeded runs.
+Demo 03: Compare from-scratch NumPy planners against OMPL across seeded runs.
 
-Tests every real OMPL planner in ``planners.PLANNERS`` on the same problem
-and reports success rate plus median and interquartile range (IQR) of
-planning time, path length, and trajectory duration.
+Tests the readable from-scratch algorithms (``planners.scratch``) alongside the
+production OMPL C++ bindings (``planners.PLANNERS``) and reports success rate
+plus median and interquartile range (IQR) of planning time, path length, and
+trajectory duration.
 """
 
 import argparse
+import os
 
 import numpy as np
 
@@ -16,80 +18,48 @@ from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners import PLANNERS, benchmark
-
-
-def print_comparison_table(results):
-    """Print seeded multi-run comparison metrics in an ASCII table."""
-    print("\n" + "=" * 105)
-    print("PLANNER COMPARISON RESULTS (median +/- IQR)")
-    print("=" * 105)
-
-    headers = [
-        "Planner",
-        "Success",
-        "Time med (IQR) s",
-        "Length med (IQR)",
-        "Waypoints",
-        "Duration (s)",
-    ]
-    col_widths = [14, 10, 22, 22, 11, 14]
-
-    header_row = " | ".join(h.ljust(w) for h, w in zip(headers, col_widths))
-    print(header_row)
-    print("-" * len(header_row))
-
-    for name, m in results.items():
-        succ = f"{m['n_success']}/{m['n_runs']}"
-        if m["n_success"] > 0:
-            time_str = f"{m['time_median']:.4f} ({m['time_iqr']:.4f})"
-            len_str = f"{m['length_median']:.3f} ({m['length_iqr']:.3f})"
-            wpts_str = f"{m['waypoints_median']}"
-            dur_str = f"{m['duration_median']:.3f}"
-        else:
-            time_str = f"{m['time_median']:.4f} (N/A)"
-            len_str = "N/A"
-            wpts_str = "0"
-            dur_str = "N/A"
-
-        row = [
-            name.ljust(col_widths[0]),
-            succ.center(col_widths[1]),
-            time_str.rjust(col_widths[2]),
-            len_str.rjust(col_widths[3]),
-            wpts_str.rjust(col_widths[4]),
-            dur_str.rjust(col_widths[5]),
-        ]
-        print(" | ".join(row))
-
-    print("=" * 105)
-
-    successful = [(name, r) for name, r in results.items() if r["n_success"] > 0]
-    if successful:
-        print("\nTop 3 fastest planners (by median planning time):")
-        for i, (name, m) in enumerate(sorted(successful, key=lambda x: x[1]["time_median"])[:3], 1):
-            print(f"  {i}. {name:14s}: {m['time_median']:.4f}s (IQR {m['time_iqr']:.4f}s)")
-
-        by_len = sorted(successful, key=lambda x: x[1]["length_median"])
-        print(f"\nShortest median path: {by_len[0][0]} ({by_len[0][1]['length_median']:.3f} rad)")
+from planners import OMPL_AVAILABLE, SCRATCH_PLANNERS, benchmark, print_comparison_table
 
 
 def main():
-    """Main comparison function."""
-    parser = argparse.ArgumentParser(description="Compare OMPL planners over seeded runs")
+    """Run seeded planner benchmark across scratch and/or OMPL backends."""
+    parser = argparse.ArgumentParser(description="Compare scratch and OMPL planners over seeded runs")
+    parser.add_argument(
+        "--backend",
+        choices=["both", "scratch", "ompl"],
+        default="both" if OMPL_AVAILABLE else "scratch",
+        help="Which planner backend(s) to benchmark (default: both when OMPL is installed)",
+    )
     parser.add_argument(
         "--parameterizer",
         choices=["toppra", "ruckig"],
         default="toppra",
         help="Time parameterizer to use (default: toppra)",
     )
-    parser.add_argument("--runs", type=int, default=10, help="Runs per planner (default: 10)")
+    parser.add_argument("--runs", type=int, default=5, help="Runs per planner (default: 5)")
     parser.add_argument("--seed", type=int, default=1, help="Base RNG seed >= 1 (default: 1)")
     parser.add_argument("--timeout", type=float, default=2.0, help="Timeout per run in seconds")
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="Run non-interactively (for CI; skips interactive prompts/plots)",
+    )
     args = parser.parse_args()
+    headless = args.headless or bool(os.environ.get("HEADLESS"))
+    n_runs = min(args.runs, 2) if headless else args.runs
+    timeout = min(args.timeout, 0.5) if headless else args.timeout
+
+    if args.backend in ("ompl", "both") and not OMPL_AVAILABLE:
+        if args.backend == "ompl":
+            raise ImportError("OMPL requested but not installed. Install with: pip install ompl")
+        print("OMPL not installed — falling back to --backend scratch.")
+        args.backend = "scratch"
 
     print("=" * 105)
-    print(f"TIME PARAMETERIZER: {args.parameterizer.upper()} | RUNS: {args.runs} | SEED: {args.seed}")
+    print(
+        f"BACKEND: {args.backend.upper()} | PARAMETERIZER: {args.parameterizer.upper()} "
+        f"| RUNS: {n_runs} | SEED: {args.seed}"
+    )
     print("=" * 105)
 
     robot = UR5RobotModel()
@@ -108,21 +78,46 @@ def main():
         param = ToppraTimeParameterizer(v_max, a_max)
 
     print(f"Start: {q_start}")
-    print(f"Goal:  {q_goal}")
-    print(f"\nBenchmarking {len(PLANNERS)} planners ({args.runs} seeded runs each)...\n")
+    print(f"Goal:  {q_goal}\n")
 
-    results = benchmark(
-        state_space,
-        q_start,
-        q_goal,
-        planners=list(PLANNERS.keys()),
-        n_runs=args.runs,
-        timeout=args.timeout,
-        seed=args.seed,
-        step_size=0.1,
-        parameterizer=param,
-    )
-    print_comparison_table(results)
+    results = {}
+    if args.backend in ("scratch", "both"):
+        scratch_res = benchmark(
+            state_space,
+            q_start,
+            q_goal,
+            planners=list(SCRATCH_PLANNERS.keys()),
+            n_runs=n_runs,
+            timeout=timeout,
+            seed=args.seed,
+            step_size=None,
+            parameterizer=param,
+            backend="scratch",
+        )
+        prefix = "Scratch " if args.backend == "both" else ""
+        for name, metrics in scratch_res.items():
+            results[f"{prefix}{name}"] = metrics
+
+    if args.backend in ("ompl", "both"):
+        from planners import PLANNERS
+
+        ompl_res = benchmark(
+            state_space,
+            q_start,
+            q_goal,
+            planners=list(PLANNERS.keys()),
+            n_runs=n_runs,
+            timeout=timeout,
+            seed=args.seed,
+            step_size=0.1,
+            parameterizer=param,
+            backend="ompl",
+        )
+        prefix = "OMPL " if args.backend == "both" else ""
+        for name, metrics in ompl_res.items():
+            results[f"{prefix}{name}"] = metrics
+
+    print_comparison_table(results, title="PLANNER COMPARISON RESULTS")
 
 
 if __name__ == "__main__":
