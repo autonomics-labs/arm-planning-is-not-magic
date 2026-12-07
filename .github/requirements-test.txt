@@ -1,0 +1,2 @@
+# The same bounded parallel runner in the pip matrix and the course image.
+pytest-xdist==3.8.0

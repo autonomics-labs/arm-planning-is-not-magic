@@ -51,7 +51,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          # Keep the site/lite downloads apart from CI's smaller extras; include the browser pin below.
+          cache-dependency-path: |
+            pyproject.toml
+            .github/workflows/pages.yml
       - run: pip install -e ".[site]"
       # Builds each kept release major (/v1/, /v2/, ...) plus /dev/ (master), versions.json, and root/latest redirects.
       - name: Build the versioned site (strict)
@@ -71,31 +74,48 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: python -m playwright install-deps chromium
-      - name: Smoke-test the built site in headless Chromium
+      # Two independent readers of one build, on the same runner: no extra setup/build/artifact transfers.
+      # Both groups must pass. Keep the measurements sequential within one group to bound browser contention.
+      - name: Check the site (smoke and axe alongside search, budget and downloads)
+        shell: bash
         run: |
-          python tools/site_smoke.py site --expect-widgets
-
-      # 20 learner queries in the site's own search box: does the right page come first?
-      - name: Search quality
-        run: python tools/search_eval.py site/dev --check 0.60
-
-      # The budget's own measurement: every image a reader scrolls past and every widget's code is counted, the
-      # same on every run (tests/test_site_budget.py; it needs the browser installed above).
-      - name: Page-weight measurement tests
-        run: python -m pytest tests/test_site_budget.py -q
-
-      # Bytes each page downloads on a phone, at load and after reading it all; budgets in tools/site_budget.py.
-      - name: Page-weight budget
-        run: python tools/site_budget.py site --prefix dev/ --profiles mobile --check --json site-budget.json
-
-      # The release's downloads (#108), built here from dev so a change that breaks the PDF or the offline zip fails
-      # the PR, not the release. Post-Merge builds them again from the release commit and attaches them.
-      - name: Release downloads (course PDF, offline site zip)
-        run: python tools/release_assets.py site/dev --version dev --out build/release-assets
+          (
+            check_started=$SECONDS
+            python tools/site_smoke.py site --expect-widgets
+            echo "Smoke and axe: $((SECONDS - check_started)) s"
+          ) > "$RUNNER_TEMP/site-smoke.log" 2>&1 &
+          smoke_pid=$!
+          (
+            check_started=$SECONDS
+            # 20 learner queries in the site's own search box.
+            python tools/search_eval.py site/dev --check 0.60
+            # Prove the byte measurement before enforcing its budgets.
+            python -m pytest tests/test_site_budget.py -q
+            python tools/site_budget.py site --prefix dev/ --profiles mobile --check --json site-budget.json
+            # Build the PR's PDF and offline zip; Post-Merge separately pins the release links.
+            python tools/release_assets.py site/dev --version dev --out build/release-assets
+            echo "Search, budget and downloads: $((SECONDS - check_started)) s"
+          ) > "$RUNNER_TEMP/site-quality.log" 2>&1 &
+          quality_pid=$!
+          status=0
+          wait "$smoke_pid" || status=1
+          wait "$quality_pid" || status=1
+          echo '::group::Smoke and axe'
+          cat "$RUNNER_TEMP/site-smoke.log"
+          echo '::endgroup::'
+          echo '::group::Search, budget and release downloads'
+          cat "$RUNNER_TEMP/site-quality.log"
+          echo '::endgroup::'
+          exit "$status"
 
       # Browser badges use absolute /lite/lab/ links, including from /v1/ and /dev/: keep this at the site root.
       # This is one shared beta, not a separately pinned notebook app per docs version. Build it after the versioned
       # site (which replaces site/) and the docs checks, so it stays outside the docs' page-weight budget.
+      - name: Cache verified browser-notebook downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/arm-planning-is-not-magic/lite
+          key: lite-downloads-${{ runner.os }}-${{ hashFiles('tools/build_lite.py', 'tools/lite/jupyter-lite.json') }}
       - name: Build the browser notebooks (JupyterLite)
         run: |
           pip install -e ".[lite]"
