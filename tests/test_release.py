@@ -122,3 +122,24 @@ def test_check_requires_a_changelog_section_for_the_new_version():
     head_pyproject = release.set_version(PYPROJECT, "0.7.0")
     problems = release.check(_check(TEMPLATE, "minor"), PYPROJECT, head_pyproject, CHANGELOG)
     assert any("CHANGELOG.md" in p for p in problems), problems
+
+
+DEPENDABOT_BODY = """Bumps [numpy](https://github.com/numpy/numpy) from 2.2.6 to 2.3.0.
+<details>
+<summary>Release notes</summary>
+<ul><li>Fixes and improvements</li></ul>
+</details>
+
+Dependabot will resolve any conflicts with this PR as long as you don't alter it yourself.
+"""
+
+
+def test_check_lets_dependabot_prs_through():
+    """Dependabot can't tick a box or bump the version; it must still pass release-check.
+
+    No box checked + version unchanged counts as `none`, even when Dependabot edits
+    other lines of pyproject.toml (a dependency pin) and leaves CHANGELOG.md alone.
+    """
+    head_pyproject = PYPROJECT.replace('name = "x"', 'name = "x"\ndependencies = ["numpy>=2.3"]')
+    assert release.check(DEPENDABOT_BODY, PYPROJECT, head_pyproject, CHANGELOG) == []
+    assert release.check(None, PYPROJECT, head_pyproject, CHANGELOG) == []

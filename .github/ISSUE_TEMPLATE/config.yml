@@ -1,8 +1,12 @@
-blank_issues_enabled: true
+# Questions go to Discussions, where answers help the next learner too; issues are for things to fix.
+blank_issues_enabled: false
 contact_links:
+  - name: Ask a question (Discussions Q&A)
+    url: https://github.com/autonomics-labs/arm-planning-is-not-magic/discussions/categories/q-a
+    about: Stuck on a chapter, notebook or demo? Ask in Q&A and include the chapter number.
   - name: Setup guide
-    url: https://github.com/sshaizkhan/arm-planning-is-not-magic/blob/master/docs/00_setup.md
+    url: https://github.com/autonomics-labs/arm-planning-is-not-magic/blob/master/docs/00_setup.md
     about: Install steps for Linux, macOS, Windows (WSL2) and Docker. Read this before reporting an install problem.
   - name: Code of Conduct
-    url: https://github.com/sshaizkhan/arm-planning-is-not-magic/blob/master/CODE_OF_CONDUCT.md
+    url: https://github.com/autonomics-labs/arm-planning-is-not-magic/blob/master/CODE_OF_CONDUCT.md
     about: Report conduct concerns privately to the maintainer, not in an issue.
