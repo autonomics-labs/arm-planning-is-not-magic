@@ -108,7 +108,7 @@ nav:
       - 05 RRT step by step: notebooks/05_rrt_step_by_step.ipynb
       - 06 Path smoothing: notebooks/06_path_smoothing.ipynb
       - 07 Path vs trajectory: notebooks/07_path_vs_trajectory.ipynb
-      - 08 Timing comparison: notebooks/08_timing_comparison.ipynb
+      - 08 TOPP-RA phase plane: notebooks/08_timing_comparison.ipynb
       - 09 Ruckig vs TOPP-RA: notebooks/09_ruckig_vs_toppra.ipynb
       - 10 Controllers and execution: notebooks/10_controllers_and_execution.ipynb
   - Exercises: exercises.md

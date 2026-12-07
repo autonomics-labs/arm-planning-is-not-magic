@@ -57,7 +57,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          python -m pip install "build==1.6.1"
+          python -m pip install "$(grep -E '^build==' .github/requirements.txt)"  # only build, at the pin Dependabot keeps current
           python -m build
           python .github/scripts/release.py notes "$VERSION" > release-notes.md
 

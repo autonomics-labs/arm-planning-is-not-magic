@@ -10,8 +10,6 @@
 - You will **compute** what smoothing buys in execution time, with `smooth_path` followed by TOPP-RA.
 - **Time:** ~20 min reading + ~15 min demo and exercises. **Prerequisites:** [05 Sampling-Based Planning](05_sampling_based_planning.md).
 
-This document explains why RRT paths are jagged, how shortcutting and spline fitting fix this, and why the tradeoffs matter before you hand a path to a time-parameterizer.
-
 ---
 
 ## 1. Why Raw RRT Paths Are Jagged
@@ -61,10 +59,8 @@ The key property: we only remove nodes when the straight-line segment in C-space
 
 See the implementation in `core/path_smoothing.py` → `shortcut_smoothing()`. Its segment check, `_is_path_clear()`, tests the two endpoints and then the midpoint first, so a blocked shortcut is usually rejected after about three checks (on demo 07's scene: 3 checks for 95 of 96 rejected shortcuts).
 
-<path-smoothing data-preset="chapter06" data-shortcut-iterations="0">
-  <img src="figures/06_path_smoothing.png" alt="Left: in the C-space of a 2-link arm, a 26-waypoint RRT zig-zag (8.11 rad), its 4-waypoint shortcut (5.73 rad) and the 100-point smooth_path curve (6.14 rad) threading between two C-obstacle bands. Right: heading change per step along each path; the raw RRT turns by up to about 130 degrees at single corners, while the smoothed curve spreads its turning over many small steps (under 10 degrees each, about 169 degrees in total).">
-</path-smoothing>
-*What to notice: shortcutting removes most of the length; the curve then adds a little back (5.73 → 6.14 rad) and turns the sharp corners into gradual bends. It turns just as much in total, but never all at once. Both stay out of the shaded C-obstacles.*
+<path-smoothing data-preset="chapter06" data-shortcut-iterations="0"><img src="figures/06_path_smoothing.png" alt="Left: in the C-space of a 2-link arm, a 26-waypoint RRT zig-zag (8.11 rad), its 4-waypoint shortcut (5.73 rad) and the 100-point smooth_path curve (6.14 rad) threading between two C-obstacle bands. Right: heading change per step along each path; the raw RRT turns by up to about 130 degrees at single corners, while the smoothed curve spreads its turning over many small steps (under 10 degrees each, about 169 degrees in total)."></path-smoothing>
+*What to notice: shortcutting removes most of the length; the spline then adds a little back (in the figure, 5.73 → 6.14 rad) and turns the sharp corners into gradual bends. With too few shortcut passes the spline can clip a C-obstacle: `smooth_path` checks the curve and then falls back to the polyline. Drag the slider to see both outcomes.*
 
 ---
 
@@ -131,9 +127,14 @@ Path smoothing is geometry refinement. **It is not replanning.**
 
 ---
 
-## 7. What Comes Next
+## Run it
 
-A smooth, shortcut path is ready for time parameterization. The whole default pipeline is three calls:
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb)
+
+Notebook 06 runs the whole pipeline on the UR5: an RRT-Connect path, shortcut, then the collision-checked spline,
+with joint and end-effector plots before and after, and both polyline fallbacks (an obstacle and a joint limit).
+
+In your own code, the whole default pipeline is three calls:
 
 ```python
 from core.path_smoothing import smooth_path
@@ -145,15 +146,6 @@ t, q = ToppraTimeParameterizer(v_max, a_max).compute(curve)  # one TOPP-RA solve
 ```
 
 TOPP-RA times the curve as **one** curve (its default `mode="smooth"`), so the robot sweeps through the rounded corners instead of stopping at each of the 100 samples. If `smooth_path` had to fall back to the polyline, the sharp corners are still there. TOPP-RA then slows right down at each one, which is exactly what physics requires. See [TOPP-RA, section 12](08_toppra.md) for a side-by-side timing of both modes.
-
----
-
-## Run it
-
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb)
-
-Notebook 06 runs the whole pipeline on the UR5: an RRT-Connect path, shortcut, then the collision-checked spline,
-with joint and end-effector plots before and after, and both polyline fallbacks (an obstacle and a joint limit).
 
 ```bash
 python demos/07_plan_and_time.py     # plan around a sphere, smooth, time: raw vs smoothed in one table
@@ -180,11 +172,6 @@ smoothed           100   7.65 rad     6.10 s
 python -m exercises check 06      # write the greedy shortcut() yourself
 python -m exercises challenge     # "shortest-path": beat par on the UR5 scene
 ```
-
-## Further reading
-
-* R. Geraerts and M. H. Overmars, *Creating high-quality paths for motion planning*, IJRR 26(8), 2007. Shortcutting and other path-improvement techniques, compared on real planner output.
-* K. Hauser and V. Ng-Thow-Hing, *Fast smoothing of manipulator trajectories using optimal bounded-acceleration shortcuts*, ICRA 2010. The natural next step: shortcuts that respect velocity and acceleration limits.
 
 ## Check your understanding
 
@@ -227,6 +214,11 @@ Answer each question in your head first, then open it.
 3. **Acceleration demand at corners.** Take a path with a 90-degree turn in joint space at a single waypoint. Compute the path-parameter second derivative `q''(s)` analytically at that corner for a piecewise-linear parameterization. What does this imply for the acceleration constraint in TOPP-RA? Now apply spline smoothing and repeat. What changed?
 
 4. **Collision after spline.** Construct a scenario (by hand or in a test) where `spline_smoothing()` produces a path that passes through `C_obs`. Verify that `_fix_collisions()` detects it and falls back. Now explain: if the fallback polyline is built from the shortcut waypoints, why might it still be jagged?
+
+## Further reading
+
+* R. Geraerts and M. H. Overmars, *Creating high-quality paths for motion planning*, IJRR 26(8), 2007. Shortcutting and other path-improvement techniques, compared on real planner output.
+* K. Hauser and V. Ng-Thow-Hing, *Fast smoothing of manipulator trajectories using optimal bounded-acceleration shortcuts*, ICRA 2010. The natural next step: shortcuts that respect velocity and acceleration limits.
 
 ---
 

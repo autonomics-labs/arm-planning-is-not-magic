@@ -10,8 +10,6 @@
 - You will **predict** why doubling the speed limit does not halve the execution time, and why waypoints must not be used as stops.
 - **Time:** ~20 min reading + ~15 min demos and exercises. **Prerequisites:** [06 Path Smoothing](06_path_smoothing.md).
 
-This document explains the critical distinction between a **geometric path** and a **time-parameterized trajectory**, and why confusing the two leads to broken robots, violated limits, and unsafe motion.
-
 ---
 
 ## 1. What a Planner Actually Outputs
@@ -216,31 +214,6 @@ If the path is bad:
 
 ---
 
-## 11. Takeaway (Critical Insight)
-
-> Motion planning is a **two-stage problem**:
->
-> 1. Find a collision-free path
-> 2. Time-parameterize it safely
-
-Confusing these stages causes:
-
-* Violated limits
-* Jerky motion
-* Unstable control
-
----
-
-## 12. What Comes Next
-
-Now we are finally ready for the math.
-
-The next question:
-
-> How do we compute the *best possible* timing along a path?
-
----
-
 ## Run it
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb)
@@ -267,12 +240,6 @@ python demos/07_trajectory_plots.py   # a matplotlib tour: joint profiles, limit
 python -m exercises check 07      # rest_to_rest_duration(): the bang-coast-bang time TOPP-RA computes
 python -m exercises challenge     # "fastest-trajectory": time a path faster than par, within the limits
 ```
-
-## Further reading
-
-* K. M. Lynch and F. C. Park, *Modern Robotics: Mechanics, Planning, and Control*, Cambridge University Press, 2017, chapter 9 (time scaling of a path).
-* J. E. Bobrow, S. Dubowsky and J. S. Gibson, *Time-optimal control of robotic manipulators along specified paths*, IJRR 4(3), 1985, and K. G. Shin and N. D. McKay, *Minimum-time control of robotic manipulators with geometric path constraints*, IEEE TAC 30(6), 1985. The two papers that set up the TOPP problem.
-* H. Pham and Q.-C. Pham, *A new approach to time-optimal path parameterization based on reachability analysis*, IEEE T-RO 34(3), 2018. The algorithm of [chapter 08](08_toppra.md).
 
 ## Check your understanding
 
@@ -308,6 +275,12 @@ Answer each question in your head first, then open it.
 3. **Can time-parameterization make a safe path unsafe?** Section 10 states that path parameterization does not fix collisions. But could it introduce a new collision? Describe the conditions under which a path that is collision-free at the planner's check resolution becomes unsafe after time parameterization is applied and a real controller executes it. (Hint: think about controller interpolation between sparse waypoints, and about the curve the default TOPP-RA mode fits through them. How far may it stray? Look up `max_deviation`.)
 
 4. **Path parameter vs time.** Write a short Python snippet that takes a 10-waypoint path and computes `s` (arc-length parameterization, normalized to [0,1]) for each waypoint. Then plot `q[joint_0]` against `s` and against waypoint index. Why do these two plots look different, and which one is more meaningful as input to TOPP-RA?
+
+## Further reading
+
+* K. M. Lynch and F. C. Park, *Modern Robotics: Mechanics, Planning, and Control*, Cambridge University Press, 2017, chapter 9 (time scaling of a path).
+* J. E. Bobrow, S. Dubowsky and J. S. Gibson, *Time-optimal control of robotic manipulators along specified paths*, IJRR 4(3), 1985, and K. G. Shin and N. D. McKay, *Minimum-time control of robotic manipulators with geometric path constraints*, IEEE TAC 30(6), 1985. The two papers that set up the TOPP problem.
+* H. Pham and Q.-C. Pham, *A new approach to time-optimal path parameterization based on reachability analysis*, IEEE T-RO 34(3), 2018. The algorithm of [chapter 08](08_toppra.md).
 
 ---
 

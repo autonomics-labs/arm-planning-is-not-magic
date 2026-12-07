@@ -26,6 +26,7 @@ def delay_error(peak_velocity, latency):
     Even a perfect controller follows the *late* command, so while the joint moves at speed v it lags
     the plan by about the distance it covers in `latency` seconds. How big does that get at most?
 
-    Hint: one line. Then compare with `python demos/10_tracking_controller.py --latency 0.03`.
+    Hint: one line. To compare with `python demos/10_tracking_controller.py --latency 0.03` (2.64 deg on joint 1),
+    use the speed the base joint actually reaches, 1.54 rad/s, not its 2 rad/s limit.
     """
     raise NotImplementedError("TODO: implement delay_error()")

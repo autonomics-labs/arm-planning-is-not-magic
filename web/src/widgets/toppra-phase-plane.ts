@@ -42,7 +42,7 @@ const STYLES = `
     --tp-muted: #475569;
     --tp-grid: rgba(100, 116, 139, 0.18);
     --tp-mvc: #d55e00;
-    --tp-ctrl: #b07a00; /* Okabe–Ito orange, darkened to 3.7:1 on white (WCAG 1.4.11) */
+    --tp-ctrl: #a8508b; /* reddish purple, 4.8:1 on the panel (WCAG 1.4.11); distinct from the vermillion MVC */
     --tp-profile: #0072b2;
     --tp-alt: #009e73;
     --tp-j1: #0072b2;
@@ -56,7 +56,7 @@ const STYLES = `
     --tp-muted: #94a3b8;
     --tp-grid: rgba(148, 163, 184, 0.22);
     --tp-mvc: #fb923c;
-    --tp-ctrl: #facc15;
+    --tp-ctrl: #e879f9;
     --tp-profile: #38bdf8;
     --tp-alt: #34d399;
     --tp-j1: #38bdf8;
@@ -76,6 +76,18 @@ const STYLES = `
   input[type="range"] { width: 100%; accent-color: var(--tp-profile); }
   input[type="range"]:focus-visible { outline: 2px solid var(--tp-profile); outline-offset: 3px; }
   @media (pointer: coarse) { input[type="range"] { min-height: 32px; } }
+  /* Phones: keep the sliders and the readout right under the phase plane they change. Only the visual order
+     moves (display: contents + order); the DOM, focus and screen-reader order stay the same. */
+  @media (max-width: 640px) {
+    .card { display: flex; flex-direction: column; }
+    .panels { display: contents; }
+    .title { order: 0; }
+    .panel.phase { order: 1; }
+    .controls { order: 2; }
+    .readout { order: 3; }
+    .panel { order: 4; margin-top: 10px; }
+    .prompt { order: 5; }
+  }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .readout { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--tp-surface);
              border: 1px solid var(--tp-border); font-size: 0.86rem; line-height: 1.5; }
@@ -172,7 +184,7 @@ export class ToppraPhasePlaneElement extends BaseElement {
       <div class="card" role="region" aria-label="TOPP-RA phase plane: time-optimal timing of a path under joint limits">
         <div class="title">TOPP-RA, live: the s–ṡ phase plane</div>
         <div class="panels">
-          <div class="panel">
+          <div class="panel phase">
             <p class="panel-title">Phase plane: path speed ṡ along the path s</p>
             <div class="legend">
               <span><span class="key" style="background:var(--tp-mvc)"></span>max velocity curve</span>
@@ -206,7 +218,7 @@ export class ToppraPhasePlaneElement extends BaseElement {
         <div class="readout" id="readout"></div>
         <div class="sr-only" id="announce" role="status" aria-live="polite"></div>
         <div class="prompt"><b>Predict, then try:</b> double <i>v_max</i> from 1 to 2. Will the path take half the time?
-          Then put it back and double <i>a_max</i> instead. Watch where the time-optimal curve touches the orange
+          Then put it back and double <i>a_max</i> instead. Watch where the time-optimal curve touches the vermillion
           maximum velocity curve: in the bend, the acceleration limit (q''·ṡ²) caps the speed, and v_max can't help there.</div>
       </div>`;
     for (const key of ["v", "a", "j"] as const) {
@@ -255,10 +267,19 @@ export class ToppraPhasePlaneElement extends BaseElement {
     const accelShare = sol.binding.filter((b) => b === "acceleration").length / sol.binding.length;
     const trapezoid = trapezoidDuration(SCURVE_DISTANCE, this.vMax, this.aMax);
     const extra = (this.sCurve!.duration / trapezoid - 1) * 100;
+    // Where the backward pass, not the maximum velocity curve, sets the speed: the arm brakes as late as it can.
+    const sdCtrl = sol.xControllable.map(Math.sqrt);
+    const sdMvc = sol.xMvc.map(Math.sqrt);
+    const braking = sol.sd.filter((v, i) =>
+      sdCtrl[i] < sdMvc[i] * 0.999 && Math.abs(v - sdCtrl[i]) <= 1e-9 + 1e-3 * sdCtrl[i]).length / sol.sd.length;
+    const brakingText = braking > 0
+      ? `On ${(braking * 100).toFixed(0)} % of the path the time-optimal ṡ rides the <i>can still stop</i> curve ` +
+        `(TOPP-RA's backward pass): the arm brakes as late as it can.<br>`
+      : "";
     this.readoutEl.innerHTML =
       `<b>Path duration: ${sol.duration.toFixed(2)} s</b> &nbsp; ` +
       `The maximum velocity curve is set by the acceleration limit on ${(accelShare * 100).toFixed(0)} % of the path ` +
-      `and by the velocity limit on the rest.<br>` +
+      `and by the velocity limit on the rest.<br>` + brakingText +
       `One joint, ${SCURVE_DISTANCE} rad: trapezoid <b>${trapezoid.toFixed(2)} s</b>, S-curve ` +
       `<b>${this.sCurve!.duration.toFixed(2)} s</b> (+${extra.toFixed(0)} % for bounded jerk).`;
     // Screen readers hear the result once the user stops moving a slider, not on every tick (WCAG 4.1.3).
@@ -276,10 +297,11 @@ export class ToppraPhasePlaneElement extends BaseElement {
 
     const sdMvc = sol.xMvc.map(Math.sqrt);
     const yMax = Math.max(...sol.sd, 0.1) * 1.8;
+    // The "can still stop" bound is drawn last: while braking, the profile rides on it, and drawn first it hid there.
     plot(this.canvases.phase, color, [0, 1], [0, yMax], "s", "ṡ", [
       { xs: sol.s, ys: sdMvc.map((y) => Math.min(y, yMax * 2)), color: color("--tp-mvc"), width: 2 },
-      { xs: sol.s, ys: sol.xControllable.map(Math.sqrt), color: color("--tp-ctrl"), dash: [5, 4] },
       { xs: sol.s, ys: sol.sd, color: color("--tp-profile"), width: 2.5 },
+      { xs: sol.s, ys: sol.xControllable.map(Math.sqrt), color: color("--tp-ctrl"), dash: [5, 4], width: 2 },
     ]);
 
     const { qd, qdd } = jointProfiles(this.path, sol);

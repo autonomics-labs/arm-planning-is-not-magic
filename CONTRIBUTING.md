@@ -79,6 +79,7 @@ write must come from running the code: run it, then paste.
    - `## Check yourself` (`python -m exercises check NN`);
    - `## Check your understanding`;
    - `## Exercises`;
+   - optionally `## Further reading` (the original papers, with one line on what each adds);
    - `---` and `**Previous:** … · **Next:** …`.
 3. **Figures:** generate them, never draw them by hand. Add a `draw_NN_…` function to `tools/make_figures.py` and
    register it in `FIGURES`. CI runs `python tools/make_figures.py --check`.

@@ -4,7 +4,8 @@ This directory contains Docker configuration files for containerizing the arm-pl
 
 On Linux and macOS you usually don't need Docker: `pip install -e ".[all]"` installs everything, OMPL included
 (see [docs/00_setup.md](../docs/00_setup.md)). Use Docker on Windows without WSL2, or if you want an isolated environment.
-The [Makefile](Makefile) wraps the commands below: `make build`, `make up`, `make shell`, `make down`, `make clean`.
+The [Makefile](Makefile) wraps the commands below: `make build`, `make up`, `make shell`, `make demo`, `make test`,
+`make down`, `make clean`.
 
 ## Quick Start
 
@@ -40,20 +41,15 @@ docker run -it --rm \
   bash
 ```
 
-### Run demos
+### Run demos and tests
 
-Once inside the container:
+From the `docker/` directory on the host, `make demo` runs demos 07_plan_and_time and 05_compare_planners, and
+`make test` runs the full test suite (OMPL included). Both start a throwaway container, so `make up` isn't needed.
+Inside a shell (`make shell`), run any demo the same way as without Docker, e.g. `python3 demos/04_collision_checking.py`.
 
-```bash
-# Run a demo
-python3 demos/07_plan_and_time.py
-
-# Run planner comparison
-python3 demos/05_compare_planners.py --parameterizer toppra
-
-# Run collision demo
-python3 demos/04_collision_checking.py
-```
+**Meshcat (demos 00, 03, 05_planners_meshcat):** inside the container Meshcat listens on port 7000, which
+docker-compose maps to **7001** on the host. Open http://127.0.0.1:7001/static/ in your browser, not the URL the demo
+prints.
 
 ## Development Workflow
 

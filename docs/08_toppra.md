@@ -9,8 +9,6 @@
 - You will **compute** the top speed around a bend from the curvature term q''(s)·ṡ², and check it against TOPP-RA.
 - **Time:** ~30 min reading + ~20 min notebook. **Prerequisites:** [07 Path vs Trajectory](07_path_vs_trajectory.md).
 
-This document provides a math-level walkthrough of **TOPP-RA (Time-Optimal Path Parameterization via Reachability Analysis)** and explains why it fits so naturally into the modern motion-planning stack.
-
 ---
 
 ## 1. Problem Statement (Precisely)
@@ -240,19 +238,13 @@ It treats time parameterization as a global problem along a fixed path, not a lo
 
 ---
 
-## 14. What Comes Next
-
-TOPP-RA is mathematically elegant.
-
-But a robot controller that must react mid-motion, with bounded jerk, often needs something else.
-
-What?
-
----
-
 ## Run it
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb)
+
+Notebook 08 opens the solver on this chapter's path and plots each step of section 9 on the phase plane: the
+maximum velocity curve, the backward pass's *can still stop* bound, the greedy forward pass, and what a coarser grid
+does between the gridpoints.
 
 ```bash
 python demos/09_toppra_vs_ruckig.py   # one path timed three ways: TOPP-RA smooth, TOPP-RA with a stop, Ruckig

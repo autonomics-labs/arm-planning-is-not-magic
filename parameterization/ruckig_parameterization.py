@@ -81,49 +81,9 @@ class RuckigTimeParameterizer:
             moving = delta != 0
             if not moving.any():
                 continue
-            # Progress p runs from 0 to the largest joint move (in radians), so joint i is at
-            # start + (p / span) * delta. Measuring p in radians rather than 0..1 keeps
-            # Ruckig's limits at their real size even for a 1e-12 rad move; a 0..1 progress
-            # would need limits of 1e12, which Ruckig rejects.
-            scale = np.abs(delta[moving])
-            span = float(scale.max())
-            otg = ruckig.Ruckig(1, dt)
-            inp = ruckig.InputParameter(1)
-            inp.current_position = [0.]
-            inp.current_velocity = inp.current_acceleration = [0.]
-            inp.target_position = [span]
-            inp.target_velocity = inp.target_acceleration = [0.]
-            # A joint that barely moves never limits the segment: its ratio may even overflow
-            # to inf (a 1e-310 rad move), which min() then rightly ignores.
-            with np.errstate(over="ignore"):
-                ratio = span / scale
-                inp.max_velocity = [float(np.min(self.v_max[moving] * ratio))]
-                inp.max_acceleration = [float(np.min(self.a_max[moving] * ratio))]
-                inp.max_jerk = [float(np.min(self.j_max[moving] * ratio))]
-            otg.validate_input(inp)
-
-            segment = ruckig.Trajectory(1)
-            result = otg.calculate(inp, segment)
-            if result not in (ruckig.Result.Working, ruckig.Result.Finished):
-                raise RuntimeError(f"Ruckig failed to compute a segment: {result}")
-            duration = segment.duration
-            if duration == 0:
-                # A move below Ruckig's precision (about 1e-16 rad) counts as already done.
-                # It still takes time: from rest to rest over a tiny distance only the jerk
-                # limit binds, and the fastest such motion lasts (32 * distance / jerk)^(1/3).
-                duration = (32.0 * span / inp.max_jerk[0]) ** (1.0 / 3.0)
-                times, progress = np.array([duration]), np.array([1.0])
-            elif not np.isfinite(duration) or duration < 0:
-                raise RuntimeError("Ruckig returned a nonpositive or nonfinite segment duration")
-            else:
-                # Offline sampling is bounded by the calculated duration; it cannot hang on a
-                # nonadvancing online update. Always include the endpoint, and drop an arange
-                # sample that rounding put within a hair of it (no near-zero time steps).
-                times = np.arange(dt, duration, dt)
-                times = np.r_[times[times < duration - 1e-6 * dt], duration]
-                progress = np.array([segment.at_time(float(t))[0][0] for t in times]) / span
-            if not np.isfinite(duration) or duration <= 0:
-                raise RuntimeError("Ruckig returned a nonpositive or nonfinite segment duration")
+            # Every joint moves along the same straight segment, so one 1-DOF Ruckig problem
+            # (the progress along the segment) times them all: sample it, then map it back.
+            duration, times, progress = self._segment_samples(delta, moving, dt)
             if offset + duration == offset:
                 # Far too short for the clock to advance (a ~1e-40 rad move after seconds of
                 # motion): land the previous sample on this waypoint instead.
@@ -140,3 +100,54 @@ class RuckigTimeParameterizer:
         if np.any(np.diff(time_stamps) <= 0):
             raise ValueError("dt is too small to represent increasing trajectory timestamps")
         return time_stamps, np.vstack(position_parts)
+
+    def _segment_samples(self, delta, moving, dt):
+        """Time one straight segment from rest to rest.
+
+        Returns (duration, times, progress): sample times within the segment, ending at
+        `duration`, and the fraction of the segment covered at each one (ending at 1).
+
+        Progress is measured in radians, from 0 to the largest joint move, so joint i is at
+        start + (p / span) * delta. That keeps Ruckig's limits at their real size even for a
+        1e-12 rad move; a 0..1 progress would need limits of 1e12, which Ruckig rejects.
+        Each joint's limit is scaled by span / |delta_i|, and the tightest one wins.
+        """
+        scale = np.abs(delta[moving])
+        span = float(scale.max())
+        otg = ruckig.Ruckig(1, dt)
+        inp = ruckig.InputParameter(1)
+        inp.current_position = [0.]
+        inp.current_velocity = inp.current_acceleration = [0.]
+        inp.target_position = [span]
+        inp.target_velocity = inp.target_acceleration = [0.]
+        # A joint that barely moves never limits the segment: its ratio may even overflow
+        # to inf (a 1e-310 rad move), which min() then rightly ignores.
+        with np.errstate(over="ignore"):
+            ratio = span / scale
+            inp.max_velocity = [float(np.min(self.v_max[moving] * ratio))]
+            inp.max_acceleration = [float(np.min(self.a_max[moving] * ratio))]
+            inp.max_jerk = [float(np.min(self.j_max[moving] * ratio))]
+        otg.validate_input(inp)
+
+        segment = ruckig.Trajectory(1)
+        result = otg.calculate(inp, segment)
+        if result not in (ruckig.Result.Working, ruckig.Result.Finished):
+            raise RuntimeError(f"Ruckig failed to compute a segment: {result}")
+        duration = segment.duration
+        if duration == 0:
+            # A move below Ruckig's precision (about 1e-16 rad) counts as already done.
+            # It still takes time: from rest to rest over a tiny distance only the jerk
+            # limit binds, and the fastest such motion lasts (32 * distance / jerk)^(1/3).
+            duration = (32.0 * span / inp.max_jerk[0]) ** (1.0 / 3.0)
+            if not duration > 0:  # it underflows for absurd limits, e.g. a 1e-300 rad move at a jerk of 1e300
+                raise RuntimeError("Ruckig returned a nonpositive or nonfinite segment duration")
+            return duration, np.array([duration]), np.array([1.0])
+        if not np.isfinite(duration) or duration < 0:
+            raise RuntimeError("Ruckig returned a nonpositive or nonfinite segment duration")
+        # Offline sampling is bounded by the calculated duration; it cannot hang on a
+        # nonadvancing online update. Always include the endpoint, and drop an arange
+        # sample that rounding put within a hair of it (no near-zero time steps).
+        times = np.arange(dt, duration, dt)
+        times = np.r_[times[times < duration - 1e-6 * dt], duration]
+        progress = np.array([segment.at_time(float(t))[0][0] for t in times]) / span
+        return duration, times, progress
