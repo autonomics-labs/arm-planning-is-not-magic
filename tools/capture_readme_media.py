@@ -144,7 +144,8 @@ def capture_hero(playwright):
     with MeshcatVisualizer(open_browser=False, fk=fk) as viz:
         demo.SCENE.draw(viz)
         ee = lambda q: (fk.forward_kinematics(q)[:3, 3], None)  # noqa: E731
-        viz.visualize_path(path, fk_func=ee, color=(1.0, 0.6, 0.0), show_waypoints=False, line_width=4)
+        # Draw the motion the arm really executes: FK of the timed trajectory, densified in joint space.
+        viz.visualize_trajectory_path(trajectory, fk_func=ee, color=(1.0, 0.6, 0.0), line_width=4, sample_every=1)
         viz.add_marker(tuple(ee(demo.Q_START)[0]), color=(0.0, 0.8, 0.8), size=0.03)
         viz.add_marker(tuple(ee(demo.Q_GOAL)[0]), color=(1.0, 0.85, 0.0), size=0.03)
         camera = MeshcatCamera(viz, playwright, camera_position=HERO_CAMERA)
@@ -339,9 +340,12 @@ def capture_controller():
     plt.close(fig)
 
 
-# Camera positions (Meshcat's y-up frame) and crops (left, top, right, bottom) chosen for these scenes.
-HERO_CAMERA = (1.05, 1.0, 0.75)
-HERO_CROP = (330, 40, 1030, 507)
+# Camera positions (Meshcat's y-up frame) and crops (left, top, right, bottom, CSS px) for these scenes.
+# Demo 00's tool goes OVER the slab and pillar. Seen from the front or from above, that arc is projected onto
+# the slab and looks like it passes through it, so the hero looks along the slab from the side, where the
+# clearance above the obstacles is visible.
+HERO_CAMERA = (1.1, 0.72, -0.35)
+HERO_CROP = (360, 0, 1020, 440)
 PLANNERS_CAMERA = (1.35, 1.3, 0.95)
 PLANNERS_CROP = (250, 20, 1050, 487)
 
