@@ -35,7 +35,7 @@ from importlib import metadata
 import numpy as np
 
 from core.collision_manager import Box, ShapeCollisionManager, Sphere
-from core.robot_model import UR5RobotModel, euclidean_distance
+from core.robot_model import UR5RobotModel, dot, euclidean_distance
 from core.state_space import JointStateSpace
 
 RESULT_FORMAT = "arm-planning-is-not-magic/challenge-result/1"
@@ -165,15 +165,10 @@ def score_planner(plan, seed=PUBLIC_SEED):
     return {**result, "length": float(sum(euclidean_distance(a, b) for a, b in zip(path, path[1:])))}
 
 
-def _dot(x, y):
-    """Plain-Python dot product: like euclidean_distance, the same bits on every machine (np.dot calls BLAS)."""
-    return sum(p * r for p, r in zip(x.tolist(), y.tolist()))
-
-
 def _distance_to_path(q, path):
     best = np.inf
     for a, b in zip(path, path[1:]):
-        u = np.clip(_dot(q - a, b - a) / _dot(b - a, b - a), 0.0, 1.0)
+        u = np.clip(dot(q - a, b - a) / dot(b - a, b - a), 0.0, 1.0)
         best = min(best, euclidean_distance(q, a + u * (b - a)))
     return best
 

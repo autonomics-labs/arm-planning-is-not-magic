@@ -21,6 +21,13 @@ def euclidean_distance(q1, q2) -> float:
     return math.sqrt(sum(x * x for x in d))
 
 
+def dot(q1, q2) -> float:
+    """Dot product of two joint vectors, bit-for-bit the same on every machine (np.dot calls BLAS)."""
+    a = np.asarray(q1, dtype=float).tolist()
+    b = np.asarray(q2, dtype=float).tolist()
+    return sum(x * y for x, y in zip(a, b))
+
+
 class RobotModel(Protocol):
     """Structural interface: teaching examples need no inherited boilerplate."""
 
