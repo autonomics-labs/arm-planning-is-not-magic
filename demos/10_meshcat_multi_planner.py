@@ -10,17 +10,17 @@ in a browser tab via meshcat — no display server required. Use this to compare
 
 Each planner's EE path is drawn in a distinct color with a label.
 
-Run inside Docker:
+Run locally:
+    python demos/10_meshcat_multi_planner.py
+    python demos/10_meshcat_multi_planner.py --planners RRT RRT-Connect "RRT*"
+    python demos/10_meshcat_multi_planner.py --execute
+    python demos/10_meshcat_multi_planner.py --execute --speed 0.75
+
+The script prints the Meshcat viewer URL to open in your browser.
+
+Or optionally inside Docker:
     docker run --rm -p 7000:7000 arm-planning-is-not-magic:ci \\
         python3 demos/10_meshcat_multi_planner.py
-
-Or locally (if meshcat installed):
-    python3 demos/10_meshcat_multi_planner.py
-    python3 demos/10_meshcat_multi_planner.py --planners RRT RRT-Connect "RRT*"
-    python3 demos/10_meshcat_multi_planner.py --execute
-    python3 demos/10_meshcat_multi_planner.py --execute --speed 0.75
-
-Then open http://localhost:7000/static/ in your browser.
 """
 
 import argparse
@@ -34,15 +34,7 @@ from core.path_smoothing import smooth_path
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners import (
-    OMPLBiTRRTPlanner,
-    OMPLESTPlanner,
-    OMPLKPIECE1Planner,
-    OMPLPRMPlanner,
-    OMPLRRTConnectPlanner,
-    OMPLRRTPlanner,
-    OMPLRRTStarPlanner,
-)
+from planners import PLANNERS, benchmark
 
 try:
     from visualization.meshcat_visualizer import MeshcatVisualizer
@@ -51,16 +43,6 @@ except ImportError:
     exit(1)
 
 
-PLANNERS = {
-    "RRT":         (OMPLRRTPlanner,        {}),
-    "RRT-Connect": (OMPLRRTConnectPlanner,  {}),
-    "RRT*":        (OMPLRRTStarPlanner,     {}),
-    "PRM":         (OMPLPRMPlanner,         {}),
-    "KPIECE1":     (OMPLKPIECE1Planner,     {}),
-    "EST":         (OMPLESTPlanner,         {}),
-    "BiTRRT":      (OMPLBiTRRTPlanner,      {}),
-}
-
 # Single-tree planners (grow one tree from the start) need a longer budget than
 # bidirectional ones to connect to the goal in constrained scenes. They get this
 # multiple of the base --timeout; bidirectional/cell-based planners use 1x.
@@ -68,42 +50,26 @@ _SINGLE_TREE_PLANNERS = {"RRT", "RRT*"}
 _SINGLE_TREE_TIMEOUT_FACTOR = 4.0
 
 
-def run_planner(name, state_space, q_start, q_goal, timeout=2.0):
-    planner_class, kwargs = PLANNERS[name]
-    try:
-        planner = planner_class(state_space, **kwargs)
-    except TypeError:
-        planner = planner_class(state_space)
-
-    t0 = time.time()
-    path = planner.plan(q_start, q_goal, timeout=timeout)
-    planning_time = time.time() - t0
-
-    if path is None:
-        return {"success": False, "path": None, "trajectory": None, "timestamps": None,
-                "planning_time": planning_time, "path_length": 0.0, "duration": 0.0,
-                "num_waypoints": 0}
-
-    # Smooth raw RRT path — removes zigzags and sharp corners
+def run_planner(name, state_space, q_start, q_goal, timeout=2.0, seed=1):
     def collision_check(q):
         return not state_space.is_valid(q)
 
-    path = smooth_path(path, collision_check=collision_check, shortcut_iterations=200)
-
     v_max = np.ones(state_space.dim) * 2.0
     a_max = np.ones(state_space.dim) * 1.5
-    try:
-        timestamps, trajectory = ToppraTimeParameterizer(v_max, a_max).compute(path)
-        duration = float(timestamps[-1])
-    except Exception as e:
-        print(f"  Warning: parameterization failed for {name}: {e}")
-        timestamps = trajectory = None
-        duration = 0.0
-
-    path_len = sum(np.linalg.norm(path[i + 1] - path[i]) for i in range(len(path) - 1))
-    return {"success": True, "path": path, "trajectory": trajectory, "timestamps": timestamps,
-            "planning_time": planning_time, "path_length": path_len,
-            "duration": duration, "num_waypoints": len(path)}
+    param = ToppraTimeParameterizer(v_max, a_max)
+    res = benchmark(
+        state_space,
+        q_start,
+        q_goal,
+        planners=[name],
+        n_runs=1,
+        timeout=timeout,
+        seed=seed,
+        step_size=None,
+        postprocess=lambda p: smooth_path(p, collision_check=collision_check, shortcut_iterations=200),
+        parameterizer=param,
+    )
+    return res[name]
 
 
 def run_all_planners(state_space, q_start, q_goal, planners, timeout=2.0):
@@ -152,7 +118,7 @@ def main():
     # _SINGLE_TREE_TIMEOUT_FACTOR). They may still occasionally fail in this
     # tight scene — that's an honest property of single-tree planning.
     parser.add_argument("--planners", nargs="+",
-                        default=["RRT-Connect", "RRT*", "KPIECE1", "BiTRRT"],
+                        default=["RRT-Connect", "RRT*", "KPIECE1", "BKPIECE1"],
                         choices=list(PLANNERS.keys()))
     parser.add_argument("--timeout", type=float, default=5.0,
                         help="Base planning timeout (s). Single-tree planners get %gx this."
@@ -196,7 +162,7 @@ def main():
 
     # Start meshcat
     viz = MeshcatVisualizer(open_browser=False)
-    print("\n==> Open in browser: http://localhost:7000/static/")
+    print(f"\n==> Open in browser: {viz.url}")
     print("Waiting 8s before planning...")
     time.sleep(8)
 
