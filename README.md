@@ -29,7 +29,7 @@ simulated 6-DOF UR5. Every layer has a short explainer, a notebook or demo you c
 You need Python 3.10–3.13 and comfort with NumPy and vectors. No ROS, no robot, no GPU.
 **It is not** a MoveIt replacement, a ROS tutorial, or a production planner.
 
-## Quickstart (Linux & macOS, about 1 minute)
+## Quickstart (Linux & macOS 15+, about 1 minute)
 
 ```bash
 git clone https://github.com/sshaizkhan/arm-planning-is-not-magic.git && cd arm-planning-is-not-magic
@@ -45,8 +45,9 @@ and execute a 90° move around three obstacles.
 <details>
 <summary><b>Windows, Docker, or other install options</b></summary>
 
-OMPL publishes no Windows wheels: use [WSL2](https://learn.microsoft.com/windows/wsl/install) (Ubuntu) and follow
-the Linux steps, or the Docker image (`cd docker && make build && make up && make shell`).
+OMPL publishes no Windows wheels, and its macOS wheels need macOS 15 or newer. On Windows, use
+[WSL2](https://learn.microsoft.com/windows/wsl/install) (Ubuntu) and follow the Linux steps. On older macOS, or
+anywhere without a wheel, use the Docker image (`cd docker && make build && make up && make shell`).
 [docs/00_setup.md](docs/00_setup.md) explains every install extra and the Docker workflow.
 </details>
 
