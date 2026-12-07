@@ -63,6 +63,26 @@ jobs:
       - name: Execute notebooks
         run: python -m pytest --nbmake notebooks/ --nbmake-timeout=120 --timeout=180 -q
 
+  demos:
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg  # no display on CI: matplotlib renders off-screen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[all]"
+      - name: Run every demo headless
+        run: |
+          for demo in demos/[0-9][0-9]_*.py; do
+            echo "::group::$demo"
+            python "$demo" --headless
+            echo "::endgroup::"
+          done
+
   package:
     runs-on: ubuntu-latest
     steps:
