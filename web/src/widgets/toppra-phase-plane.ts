@@ -8,7 +8,8 @@ import {
   solveTopp,
   trapezoidDuration,
 } from "../core/toppra";
-import { Announcer, RANGE_TARGET_CSS, SR_ONLY_CSS, themeColors, WIDGET_PALETTE } from "./page-theme";
+import { linePlot, LineSeries } from "./canvas-kit";
+import { Announcer, plotCardCss, themeColors, WIDGET_PALETTE } from "./page-theme";
 import { define, Widget } from "./widget";
 
 /**
@@ -20,13 +21,16 @@ import { define, Widget } from "./widget";
  * Bottom: one joint moving 1.2 rad, timed by TOPP (a trapezoid, instant acceleration changes) and by a
  * jerk-limited S-curve (the Ruckig idea), to show what a jerk limit costs.
  *
- * Embed: <toppra-phase-plane data-preset="chapter08" data-v-max="1" data-a-max="2" data-j-max="5">
+ * Embed: <toppra-phase-plane data-preset="chapter08" data-v-max="1" data-a-max="2" data-j-max="5">  (or "appendixA2")
  *          <img src="figures/08_toppra_phase_profile.png" alt="...">  (fallback, hidden once upgraded)
  *        </toppra-phase-plane>
  */
 
 const PRESETS: Record<string, { vMax: number; aMax: number; jMax: number }> = {
   chapter08: { vMax: 1, aMax: 2, jMax: 5 },
+  // Appendix A2: the velocity limit out of the way (from about 1.2 rad/s up it costs nothing on this path), so the
+  // timing is the acceleration LPs' alone: the forward pass's largest s̈ until it meets the backward pass's bound.
+  appendixA2: { vMax: 3, aMax: 2, jMax: 5 },
 };
 const GRID_INTERVALS = 200;
 const SCURVE_DISTANCE = 1.2; // rad: joint 1's travel along this path
@@ -41,48 +45,10 @@ const STYLES = `
     --tp-ctrl: #e879f9;
     --tp-j2: #f0abfc;
   }
-  .card { background: var(--w-bg); border: 1px solid var(--w-border); border-radius: 10px; padding: 14px 16px; }
-  .title { font-weight: 700; font-size: 0.98rem; margin-bottom: 10px; }
-  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-  .panel { background: var(--w-surface); border: 1px solid var(--w-border); border-radius: 8px; padding: 6px; }
-  .panel-title { margin: 2px 4px 4px; font-size: 0.8rem; font-weight: 600; color: var(--w-muted); }
-  canvas { width: 100%; height: 190px; display: block; }
+  ${plotCardCss("phase", 190)}
   .wide { grid-column: 1 / -1; }
   .wide canvas { height: 150px; }
-  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin-top: 12px; }
-  label { display: flex; justify-content: space-between; font-size: 0.85rem; }
-  label b { font-variant-numeric: tabular-nums; }
-  input[type="range"] { width: 100%; accent-color: var(--w-accent); }
-  input[type="range"]:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 3px; }
-  ${RANGE_TARGET_CSS}
-  /* Phones: keep the sliders and the readout right under the phase plane they change. Only the visual order
-     moves (display: contents + order); the DOM, focus and screen-reader order stay the same. */
-  @media (max-width: 640px) {
-    .card { display: flex; flex-direction: column; }
-    .panels { display: contents; }
-    .title { order: 0; }
-    .panel.phase { order: 1; }
-    .controls { order: 2; }
-    .readout { order: 3; }
-    .panel { order: 4; margin-top: 10px; }
-    .prompt { order: 5; }
-  }
-  ${SR_ONLY_CSS}
-  .readout { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--w-surface);
-             border: 1px solid var(--w-border); font-size: 0.86rem; line-height: 1.5; }
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.78rem; color: var(--w-muted); margin: 0 4px 4px; }
-  .key { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 4px; }
-  .prompt { margin-top: 10px; padding: 8px 10px; border-left: 4px solid var(--w-accent);
-            background: var(--w-surface); font-size: 0.86rem; }
 `;
-
-interface Series {
-  xs: number[];
-  ys: number[];
-  color: string;
-  dash?: number[];
-  width?: number;
-}
 
 export class ToppraPhasePlaneElement extends Widget {
   static observedAttributes = ["data-preset", "data-v-max", "data-a-max", "data-j-max"];
@@ -162,7 +128,7 @@ export class ToppraPhasePlaneElement extends Widget {
             <canvas id="vel" role="img" aria-label="Joint velocities over time with the velocity limit"></canvas>
           </div>
           <div class="panel">
-            <p class="panel-title">Joint accelerations [rad/s²] vs time, with ±a_max</p>
+            <p class="panel-title">Joint accelerations [rad/s²] with ±a_max: the jumps are by design</p>
             <canvas id="acc" role="img" aria-label="Joint accelerations over time with the acceleration limit"></canvas>
           </div>
           <div class="panel wide">
@@ -260,11 +226,11 @@ export class ToppraPhasePlaneElement extends Widget {
     ]);
 
     const { qd, qdd } = jointProfiles(this.path, sol);
-    const limitLines = (limit: number): Series[] => [
+    const limitLines = (limit: number): LineSeries[] => [
       { xs: [0, sol.duration], ys: [limit, limit], color: color("--w-muted"), dash: [4, 4], width: 1 },
       { xs: [0, sol.duration], ys: [-limit, -limit], color: color("--w-muted"), dash: [4, 4], width: 1 },
     ];
-    const joint = (rows: number[][], j: number, name: string): Series => ({
+    const joint = (rows: number[][], j: number, name: string): LineSeries => ({
       xs: sol.t, ys: rows.map((r) => r[j]), color: color(name), width: 2,
     });
     plot(this.canvases.vel, color, [0, sol.duration], [-this.vMax * 1.25, this.vMax * 1.25], "t [s]", "", [
@@ -285,7 +251,6 @@ export class ToppraPhasePlaneElement extends Widget {
   }
 }
 
-/** Minimal line plot with a light grid and axis labels, crisp on high-DPI screens. */
 function plot(
   canvas: HTMLCanvasElement,
   color: (name: string) => string,
@@ -293,52 +258,9 @@ function plot(
   yRange: [number, number],
   xLabel: string,
   yLabel: string,
-  series: Series[],
+  series: LineSeries[],
 ): void {
-  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-  const w = canvas.clientWidth || 300;
-  const h = canvas.clientHeight || 190;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const pad = { l: 34, r: 8, t: 6, b: 22 };
-  const X = (x: number) => pad.l + ((x - xRange[0]) / (xRange[1] - xRange[0])) * (w - pad.l - pad.r);
-  const Y = (y: number) => h - pad.b - ((y - yRange[0]) / (yRange[1] - yRange[0])) * (h - pad.t - pad.b);
-
-  ctx.strokeStyle = color("--w-grid");
-  ctx.fillStyle = color("--w-muted");
-  ctx.font = "10px system-ui, sans-serif";
-  ctx.lineWidth = 1;
-  for (let k = 0; k <= 4; k++) {
-    const y = yRange[0] + ((yRange[1] - yRange[0]) * k) / 4;
-    ctx.beginPath();
-    ctx.moveTo(pad.l, Y(y));
-    ctx.lineTo(w - pad.r, Y(y));
-    ctx.stroke();
-    ctx.fillText(y.toFixed(1), 2, Y(y) + 3);
-    const x = xRange[0] + ((xRange[1] - xRange[0]) * k) / 4;
-    ctx.fillText(x.toFixed(x < 10 ? 1 : 0), X(x) - 6, h - 6);
-  }
-  // Axis names sit inside the plot corners, clear of the tick labels.
-  ctx.fillText(xLabel, w - pad.r - ctx.measureText(xLabel).width - 2, h - pad.b - 4);
-  if (yLabel) ctx.fillText(yLabel, pad.l + 4, pad.t + 10);
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b);
-  ctx.clip();
-  for (const s of series) {
-    ctx.strokeStyle = s.color;
-    ctx.lineWidth = s.width ?? 1.5;
-    ctx.setLineDash(s.dash ?? []);
-    ctx.beginPath();
-    s.xs.forEach((x, i) => (i ? ctx.lineTo(X(x), Y(s.ys[i])) : ctx.moveTo(X(x), Y(s.ys[i]))));
-    ctx.stroke();
-  }
-  ctx.restore();
+  linePlot(canvas, { xRange, yRange, xLabel, yLabel, series, gridColor: color("--w-grid"), textColor: color("--w-muted") });
 }
 
 export const registerToppraPhasePlane = define("toppra-phase-plane", ToppraPhasePlaneElement);

@@ -139,7 +139,7 @@ def counting_collision_checks():
         count[0] = collision_manager.CHECKS[0] - start
 
 
-def _seed_global_rngs(seed):
+def seed_global_rngs(seed):
     np.random.seed(seed)
     random.seed(seed)
 
@@ -148,7 +148,7 @@ def run_planner(plan, seed=PUBLIC_SEED):
     """Run ``plan(state_space, q_start, q_goal)`` on one scene and keep only what it returned:
     ``{"path": [[6 floats], ...] or None, "checks": n}``. Nothing here is a verdict: ``verify_planner`` decides."""
     robot, space, q_start, q_goal = planning_scene(seed)
-    _seed_global_rngs(seed)
+    seed_global_rngs(seed)
     with counting_collision_checks() as count:
         path = plan(space, q_start.copy(), q_goal.copy())
     return {"path": None if path is None else [np.asarray(q, dtype=float).tolist() for q in path], "checks": count[0]}
@@ -198,7 +198,7 @@ def run_timing(time_path, seed=PUBLIC_SEED):
     """Run ``time_path(path, v_max, a_max) -> (t, q)`` on one path and keep only what it returned:
     ``{"t": [...], "q": [[...], ...]}``. ``verify_timing`` decides."""
     path = timing_path(seed)
-    _seed_global_rngs(seed)
+    seed_global_rngs(seed)
     t, q = time_path(path.copy(), V_MAX.copy(), A_MAX.copy())
     return {"t": np.asarray(t, dtype=float).tolist(), "q": np.asarray(q, dtype=float).tolist()}
 
@@ -268,8 +268,14 @@ def score_runs(runs, seeds=DEFAULT_SEEDS):
     what the entry returned, not on anything it did to this process (#94)."""
     runs = {"plan": [verify_planner(r, s) for r, s in zip(runs["plan"], seeds)],
             "time": [verify_timing(r, s) for r, s in zip(runs["time"], seeds)]}
+    return median_results(CHALLENGES, runs, seeds)
+
+
+def median_results(table, runs, seeds):
+    """``{challenge: {"score", "per_seed", "problem"}}`` for each row of ``table``, from ``runs[scorer]`` (one result
+    dict per seed): the median over seeds, or ``None`` and the first problem found."""
     results = {}
-    for name, _label, _unit, scorer, key, decimals in CHALLENGES:
+    for name, _label, _unit, scorer, key, decimals in table:
         problem = next((f"seed {s}: {r['problem']}" for s, r in zip(seeds, runs[scorer]) if r["problem"]), None)
         per_seed = [None if problem else round(r[key], decimals) if decimals else int(r[key]) for r in runs[scorer]]
         median = None if problem else statistics.median(per_seed)
@@ -279,7 +285,7 @@ def score_runs(runs, seeds=DEFAULT_SEEDS):
     return results
 
 
-def result_json(yours, par, seeds, entry_path):
+def result_json(yours, par, seeds, entry_path, table=CHALLENGES):
     """The stable, machine-independent result a learner can paste into a Discussion (sorted keys, no timings)."""
     try:
         version = metadata.version("arm-planning-is-not-magic")
@@ -287,7 +293,7 @@ def result_json(yours, par, seeds, entry_path):
         version = "unknown"
     with open(entry_path, "rb") as f:
         entry_sha = hashlib.sha256(f.read()).hexdigest()
-    units = {name: unit for name, _label, unit, *_ in CHALLENGES}
+    units = {name: unit for name, _label, unit, *_ in table}
     payload = {
         "format": RESULT_FORMAT,
         "course_version": version,

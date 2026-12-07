@@ -93,12 +93,13 @@ write must come from running the code: run it, then paste.
    register it in `FIGURES`. CI runs `python tools/make_figures.py --check`.
 4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
    with outputs (`tests/test_notebooks.py` checks that).
-5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Update the Previous/Next links
+5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the 00–10 path
+   (chapter 11 and later, the capstone, appendices) goes in the `Optional` group and the README's "Optional" table, so
+   the main path stays one sequence with one time estimate. Update the Previous/Next links
    of the neighbouring chapters and the README course map. With `zensical serve`, re-run `python tools/site_prep.py`
    after editing `docs/`, `README.md`, `exercises/README.md` or a notebook. The preview watches
    `build/site-src/`, so leave the server running and run preparation in a second terminal.
    Run the full strict build and `site_post.py` before submitting; live preview omits the HTML finishing step.
-   Notebooks remain in navigation and downloadable; search covers the chapters that explain them.
 6. **Check:** `python tools/site_prep.py && zensical build --strict && python tools/site_post.py site` (with the `site`
    extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with `--headless`, and `pre-commit run --files <files>`.
 
@@ -351,3 +352,6 @@ then run `python tools/site_pdf.py site --out build/course.pdf`. This exports on
 chapters, appendices and notebook outputs, using the same local figures and KaTeX as the site. Widgets print as
 static figures, answers expand, and page links point to the published site. No PDF plugin or TeX install is needed.
 For a versioned build, pass `site/v1` and `--site-url https://autonomics-labs.github.io/arm-planning-is-not-magic/v1/`.
+Each GitHub Release carries this PDF and the site as a zip to read offline (`arm-planning-is-not-magic-<version>.pdf`
+and `-site.zip`). Post-Merge builds them with `python tools/release_assets.py site --version <version>`, from a site
+prepared with `python tools/site_prep.py --ref v<version>`, and the Pages job builds them from `site/dev` on every PR.

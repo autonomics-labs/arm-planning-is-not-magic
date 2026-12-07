@@ -128,6 +128,7 @@ def png_to_image(data, crop):
 HERO_PLANNERS = ("RRT", "RRT-Connect", "RRT*", "PRM")
 HERO_SEED = 1
 HERO_MAX_ITERS = {"RRT*": 40000}   # RRT* rewires as it grows: the default 8000 iterations end before it reaches the goal
+HERO_MP4_CRF = 30                  # x264 quality for the site's video: the home page's byte budget, not looks, sets it
 PREVIEW_SPEED = 5                  # the slower planners play at 5x; the winner at real speed
 # Okabe-Ito colors (distinguishable with color-blindness), slowest first; the winner is always green.
 RUN_COLORS = [(0, 114, 178), (204, 121, 167), (86, 180, 233)]
@@ -314,12 +315,6 @@ def capture_hero(playwright):
         if id(shot) not in resized:
             resized[id(shot)] = shot.resize((GIF_WIDTH, height), Image.LANCZOS)
         images.append(_hero_overlay(resized[id(shot)].copy(), runs, **labels))
-    # Two stills of the winner past halfway, every path drawn: with the labels (the README's click target, its
-    # reduced-motion fallback and the site video's poster) and without (chapter 02's viewer fallback, the social card).
-    winner_frames = [k for k, (_, labels) in enumerate(frames) if labels.get("winner")]
-    k = winner_frames[len(winner_frames) * 3 // 5]
-    save_png(images[k], OUT / "hero_still.png")
-    save_png(resized[id(frames[k][0])], OUT / "start_here_meshcat.png")
 
     # One palette for every frame, from frames across the whole GIF: the shaded meshes need many greys, and a palette
     # from a single frame turns the arm pink-brown wherever the lighting differs. The label colors go in exactly, or
@@ -332,6 +327,15 @@ def capture_hero(playwright):
     exact = [c for run in runs for c in run["color"]] + [15, 23, 42, 71, 85, 105, 255, 255, 255, 255, 217, 0]
     palette.putpalette(palette.getpalette()[:(256 - 8) * 3] + exact)   # 4 paths, 2 inks, white, the goal
     gif = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in images]
+    # Two stills of the winner past halfway, every path drawn: with the labels (the README's click target, its
+    # reduced-motion fallback and the site video's poster) and without (chapter 02's viewer fallback, the social card).
+    # Both in the GIF's palette: they look exactly like its frames, at a quarter of the bytes of full color (the home
+    # page has a weight budget, tools/site_budget.py).
+    winner_frames = [k for k, (_, labels) in enumerate(frames) if labels.get("winner")]
+    k = winner_frames[len(winner_frames) * 3 // 5]
+    save_png(gif[k], OUT / "hero_still.png")
+    save_png(resized[id(frames[k][0])].quantize(palette=palette, dither=Image.Dither.NONE),
+             OUT / "start_here_meshcat.png")
     # GIF frame times are whole hundredths of a second: 83 ms per frame would be stored as 80 ms and play 4 % fast.
     # Alternating 80 and 90 ms keeps every frame within 10 ms of its real time, so "real speed" is real speed.
     ends = [round(100 * (k + 1) / GIF_FPS) * 10 for k in range(len(gif))]
@@ -339,13 +343,13 @@ def capture_hero(playwright):
                 duration=np.diff([0] + ends).tolist(), optimize=True, disposal=1)
     print(f"hero: {len(gif)} frames ({len(gif) / GIF_FPS:.1f} s), "
           f"{(OUT / 'hero.gif').stat().st_size / 1e6:.2f} MB")
-    # The docs site plays hero.mp4 instead (tools/mkdocs_hooks.py): a fifth of the GIF's bytes. Encoded from the
-    # full-color frames at a constant GIF_FPS, so it has neither the GIF's palette nor its rounded frame times.
+    # The docs site plays hero.mp4 instead: about a ninth of the GIF's bytes. Encoded from the full-color frames at a
+    # constant GIF_FPS, so it has neither the GIF's palette nor its rounded frame times.
     if shutil.which("ffmpeg"):
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                         "-s", f"{GIF_WIDTH}x{height}", "-r", str(GIF_FPS), "-i", "-",
                         "-vf", f"pad={GIF_WIDTH}:ceil(ih/2)*2:0:0:white", "-movflags", "+faststart",
-                        "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "23", "-preset", "veryslow", "-an",
+                        "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", str(HERO_MP4_CRF), "-preset", "veryslow", "-an",
                         str(OUT / "hero.mp4")], input=b"".join(image.tobytes() for image in images), check=True)
     else:
         print("hero: ffmpeg not found, so docs/assets/hero.mp4 (the site's copy of the GIF) was NOT updated")

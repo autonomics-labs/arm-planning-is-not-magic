@@ -22,6 +22,7 @@ _VERSION = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
 _SECTION = re.compile(r"^## \[([^\]]+)\][^\n]*\n(.*?)(?=^## \[|\Z)", re.MULTILINE | re.DOTALL)
 # CITATION.cff's top-level `version:` and `date-released:` lines (GitHub's "Cite this repository" shows them).
 _CFF_FIELD = r'^{}:[ \t]*"?([^"\n]*?)"?[ \t]*$'
+_NOTEBOOK_PIP = re.compile(r"(arm-planning-is-not-magic\.git)(?:@[0-9A-Za-z._-]+)?")
 
 
 def parse_bump(body):
@@ -70,6 +71,11 @@ def set_citation(cff_text, version, date):
             raise ValueError(f"no {name} field in CITATION.cff")
         cff_text = pattern.sub(f'{name}: "{value}"', cff_text, count=1)
     return cff_text
+
+
+def pin_notebook_installs(notebook_text, version):
+    """Pin the Colab `%pip install ...git` line in a notebook to `@v<version>`."""
+    return _NOTEBOOK_PIP.sub(rf"\1@v{version}", notebook_text)
 
 
 def changelog_section(changelog, name):
@@ -133,6 +139,16 @@ def main(argv):
         if citation.exists():
             citation.write_text(set_citation(citation.read_text(), version, today))
             files = "pyproject.toml, CHANGELOG.md and CITATION.cff"
+        notebooks = sorted(Path("notebooks").glob("*.ipynb"))
+        pinned = 0
+        for nb in notebooks:
+            old = nb.read_text(encoding="utf-8")
+            new = pin_notebook_installs(old, version)
+            if new != old:
+                nb.write_text(new, encoding="utf-8")
+                pinned += 1
+        if pinned:
+            files += f" (+ {pinned} notebook install pin(s))"
         print(f"Bumped to {version}. Commit {files}, and tick `{argv[2]}` in the PR.")
     elif command == "check":
         base = subprocess.run(["git", "show", f"{os.environ['BASE_SHA']}:pyproject.toml"],

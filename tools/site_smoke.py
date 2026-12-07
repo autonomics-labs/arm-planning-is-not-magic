@@ -9,24 +9,58 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
     stylesheet) fails, e.g. a 404 for the widgets bundle or a figure;
   * a widget element on the page (<cspace-twin>, <planner-stepper>, <toppra-phase-plane>) is not
     upgraded, has no shadow root, or draws nothing (every canvas blank or zero-sized);
-  * accessibility regressions that axe-core reported on the live site (WCAG 2.2):
+  * axe-core finds any WCAG 2.0/2.1/2.2 A or AA (or best-practice) violation, on every page at 375 and 1280 px, in
+    light and in dark: the whole site must be axe-clean. axe-core is pinned in web/package.json (npm --prefix web ci);
+    widgets are scrolled into view first, so their shadow DOM is checked too. On a versioned site axe runs on dev/,
+    the pages built from this tree: a release folder is built from its tag, which can't change, and every release from
+    v1.3 on passed this gate as dev;
+  * the course's own stricter rules, which axe's spacing allowance would let pass:
     - a link standing in a table cell is less than 24 px tall, or overlaps another link in its cell (#92);
     - a widget's slider is less than 24 px tall (#93);
     - two navigation landmarks share a name, e.g. Material's unnamed code-block <nav>s (#92).
+
+On a versioned site (tools/versioned_site.py: versions.json at the root):
+  * the redirect stubs (/ and /latest/) are checked as redirects: each must land on a page that loads;
+  * the accessibility rules run on dev/ and on the version marked "latest" only. Older release folders are frozen
+    (built from their tag and never edited again), so a rule added later could never pass there. They still get every
+    other check: the page loads, no errors, no broken requests, and the widgets come alive.
 
 Exit code 0 means the site is healthy; the report lists each problem with its page.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
 from static_server import serve
+
+REDIRECT = "<title>Redirecting</title>"   # tools/versioned_site.py's redirect stubs
+
+AXE = Path(__file__).resolve().parents[1] / "web" / "node_modules" / "axe-core" / "axe.min.js"
+AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
+AXE_VIEWS = [(375, "light", "default"), (375, "dark", "slate"), (1280, "light", "default"), (1280, "dark", "slate")]
+# Runs inside the page: wake every widget (they load near the screen), then axe the whole document, shadow DOM included.
+RUN_AXE = """
+async ([tags, widgets]) => {
+  for (const el of document.querySelectorAll(widgets.join(","))) {
+    el.scrollIntoView();
+    for (let t = 0; t < 60 && !el.shadowRoot?.querySelector("input, canvas, button"); t++) await new Promise((r) => setTimeout(r, 50));
+  }
+  window.scrollTo(0, 0);
+  // Scrolling moves the table of contents' highlight, which fades: let every running transition finish (at most 2 s),
+  // or axe measures a colour halfway through it.
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
+                      new Promise((r) => setTimeout(r, 2000))]);
+  const result = await axe.run(document, { runOnly: { type: "tag", values: tags } });
+  return result.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" > ")}`.slice(0, 160)));
+}
+"""
 
 # Every widget is checked wherever it appears; --expect-widgets also requires the #45 MVP set on some page.
 WIDGETS = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "edge-tunnel", "path-smoothing", "ur5-viewer",
-           "jacobian-ellipse"]
+           "jacobian-ellipse", "tracking-controller"]
 REQUIRED = ["cspace-twin", "planner-stepper", "toppra-phase-plane"]
 
 # Runs inside the page: is the widget upgraded, and does at least one of its canvases have ink on it?
@@ -91,11 +125,44 @@ CHECK_PAGE_A11Y = """
 """
 
 
-def check_site(site_dir: Path, expect_widgets: bool = False) -> list:
+def frozen_versions(site_dir: Path) -> set:
+    """The release folders of a versioned site that are no longer maintained: all but dev/ and the "latest" one."""
+    listing = site_dir / "versions.json"
+    if not listing.is_file():
+        return set()                          # a single-version site: everything is current
+    return {v["version"] for v in json.loads(listing.read_text()) if v["version"] != "dev" and "latest" not in v["aliases"]}
+
+
+def axe_problems(browser, pages: list) -> list:
+    """axe-core on each page URL at 375 and 1280 px, in light and dark (the palette the site's toggle sets)."""
+    if not AXE.is_file():
+        return [f"axe-core is missing ({AXE}): run `npm --prefix web ci`, or pass --no-axe for a quick local run"]
+    source, problems = AXE.read_text(encoding="utf-8"), []
+    for width, scheme, palette in AXE_VIEWS:
+        context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme,
+                                      reduced_motion="reduce")
+        for url in pages:
+            page = context.new_page()
+            page.goto(url, wait_until="networkidle")
+            page.evaluate("s => document.body.setAttribute('data-md-color-scheme', s)", palette)
+            page.add_script_tag(content=source)
+            problems += [f"{url} ({width} px, {scheme}): axe {v}" for v in page.evaluate(RUN_AXE, [AXE_TAGS, WIDGETS])]
+            page.close()
+        context.close()
+    return problems
+
+
+def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -> list:
+    # Imported here, so frozen_versions() can be tested without a browser.
+    from playwright.sync_api import sync_playwright
+
     pages = sorted(site_dir.rglob("index.html"))
+    frozen = frozen_versions(site_dir)
+    versioned = (site_dir / "versions.json").is_file()
     server, base = serve(site_dir)
     problems = []
     widgets_seen = {tag: 0 for tag in WIDGETS}
+    axe_pages = []          # the pages built from this tree (dev/ on a versioned site), for axe
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
@@ -116,7 +183,17 @@ def check_site(site_dir: Path, expect_widgets: bool = False) -> list:
                 page.on("response", lambda r: r.status >= 400 and r.url.startswith(base)
                         and errors.append(f"HTTP {r.status}: {r.url}"))
                 page.goto(url, wait_until="networkidle")
-                errors += [f"a11y: {problem}" for problem in page.evaluate(CHECK_PAGE_A11Y)]
+                if REDIRECT in html.read_text(encoding="utf-8"):
+                    if page.url.split("#")[0].split("?")[0] == url:
+                        errors.append("redirect page did not redirect")
+                    problems += [f"{url}: {e}" for e in errors]   # the target's own errors were caught above
+                    page.close()
+                    continue
+                current = rel.split("/")[0] not in frozen
+                if current:
+                    errors += [f"a11y: {problem}" for problem in page.evaluate(CHECK_PAGE_A11Y)]
+                    if not versioned or rel.split("/")[0] == "dev":
+                        axe_pages.append(url)
                 for tag in WIDGETS:
                     for i, widget in enumerate(page.evaluate(CHECK_WIDGET, tag)):
                         widgets_seen[tag] += 1
@@ -125,14 +202,16 @@ def check_site(site_dir: Path, expect_widgets: bool = False) -> list:
                         elif not widget["drawn"]:
                             errors.append(f"<{tag}> #{i} upgraded but drew nothing on its "
                                           f"{widget['canvases']} canvas(es)")
-                        if widget.get("shortSliders"):
+                        if current and widget.get("shortSliders"):
                             errors.append(f"a11y: <{tag}> #{i} has sliders {widget['shortSliders']} px tall (< 24)")
                 problems += [f"{url}: {e}" for e in errors]
                 page.close()
+            if axe:
+                problems += axe_problems(browser, axe_pages)
             browser.close()
     finally:
         server.shutdown()
-    print(f"Checked {len(pages)} pages; widgets found: "
+    print(f"Checked {len(pages)} pages{f' (axe on {len(axe_pages)} x {len(AXE_VIEWS)} views)' if axe else ''}; widgets found: "
           + ", ".join(f"<{tag}> x{n}" for tag, n in widgets_seen.items()))
     if expect_widgets:
         problems += [f"site: no <{tag}> on any page" for tag in REQUIRED if widgets_seen[tag] == 0]
@@ -144,12 +223,15 @@ def main() -> int:
     parser.add_argument("site_dir", type=Path, nargs="?", default=Path("site"))
     parser.add_argument("--expect-widgets", action="store_true",
                         help="also fail if some widget appears on no page (once they are all embedded)")
+    parser.add_argument("--no-axe", action="store_true",
+                        help="skip the axe-core pass (quick local runs; CI always runs it)")
     args = parser.parse_args()
-    problems = check_site(args.site_dir, args.expect_widgets)
+    problems = check_site(args.site_dir, args.expect_widgets, axe=not args.no_axe)
     for problem in problems:
         print(f"FAIL {problem}")
     if not problems:
-        print("OK: every page loaded without errors and every widget rendered.")
+        print("OK: every page loaded without errors, every widget rendered"
+              + ("." if args.no_axe else ", and axe found no WCAG 2.2 AA violation."))
     return 1 if problems else 0
 
 

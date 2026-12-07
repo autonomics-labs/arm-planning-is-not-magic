@@ -35,7 +35,11 @@ DEFAULT_OUT = ROOT / "build" / "site-src"
 EXTRA_PAGES = {"README.md": "index.md", "exercises/README.md": "exercises.md"}
 NOTEBOOK_DIR = "notebooks"
 WIDGETS = "assets/widgets/widgets.js"
-NOTEBOOK_SEARCH = "---\nsearch:\n  exclude: true\n---\n\n"
+# Notebook pages stay out of search. A notebook repeats its chapter's terms in code and printouts, so its page
+# competed with the chapter that teaches the idea, and its code was a third of the index every page downloads.
+# Without them (measured on the v1.3 site): index 165 -> 113 kB gzipped; tools/search_eval.py top-1 65 % -> 75 %,
+# MRR 0.81 -> 0.87. Each notebook is one click from its chapter. Theme-specific front matter; other engines ignore it.
+NOTEBOOK_FRONT_MATTER = "---\nsearch:\n  exclude: true\n---\n\n"
 
 _LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
 _ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
@@ -75,7 +79,19 @@ def _page_url(site_path: str) -> str:
     return stem + "/"
 
 
-def _rewrite(text: str, page_src: str) -> str:
+_COLAB_MASTER = re.compile(r"(/autonomics-labs/arm-planning-is-not-magic/(?:blob|tree)/)master(/)")
+_PIP_PIN = re.compile(r"(arm-planning-is-not-magic\.git)(?:@[0-9A-Za-z._-]+)?")
+
+
+def _pin_ref(text: str, ref: str) -> str:
+    """For a release build (`ref != 'master'`), point GitHub/Colab links and pip installs at that tag."""
+    if ref == "master":
+        return text
+    text = _COLAB_MASTER.sub(rf"\g<1>{ref}\2", text)
+    return _PIP_PIN.sub(rf"\1@{ref}", text)
+
+
+def _rewrite(text: str, page_src: str, ref: str = "master", root: Path = ROOT) -> str:
     """Re-point every relative link in `text` (a page at site path `page_src`).
 
     Links become relative `.md` paths (and asset paths) from the page's source file, which Zensical checks and
@@ -92,13 +108,13 @@ def _rewrite(text: str, page_src: str) -> str:
         repo_target = posixpath.normpath(posixpath.join(page_dir, path))
         site_target = _site_target(repo_target)
         if site_target is None:
-            kind = "tree" if (ROOT / repo_target).is_dir() else "blob"
-            new = f"{REPO_URL}/{kind}/master/{repo_target}"
+            kind = "tree" if (root / repo_target).is_dir() else "blob"
+            new = f"{REPO_URL}/{kind}/{ref}/{repo_target}"
         else:
             new = posixpath.relpath(site_target, posixpath.dirname(page_src) or ".")
         return prefix + new + (f"#{anchor}" if anchor else "")
 
-    return _LINK.sub(fix, text)
+    return _pin_ref(_LINK.sub(fix, text), ref)
 
 
 def _alerts_to_admonitions(markdown: str) -> str:
@@ -212,9 +228,9 @@ def add_feedback(markdown: str, page_src: str) -> str:
     return markdown[:at] + block + markdown[at:] if at != -1 else markdown.rstrip("\n") + "\n" + block
 
 
-def adapt(markdown: str, page_src: str) -> str:
+def adapt(markdown: str, page_src: str, ref: str = "master", root: Path = ROOT) -> str:
     """Everything a GitHub-first Markdown page needs to read the same on the site."""
-    markdown = _rewrite(markdown, page_src)
+    markdown = _rewrite(markdown, page_src, ref=ref, root=root)
     markdown = _normalize_lists(markdown)
     markdown = _alerts_to_admonitions(markdown)
     markdown = add_feedback(markdown, page_src)
@@ -240,7 +256,7 @@ def _plot_alt_texts(notebook: dict) -> list:
     return alts
 
 
-def notebook_to_markdown(path: Path, out_dir: Path) -> str:
+def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
     """Convert one notebook (committed with its outputs) to Markdown, writing its plots next to it.
 
     Returns the Markdown. Plots go to `<stem>_files/` beside the page; each gets its title as alt text.
@@ -263,29 +279,29 @@ def notebook_to_markdown(path: Path, out_dir: Path) -> str:
         return f"![{alt}]("
 
     body = re.sub(r"!\[png\]\(", with_alt, body)
-    source = f"{REPO_URL}/blob/master/{NOTEBOOK_DIR}/{path.name}"
-    # Zensical ignores search.boost. Exclude duplicated notebook prose so its chapter ranks first; notebooks
-    # stay in navigation and keep their download links. Owner-approved tradeoff, measured by search_eval.py.
-    front_matter = NOTEBOOK_SEARCH
+    source = f"{REPO_URL}/blob/{ref}/{NOTEBOOK_DIR}/{path.name}"
+    # A notebook repeats its chapter's terms in code and printouts, so without this its page outranks the chapter
+    # that teaches the idea (tools/search_eval.py measures it). Theme-specific front matter; other engines ignore it.
+    front_matter = NOTEBOOK_FRONT_MATTER
     return f"{front_matter}[Download this notebook]({source}){{ .md-button }}\n\n{body}"
 
 
-def _prepare(out: Path) -> Path:
+def _prepare(out: Path, ref: str = "master", root: Path = ROOT) -> Path:
     """Write the whole site source tree to `out` (replacing it) and return it."""
     if out.exists():
         shutil.rmtree(out)
-    shutil.copytree(ROOT / "docs", out)
+    shutil.copytree(root / "docs", out)
     for repo_path, site_path in EXTRA_PAGES.items():
-        (out / site_path).write_text((ROOT / repo_path).read_text(encoding="utf-8"), encoding="utf-8")
-    for notebook in sorted((ROOT / NOTEBOOK_DIR).glob("*.ipynb")):
+        (out / site_path).write_text((root / repo_path).read_text(encoding="utf-8"), encoding="utf-8")
+    for notebook in sorted((root / NOTEBOOK_DIR).glob("*.ipynb")):
         page = out / NOTEBOOK_DIR / f"{notebook.stem}.md"
         page.parent.mkdir(parents=True, exist_ok=True)
-        page.write_text(notebook_to_markdown(notebook, page.parent), encoding="utf-8")
+        page.write_text(notebook_to_markdown(notebook, page.parent, ref=ref), encoding="utf-8")
     for page in sorted(out.rglob("*.md")):
         site_path = page.relative_to(out).as_posix()
         if site_path.startswith("assets/"):
             continue  # vendored files (licences, READMEs) are not pages
-        page.write_text(adapt(page.read_text(encoding="utf-8"), site_path), encoding="utf-8")
+        page.write_text(adapt(page.read_text(encoding="utf-8"), site_path, ref=ref, root=root), encoding="utf-8")
     widgets = out / WIDGETS
     if not widgets.exists():
         # Local builds without `npm --prefix web run build`: an empty module, so the page loads no 404 and every
@@ -295,12 +311,13 @@ def _prepare(out: Path) -> Path:
     return out
 
 
-def prepare(out: Path = DEFAULT_OUT) -> Path:
-    """Stage complete inputs, then replace changed files without removing the directory watched by serve."""
+def prepare(out: Path = DEFAULT_OUT, ref: str = "master", root: Path = ROOT) -> Path:
+    """Write the site source tree to `out` and return it: staged in full first, then only changed files are replaced,
+    so `zensical serve` keeps watching the same directory and rebuilds once."""
     out = out.resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="site-prep-", dir=out.parent) as temp:
-        stage = _prepare(Path(temp) / "src")
+        stage = _prepare(Path(temp) / "src", ref=ref, root=root)
         wanted = set()
         for source in sorted(stage.rglob("*")):
             if not source.is_file():
@@ -320,8 +337,10 @@ def prepare(out: Path = DEFAULT_OUT) -> Path:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="where to write the tree (default: %(default)s)")
+    parser.add_argument("--ref", default="master", help="git ref for external GitHub/Colab links (default: %(default)s)")
+    parser.add_argument("--root", type=Path, default=ROOT, help="repository root to read docs from (default: %(default)s)")
     args = parser.parse_args(argv)
-    out = prepare(args.out)
+    out = prepare(args.out, ref=args.ref, root=args.root.resolve())
     print(f"Site source written to {out} ({sum(1 for _ in out.rglob('*.md'))} Markdown files)")
     return 0
 

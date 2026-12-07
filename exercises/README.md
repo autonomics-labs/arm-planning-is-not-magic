@@ -1,6 +1,6 @@
 # Exercises: write the function, get instant feedback
 
-Every chapter from 01 to 10 has one small file to edit. Each function you write is a real piece of a motion
+Every chapter from 01 to 10, the optional chapter 11 and appendix A1 have one small file to edit. Each function you write is a real piece of a motion
 planner, and the checks tell you right away whether it works.
 
 | Chapter | Your file | You write |
@@ -15,6 +15,8 @@ planner, and the checks tell you right away whether it works.
 | 08 TOPP-RA | `ch08_toppra.py` | `slowest_speed_on_circle`: how curvature caps speed (checked against TOPP-RA) |
 | 09 Ruckig vs TOPP-RA | `ch09_ruckig_vs_toppra.py` | `jerk_limited_ramp_time`: what a jerk limit costs (checked against Ruckig) |
 | 10 Controllers and execution | `ch10_controllers_and_execution.py` | `control_torque` (PD + feedforward) and `delay_error` (what command latency costs) |
+| 11 Constrained motion (optional) | `ch11_constrained_motion.py` | `edge_on_manifold` and `shortcut_on_manifold` (shortcuts that keep a constraint) |
+| A1 Trajectory optimisation (optional) | `a1_trajectory_optimization.py` | `obstacle_cost`: CHOMP's clearance cost and its slope (then it plans demo 00) |
 
 ## How it works
 
@@ -75,3 +77,19 @@ fastest-trajectory   duration [s]               5.90       2.25
 
 "Par" is the repo's own reference entry (`solutions/my_challenges.py`). The rules live in
 [`challenges.py`](challenges.py).
+
+## Capstone (optional): pick a cup off a shelf
+
+After chapter 10, `my_capstone.py` chains every chapter into one task: pick a cup off a shelf and put it on a side
+table. You write three helpers (the held cup as a collision object, straight-line moves by IK, and choosing an IK
+branch for the grasp), each with its own checks, then chain them into `pick_and_place`. The referee times your motion,
+runs it through chapter 10's controller and checks what the arm *actually* does. It is scored like the challenges
+(median of 3 scene variants, same JSON). Par spills the cup: keep it upright and you earn the no-spill badge.
+
+```bash
+python -m exercises capstone                  # your helpers' checks, then the scoreboard
+python -m exercises capstone --scene-seed 0   # practise on the public scene only
+```
+
+The task, the rules and hints for each stage: [`docs/capstone.md`](../docs/capstone.md). The referee:
+[`capstone.py`](capstone.py).

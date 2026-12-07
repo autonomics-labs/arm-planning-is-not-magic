@@ -21,14 +21,29 @@ exercises in your own course; please keep the attribution (see [How to cite](#ho
 
     No ROS, no robot hardware and no C++ are needed.
 
-- **Self-study time:** about 6.5 hours for chapters 00–10 (the sum of each chapter's "At a glance"), plus about
-  1 hour of optional appendices. Chapters 04, 06, 07 and 10 also have notebooks that their "At a glance" times leave
+- **Self-study time:** about 6.5 hours for chapters 00–10 (the sum of each chapter's "At a glance"), plus the optional
+  material: chapter 11 (about 1 hour), the capstone (2–3 hours) and appendices A1–A4 (about 2 hours). Chapters 04, 06, 07 and 10 also have notebooks that their "At a glance" times leave
   out: add about 15–20 minutes for each. In a class, plan on two to three times the total once exercises, challenges
   and discussion are included.
 - **Everything is checkable:**
     - every chapter from 01 to 10 has an auto-checked exercise (`python -m exercises check NN`);
     - three scored challenges compare a student's entry to the repo's reference ("par");
     - every "Break it" box quotes measured numbers that students can reproduce.
+
+## Adopt in an afternoon: the instructor kit
+
+The [instructor kit](../instructor/README.md) has the tooling for running a class. It needs no GitHub Classroom, which
+closed in August 2026.
+
+- **A gradebook:** one private repo per student, created with two commands. Students get feedback on every push. At
+  the deadline, `instructor/classroom.sh collect` grades each repo as of its last push (by GitHub's clock), in a
+  clean copy of the course and a Docker sandbox with no network (student code is untrusted code), and writes
+  `grades.csv`.
+- **Slides:** a Marp deck drafted from any chapter (`tools/teaching_materials.py deck`), with the section text and
+  the answers in the speaker notes, and the chapter's live widgets in the HTML version.
+- **Lab handouts:** a printable two-page A4 sheet per chapter. Students write each prediction before running the
+  experiment, then answer the quiz questions on the back. The answers aren't printed.
+- **The answers story:** what to grade when the solutions are public (below, and in the kit).
 
 ## The course map
 
@@ -67,7 +82,7 @@ For an intensive unit inside a larger robotics course: about 3 hours of class pl
 | 1. Spaces and kinematics | 00, 01, 02, 03 | Lab setup (below); notebooks 01–02; demo 03 | Exercises 01, 02, 03 | — |
 | 2. Collision and planning | 04, 05 (A3 optional) | Notebooks 04–05; `05_compare_planners.py`; the "Break it" boxes in 04 and 05 | Exercises 04, 05 | Open `fewest-checks` and `shortest-path` |
 | 3. From path to trajectory | 06, 07, 08, 09 | Demo 07 (`--mode`, `--shortcut-iterations`); notebooks 08–09 | Exercises 06, 07, 08, 09 | Open `fastest-trajectory`; planning challenges due |
-| 4. Execution, wrap-up | 10 (A1, A2 optional) | Demo 10 with `--no-feedforward`, `--waypoint-dt`, `--latency` | Exercise 10; final project or quiz | Timing challenge due |
+| 4. Execution, wrap-up | 10 (A1, A2 optional) | Demo 10 with `--no-feedforward`, `--waypoint-dt`, `--latency` | Exercise 10; final project ([the optional capstone](capstone.md) fits) or quiz | Timing challenge due |
 
 **What to skip if time is short:**
 
@@ -100,20 +115,25 @@ and the "Break it" box, and start the exercise.
 **Be aware before you grade:** the reference solutions are public in
 [`exercises/solutions/`](../exercises/solutions) (and `python -m exercises check NN --solutions` runs them). That
 is deliberate for self-learners, but it means a passing exercise proves completion, not understanding. Weight the
-auto-checked part lightly and grade understanding through predictions, explanations and the challenges.
+auto-checked part lightly and grade understanding through predictions, explanations and the challenges. The kit
+explains [why the solutions stay public and what to grade instead](../instructor/README.md#6-the-answers-are-public-what-to-grade).
 
 ### 1. Exercises (auto-graded completion, ~20 %)
 
 Students edit `exercises/chNN_*.py` and run `python -m exercises check NN`. The command exits with **0 when every
 check passes** and 1 otherwise. Untouched stubs are reported as *waiting*, not as errors.
 
-To grade a batch, copy each student's `exercises/chNN_*.py` into a clean clone and run:
+To grade a class, use the kit's grader. It runs the same checker, but only on each student's own exercise files,
+inside a clean copy of the course, so changed checks or test settings in a student's repo don't count:
 
 ```bash
-python -m exercises check NN        # exit code 0 = every check passed; anything else is not a pass
+python tools/grade_class.py --course path/to/course --chapters 05,06 --csv grades.csv submissions/*/
 ```
 
-Use that exit code as the grade. An untouched stub (reported as *waiting*) and a failing check both exit 1.
+A chapter scores full points only when every check passes. An untouched stub (reported as *waiting*) and a failing
+check both score 0. Copied or imported solutions are flagged for a conversation, not penalised. See
+[Grade at the deadline](../instructor/README.md#3-grade-at-the-deadline) for collecting the repos and what the grader
+can and can't detect.
 
 If you need a machine-readable report, pytest can write JUnit XML. Be careful: pytest counts untouched stubs as
 **skipped**, not failed, so it exits 0 for a blank submission. Only count a report as a pass if it shows
@@ -133,7 +153,7 @@ per chapter with three columns:
 - a two-sentence explanation of the gap.
 
 Grade the reasoning, not whether the prediction was right. This is the assignment that the public solutions cannot
-shortcut.
+shortcut. The kit's [lab handouts](../instructor/README.md#5-lab-handouts) are this journal, ready to print.
 
 ### 3. Challenges (~20 %)
 
@@ -155,6 +175,9 @@ setup) or a separate account, not on your own login.
 
 ### 4. Final project (~35 %), pick one
 
+- **The capstone.** Pick, carry and place a cup (`python -m exercises capstone`, [rules](capstone.md)): about 2–3 h,
+  scored against par on seeded scene variants. For a project grade, ask for the no-spill badge (the cup tilts at most
+  10° on every seed) and a one-page write-up of which stage cost the most time.
 - **Contribute to the course.** Solve one of the open
   [good first issues](https://github.com/autonomics-labs/arm-planning-is-not-magic/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
   (a capsule obstacle, new OMPL planners, a new challenge, a figure, tests) and open a pull request. CI and code
@@ -206,7 +229,7 @@ and embeds interactive widgets in several chapters, with no install. It makes a 
 
 ```bash
 python demos/00_start_here.py --headless     # plans, smooths and times a UR5 motion; exits 0
-python -m exercises list                     # lists chapters 01-10
+python -m exercises list                     # lists chapters 01-11 (11 is optional), A1 and the capstone
 python -m exercises check 05 --solutions     # "All 6 checks pass"
 ```
 

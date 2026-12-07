@@ -1,4 +1,4 @@
-"""python -m exercises list | check <NN|all> [--solutions] | challenge [--solutions]"""
+"""python -m exercises list | check <NN|all> [--solutions] | challenge [--solutions] | capstone [--solutions]"""
 
 import argparse
 import importlib
@@ -55,34 +55,36 @@ def _where(error_text, module):
     return message
 
 
+def _run_checks(title, module, test_file, what) -> bool:
+    """Run one check file and print a verdict for exercises/<module>.py. True when every check passes."""
+    tally = _Tally()
+    print(f"\n=== {title}: exercises/{module}.py ===")
+    code = pytest.main([str(test_file), "-q", "--no-header", "-p", "no:cacheprovider",
+                        "--tb=line", "-rN"], plugins=[tally])
+    ran = tally.passed + tally.failed + tally.todo
+    if tally.import_errors:
+        print(f"✗ exercises/{module}.py could not be imported, so none of its checks ran.")
+        print(f"  {_where(tally.import_errors[0], module)}")
+        print("  Fix that (the full traceback is above) and run again.")
+    elif ran == 0 or code not in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED):
+        print(f"✗ No checks ran for {what} (pytest exit code {int(code)}). "
+              "Please report this as a bug.")
+    elif tally.failed:
+        for name in sorted(tally.missing):
+            print(f"✗ exercises/{module}.py has no function {name}(). Did you rename or delete it?")
+        print(f"✗ {tally.failed} check(s) failing. Read the hints above, fix, and run again.")
+    elif tally.todo:
+        print(f"… {tally.todo} check(s) waiting: replace the NotImplementedError lines to start.")
+    else:
+        print(f"✓ All {tally.passed} checks pass. Nice work!")
+    ok = not tally.import_errors and ran > 0 and not tally.failed and not tally.todo
+    return ok and code in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED)
+
+
 def check(chapters) -> int:
-    all_good = True
-    for chapter in chapters:
-        tally = _Tally()
-        module = CHAPTERS[chapter]
-        print(f"\n=== Chapter {chapter}: exercises/{module}.py ===")
-        test_file = HERE / "checks" / f"test_ch{chapter}.py"
-        code = pytest.main([str(test_file), "-q", "--no-header", "-p", "no:cacheprovider",
-                            "--tb=line", "-rN"], plugins=[tally])
-        ran = tally.passed + tally.failed + tally.todo
-        if tally.import_errors:
-            print(f"✗ exercises/{module}.py could not be imported, so none of its checks ran.")
-            print(f"  {_where(tally.import_errors[0], module)}")
-            print("  Fix that (the full traceback is above) and run again.")
-        elif ran == 0 or code not in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED):
-            print(f"✗ No checks ran for chapter {chapter} (pytest exit code {int(code)}). "
-                  "Please report this as a bug.")
-        elif tally.failed:
-            for name in sorted(tally.missing):
-                print(f"✗ exercises/{module}.py has no function {name}(). Did you rename or delete it?")
-            print(f"✗ {tally.failed} check(s) failing. Read the hints above, fix, and run again.")
-        elif tally.todo:
-            print(f"… {tally.todo} check(s) waiting: replace the NotImplementedError lines to start.")
-        else:
-            print(f"✓ All {tally.passed} checks pass. Nice work!")
-        ok = not tally.import_errors and ran > 0 and not tally.failed and not tally.todo
-        all_good = all_good and ok and code in (pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED)
-    return 0 if all_good else 1
+    results = [_run_checks(f"Chapter {chapter}", CHAPTERS[chapter], HERE / "checks" / f"test_ch{chapter}.py",
+                           f"chapter {chapter}") for chapter in chapters]
+    return 0 if all(results) else 1
 
 
 def challenge(seeds=None, as_json=False) -> int:
@@ -116,6 +118,46 @@ def challenge(seeds=None, as_json=False) -> int:
     return 1 if any(result["problem"] for result in yours.values()) else 0
 
 
+def capstone(seeds=None, as_json=False) -> int:
+    from exercises import capstone as referee
+    from exercises import challenges, load
+
+    seeds = tuple(seeds) if seeds else challenges.DEFAULT_SEEDS
+    entry = load("my_capstone")
+    reference = importlib.import_module("exercises.solutions.my_capstone")
+    helpers_ok = True
+    if not as_json:
+        helpers_ok = _run_checks("Capstone helpers", "my_capstone", HERE / "checks" / "test_capstone.py", "the capstone")
+        print(f"\nScoring pick_and_place and par on scene seeds {', '.join(map(str, seeds))} "
+              "(the score is the median; this takes a few seconds per seed)...")
+    yours = referee.score(entry, seeds)
+    par = yours if entry is reference else referee.score(reference, seeds)
+    if as_json:
+        print(challenges.result_json(yours, par, seeds, entry.__file__, table=referee.CAPSTONE))
+    else:
+        def cell(result, decimals):
+            return "invalid" if result["problem"] else f"{result['score']:.{decimals}f}"
+
+        print(f"\n{'capstone':20s} {'score (lower wins)':22s} {'you':>10s} {'par':>10s}")
+        print("-" * 66)
+        for name, label, _unit, _scorer, _key, decimals in referee.CAPSTONE:
+            print(f"{name:20s} {label:22s} {cell(yours[name], decimals):>10s} {cell(par[name], decimals):>10s}")
+
+        def badge(result):
+            return "yes" if referee.no_spill(result) else "no"
+
+        print(f"{'no-spill badge':20s} {'cup within 10 deg':22s} {badge(yours):>10s} {badge(par):>10s}")
+        problem = yours["capstone-duration"]["problem"]
+        if problem:
+            print(f"\nYour entry was disqualified: {problem}")
+        print("\nTo post your result: python -m exercises capstone --json")
+    if par["capstone-duration"]["problem"]:
+        print(f"\nThe reference entry is invalid ({par['capstone-duration']['problem']}): please report this as a bug.",
+              file=sys.stderr)
+        return 1
+    return 0 if helpers_ok and not yours["capstone-duration"]["problem"] else 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m exercises", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -126,7 +168,11 @@ def main(argv=None) -> int:
     challenge_cmd.add_argument("--scene-seed", type=int, nargs="+", metavar="SEED",
                                help="score on these scene variants (default 1 2 3; 0 is the public demo 00 scene)")
     challenge_cmd.add_argument("--json", action="store_true", help="print the result as JSON, to paste into a Discussion")
-    for cmd in (check_cmd, challenge_cmd):
+    capstone_cmd = sub.add_parser("capstone", help="optional: check my_capstone.py's helpers, then score it against par")
+    capstone_cmd.add_argument("--scene-seed", type=int, nargs="+", metavar="SEED",
+                              help="score on these scene variants (default 1 2 3; 0 is the public scene)")
+    capstone_cmd.add_argument("--json", action="store_true", help="print the result as JSON, to paste into a Discussion")
+    for cmd in (check_cmd, challenge_cmd, capstone_cmd):
         cmd.add_argument("--solutions", action="store_true",
                          help="use the reference solutions (what CI does)")
     args = parser.parse_args(argv)
@@ -137,9 +183,12 @@ def main(argv=None) -> int:
         for chapter, module in CHAPTERS.items():
             print(f"  {chapter}  exercises/{module}.py")
         print("  --  exercises/my_challenges.py  (python -m exercises challenge)")
+        print("  --  exercises/my_capstone.py    (optional: python -m exercises capstone)")
         return 0
     if args.command == "check":
         return check(list(CHAPTERS) if args.chapter == "all" else [args.chapter])
+    if args.command == "capstone":
+        return capstone(args.scene_seed, args.json)
     return challenge(args.scene_seed, args.json)
 
 

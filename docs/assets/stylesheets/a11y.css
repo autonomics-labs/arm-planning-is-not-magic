@@ -7,14 +7,25 @@
   text-underline-offset: 0.15em;
 }
 
-/* WCAG 1.4.3: code-highlight tokens that sit just under 4.5:1 in Material's palettes. */
-[data-md-color-scheme="default"] .md-typeset .highlight .c1,
-[data-md-color-scheme="default"] .md-typeset .highlight .c,
-[data-md-color-scheme="default"] .md-typeset .highlight .ow { color: #6e6e6e; }
-[data-md-color-scheme="slate"] .md-typeset .highlight .mf,
-[data-md-color-scheme="slate"] .md-typeset .highlight .mi,
-[data-md-color-scheme="slate"] .md-typeset .highlight .m { color: #e76f62; }
-[data-md-color-scheme="slate"] .md-typeset .highlight .nb { color: #9787e3; }
+/* WCAG 1.4.3: the theme's code-highlight colours that sit just under 4.5:1 on the code background (#f5f5f5 light,
+   #272a35 dark). They are fixed where the theme defines them, its --md-code-hl-* variables, so every token that uses
+   one passes, today's and tomorrow's. Fixing tokens one by one (.c1, .mf, ...) let .sd, .nv and .bp slip through.
+   Light: the five drawn in 54 % black (4.47:1) -> #6e6e6e (4.68). Dark: constants #9383e2 (4.48) -> #9787e3 (4.69),
+   numbers #e6695b (4.45) -> #e76f62 (4.66). tools/site_smoke.py runs axe on every page, both schemes. */
+[data-md-color-scheme="default"] {
+  --md-code-hl-comment-color: #6e6e6e;
+  --md-code-hl-generic-color: #6e6e6e;
+  --md-code-hl-operator-color: #6e6e6e;
+  --md-code-hl-punctuation-color: #6e6e6e;
+  --md-code-hl-variable-color: #6e6e6e;
+}
+[data-md-color-scheme="slate"] {
+  --md-code-hl-constant-color: #9787e3;
+  --md-code-hl-number-color: #e76f62;
+}
+/* The theme draws an outlined .md-button (the notebooks' "Download this notebook") in the primary indigo, which is
+   2.3:1 on the dark page. In dark mode it takes the link colour, which the theme already makes readable there. */
+[data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary) { color: var(--md-typeset-a-color); }
 [data-md-color-scheme="slate"] .md-typeset a code { color: #6493ea; }
 .md-footer-meta .md-copyright { color: #828282; }
 

@@ -71,3 +71,18 @@ def test_make_figures_check_passes_and_detects_drift(tmp_path, monkeypatch):
 
     out_file.unlink()
     assert mod.main() == 1
+
+
+def test_the_readme_gallery_shows_thumbnails_of_the_committed_figures(tmp_path):
+    """Each README gallery image is GALLERY_WIDTH wide, 256 colors, and the thumbnail of its committed figure."""
+    mf = _load_make_figures()
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for key in mf.GALLERY:
+        filename = mf.FIGURES[key][0]
+        thumb = mf.GALLERY_DIR / filename
+        assert f'src="docs/assets/gallery/{filename}"' in readme and f'src="docs/figures/{filename}"' not in readme
+        fresh = tmp_path / filename
+        mf.gallery_thumbnail(mf.DEFAULT_OUT_DIR / filename, fresh)
+        assert mf._images_match(thumb, fresh), f"{thumb} is stale: run python tools/make_figures.py --only {key}"
+        image = matplotlib.image.imread(thumb)
+        assert image.shape[1] == mf.GALLERY_WIDTH

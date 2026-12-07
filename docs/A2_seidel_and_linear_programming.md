@@ -82,6 +82,9 @@ Why it matters:
 * Together, the two passes turn those exact answers into a time-optimal timing that respects the limits at every
   gridpoint
 
+<toppra-phase-plane data-preset="appendixA2"><img src="figures/08_toppra_phase_profile.png" alt="Static figure from chapter 08, where the velocity limit is 1 rad/s: the phase plane with the maximum velocity curve, the curve below which the arm can still stop, and the time-optimal path speed."></toppra-phase-plane>
+*What to notice: this is chapter 08's widget with the velocity limit raised to 3 rad/s, so only the acceleration limits are left in the LPs. Each point of the* can still stop *curve is the backward pass's LP answer at that gridpoint, and the* time-optimal ṡ *is the forward pass: the largest s̈ each LP allows, until it meets that curve and follows it down to the stop. Raise v_max as far as you like and the path still takes 2.19 s. Below about 1.2 rad/s the velocity limit starts to cost time: chapter 08's 1 rad/s costs 0.01 s, 0.5 rad/s almost a second.*
+
 ### Elsewhere
 
 Tiny LPs like these can also appear wherever a speed or a step has to be scaled to respect linear limits (for
@@ -176,4 +179,4 @@ LPs it solves and whether the limit will hold. Then try Exercise 1 below against
 
 ---
 
-**Previous:** [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md) · **Next:** [A3 Nearest Neighbours](A3_nearest_neighbours.md)
+**Previous:** [A1 Trajectory Optimization (CHOMP)](A1_ceres_and_trajectory_optimization.md) · **Next:** [A3 Nearest Neighbours](A3_nearest_neighbours.md)

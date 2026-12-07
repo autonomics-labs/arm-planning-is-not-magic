@@ -9,7 +9,7 @@ by running, plotting and breaking every step yourself.**
 [![Release](https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic)](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
 
 **Start here:** [three ways in](#three-ways-in), from reading in your browser to the full install.
 
@@ -37,12 +37,14 @@ Pick the one that fits your next ten minutes. They go deeper in this order, and 
 1. **Read and play, nothing to install.** Open
    [chapter 01 on the course website](https://autonomics-labs.github.io/arm-planning-is-not-magic/01_configuration_space/)
    and drag the arm in its configuration-space widget: a round obstacle becomes a curved band in joint space.
-   Chapters 01–06 and 08 have widgets like it. *The widget is ready in under a second (about 2.5 s on a slow mobile
+   Chapters 01–06, 08 and 10 have widgets like it. *The widget is ready in under a second (about 2.5 s on a slow mobile
    connection).*
 2. **Run the notebooks, nothing to install.**
-   [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)
+   [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
    All ten run in Google Colab (you need a Google account). Their first cell installs the course, in about 4 s once
-   Colab has started. Each chapter page has its own badge.
+   Colab has started. Eight of them also run **in your browser (beta)**, with no account: Python runs inside the
+   page. The first visit downloads about 55 MB (cached afterwards); after that a notebook is ready in about 12 s.
+   Each chapter page has its badges.
 3. **Install for the full course.** The Quickstart below: the demos with the 3D viewer, the OMPL planners and the
    exercises that check themselves. *About a minute from `git clone` to the first planned motion.*
 
@@ -86,8 +88,8 @@ Every picture is a real capture of this repo running (regenerate them with `pyth
 <td align="center" width="50%"><a href="demos/05_planners_meshcat.py"><img src="docs/assets/planners_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, beside a blue sphere obstacle, with four colored end-effector paths from RRT-Connect, RRT*, KPIECE1 and BKPIECE1"></a><br><b>Four planners, one problem:</b> demo 05 overlays their paths (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
 </tr>
 <tr>
-<td align="center" width="50%"><a href="docs/01_configuration_space.md"><img src="docs/figures/01_cspace_2link_twin.png" width="400" alt="Left: a 2-link arm and two disks in the workspace. Right: the same scene in configuration space, where the disks become curved forbidden bands"></a><br><b>A disk becomes a curved band</b> in C-space (<a href="docs/01_configuration_space.md">chapter 01</a>)</td>
-<td align="center" width="50%"><a href="docs/05_sampling_based_planning.md"><img src="docs/figures/05_sampling_planners.png" width="400" alt="Four panels: RRT, RRT-Connect, RRT* and PRM search trees on the same 2-joint C-space, each with its path, length and collision-check count"></a><br><b>Watch the trees grow:</b> RRT, RRT-Connect, RRT*, PRM from scratch (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
+<td align="center" width="50%"><a href="docs/01_configuration_space.md"><img src="docs/assets/gallery/01_cspace_2link_twin.png" width="400" alt="Left: a 2-link arm and two disks in the workspace. Right: the same scene in configuration space, where the disks become curved forbidden bands"></a><br><b>A disk becomes a curved band</b> in C-space (<a href="docs/01_configuration_space.md">chapter 01</a>)</td>
+<td align="center" width="50%"><a href="docs/05_sampling_based_planning.md"><img src="docs/assets/gallery/05_sampling_planners.png" width="400" alt="Four panels: RRT, RRT-Connect, RRT* and PRM search trees on the same 2-joint C-space, each with its path, length and collision-check count"></a><br><b>Watch the trees grow:</b> RRT, RRT-Connect, RRT*, PRM from scratch (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
 </tr>
 <tr>
 <td align="center" width="50%"><a href="demos/05_compare_planners.py"><img src="docs/assets/compare_planners.png" width="400" alt="Terminal output: a table comparing from-scratch and OMPL planners by success rate, planning time, path length, waypoints and trajectory duration"></a><br><b>Benchmarks you can rerun:</b> <code>python demos/05_compare_planners.py</code> (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
@@ -95,7 +97,7 @@ Every picture is a real capture of this repo running (regenerate them with `pyth
 </tr>
 <tr>
 <td align="center" width="50%"><a href="demos/10_tracking_controller.py"><img src="docs/assets/tracking_controller.png" width="400" alt="Two plots of joint tracking error over time: about 0.03 degrees with feedforward, up to 0.56 degrees without"></a><br><b>Break it and measure:</b> feedforward on vs off (<a href="docs/10_controllers_and_execution.md">chapter 10</a>)</td>
-<td align="center" width="50%"><a href="docs/08_toppra.md"><img src="docs/figures/08_toppra_phase_profile.png" width="400" alt="Left: TOPP-RA's path speed along a path, timed as one smooth curve versus stopping at each waypoint. Right: the resulting joint velocities staying inside the plus and minus v_max lines"></a><br><b>Time-optimal timing, visualized:</b> TOPP-RA (<a href="docs/08_toppra.md">chapter 08</a>)</td>
+<td align="center" width="50%"><a href="docs/08_toppra.md"><img src="docs/assets/gallery/08_toppra_phase_profile.png" width="400" alt="Left: TOPP-RA's path speed along a path, timed as one smooth curve versus stopping at each waypoint. Right: the resulting joint velocities staying inside the plus and minus v_max lines"></a><br><b>Time-optimal timing, visualized:</b> TOPP-RA (<a href="docs/08_toppra.md">chapter 08</a>)</td>
 </tr>
 </table>
 
@@ -150,8 +152,8 @@ shortcut                3  3.66 rad        3.20 s     3.24 s
 smooth_path           100  3.76 rad       21.09 s     3.21 s
 ```
 
-On another OS or CPU the same seeds can give a different raw path (on Linux, x86-64 and aarch64 alike, we got 249
-waypoints and 12.28 rad), and with it every number. The pattern stays the same.
+On another OS or CPU the same seeds can give a different raw path, and with it every number. The pattern stays the
+same.
 
 Read the right-hand columns first. The same geometry takes **55.9 s** if the arm stops at each of the raw path's 227
 waypoints, but **8.0 s** if TOPP-RA times it as one smooth curve, which is the default. Waypoints are geometry, not
@@ -190,24 +192,34 @@ Everything before the trajectory lives in **configuration space** (chapter 01): 
 ## Course map
 
 Read the chapters in order. Files that belong to a chapter start with its number: `docs/NN_*.md`, and where the
-chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 7½ hours. Times
+chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 6½ hours. Times
 include running the notebook or demo. Click a chapter to read it. **Run** is the notebook (the badge opens it in Colab),
 **See it** the demos, and **Write** the function you implement in `exercises/chNN_*.py`.
 
 | # | Chapter | Time | Run | See it | Write |
 |---|---|---|---|---|---|
 | 00 | [Setup](docs/00_setup.md) | ~10 min | | [00_start_here](demos/00_start_here.py) | |
-| 01 | [Configuration space](docs/01_configuration_space.md) | ~40 min | [notebook](notebooks/01_configuration_space.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) | | [`arm_hits_circle`](exercises/ch01_configuration_space.py) |
-| 02 | [Forward kinematics & the Jacobian](docs/02_forward_kinematics.md) | ~45 min | [notebook](notebooks/02_forward_kinematics.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/02_forward_kinematics.ipynb) | [02_fk_jacobian](demos/02_fk_jacobian.py) | [`geometric_jacobian`](exercises/ch02_forward_kinematics.py) |
-| 03 | [IK is not planning](docs/03_ik_vs_planning.md) | ~35 min | [notebook](notebooks/03_ik_solutions.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb) | [03_ik_goal_meshcat](demos/03_ik_goal_meshcat.py) | [`select_ik_solution`](exercises/ch03_ik_vs_planning.py) |
-| 04 | [Collision checking](docs/04_collision_checking.md) | ~25 min | [notebook](notebooks/04_collision_checking.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/04_collision_checking.ipynb) | [04_collision_checking](demos/04_collision_checking.py) | [`capsule_sphere_clearance`](exercises/ch04_collision_checking.py) |
-| 05 | [Sampling-based planning](docs/05_sampling_based_planning.md) | ~45 min | [notebook](notebooks/05_rrt_step_by_step.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb) | [05_compare_planners](demos/05_compare_planners.py), [05_planners_meshcat](demos/05_planners_meshcat.py) | [`nearest`](exercises/ch05_sampling_based_planning.py), [`steer`](exercises/ch05_sampling_based_planning.py) |
-| 06 | [Path smoothing](docs/06_path_smoothing.md) | ~35 min | [notebook](notebooks/06_path_smoothing.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb) | [00_start_here](demos/00_start_here.py) | [`shortcut`](exercises/ch06_path_smoothing.py) |
-| 07 | [Path vs trajectory](docs/07_path_vs_trajectory.md) | ~35 min | [notebook](notebooks/07_path_vs_trajectory.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb) | [07_plan_and_time](demos/07_plan_and_time.py), [07_trajectory_plots](demos/07_trajectory_plots.py) | [`rest_to_rest_duration`](exercises/ch07_path_vs_trajectory.py) |
+| 01 | [Configuration space](docs/01_configuration_space.md) | ~40 min | [notebook](notebooks/01_configuration_space.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb) | | [`arm_hits_circle`](exercises/ch01_configuration_space.py) |
+| 02 | [Forward kinematics & the Jacobian](docs/02_forward_kinematics.md) | ~45 min | [notebook](notebooks/02_forward_kinematics.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/02_forward_kinematics.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/02_forward_kinematics.ipynb) | [02_fk_jacobian](demos/02_fk_jacobian.py) | [`geometric_jacobian`](exercises/ch02_forward_kinematics.py) |
+| 03 | [IK is not planning](docs/03_ik_vs_planning.md) | ~35 min | [notebook](notebooks/03_ik_solutions.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/03_ik_solutions.ipynb) | [03_ik_goal_meshcat](demos/03_ik_goal_meshcat.py) | [`select_ik_solution`](exercises/ch03_ik_vs_planning.py) |
+| 04 | [Collision checking](docs/04_collision_checking.md) | ~25 min | [notebook](notebooks/04_collision_checking.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/04_collision_checking.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/04_collision_checking.ipynb) | [04_collision_checking](demos/04_collision_checking.py) | [`capsule_sphere_clearance`](exercises/ch04_collision_checking.py) |
+| 05 | [Sampling-based planning](docs/05_sampling_based_planning.md) | ~45 min | [notebook](notebooks/05_rrt_step_by_step.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/05_rrt_step_by_step.ipynb) | [05_compare_planners](demos/05_compare_planners.py), [05_planners_meshcat](demos/05_planners_meshcat.py) | [`nearest`](exercises/ch05_sampling_based_planning.py), [`steer`](exercises/ch05_sampling_based_planning.py) |
+| 06 | [Path smoothing](docs/06_path_smoothing.md) | ~35 min | [notebook](notebooks/06_path_smoothing.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/06_path_smoothing.ipynb) | [00_start_here](demos/00_start_here.py) | [`shortcut`](exercises/ch06_path_smoothing.py) |
+| 07 | [Path vs trajectory](docs/07_path_vs_trajectory.md) | ~35 min | [notebook](notebooks/07_path_vs_trajectory.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/07_path_vs_trajectory.ipynb) | [07_plan_and_time](demos/07_plan_and_time.py), [07_trajectory_plots](demos/07_trajectory_plots.py) | [`rest_to_rest_duration`](exercises/ch07_path_vs_trajectory.py) |
 | 08 | [TOPP-RA](docs/08_toppra.md) | ~50 min | [notebook](notebooks/08_timing_comparison.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb) | | [`slowest_speed_on_circle`](exercises/ch08_toppra.py) |
 | 09 | [Ruckig vs TOPP-RA](docs/09_ruckig_vs_toppra.md) | ~35 min | [notebook](notebooks/09_ruckig_vs_toppra.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/09_ruckig_vs_toppra.ipynb) | [09_toppra_vs_ruckig](demos/09_toppra_vs_ruckig.py) | [`jerk_limited_ramp_time`](exercises/ch09_ruckig_vs_toppra.py) |
-| 10 | [Controllers & execution](docs/10_controllers_and_execution.md) | ~25 min | [notebook](notebooks/10_controllers_and_execution.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) | [10_tracking_controller](demos/10_tracking_controller.py) | [`control_torque`](exercises/ch10_controllers_and_execution.py), [`delay_error`](exercises/ch10_controllers_and_execution.py) |
-| A1 | [Appendix: Ceres & trajectory optimization](docs/A1_ceres_and_trajectory_optimization.md) | ~25 min | | | |
+| 10 | [Controllers & execution](docs/10_controllers_and_execution.md) | ~25 min | [notebook](notebooks/10_controllers_and_execution.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/10_controllers_and_execution.ipynb) | [10_tracking_controller](demos/10_tracking_controller.py) | [`control_torque`](exercises/ch10_controllers_and_execution.py), [`delay_error`](exercises/ch10_controllers_and_execution.py) |
+
+### Optional: go further
+
+None of these is needed for the path above, and none is counted in its 6½ hours. Take them in any order, when a
+topic comes up in your own work.
+
+| # | Topic | Time | Run | See it | Write |
+|---|---|---|---|---|---|
+| 11 | [Constrained & Cartesian motion](docs/11_constrained_motion.md) | ~60 min | | [11_constrained_motion](demos/11_constrained_motion.py) | [`shortcut_on_manifold`](exercises/ch11_constrained_motion.py) |
+| Capstone | [Pick and place, every chapter at once](docs/capstone.md) | ~2–3 h | | | [`pick_and_place`](exercises/my_capstone.py) |
+| A1 | [Appendix: trajectory optimization (CHOMP) & Ceres](docs/A1_ceres_and_trajectory_optimization.md) | ~50 min | | [A1_chomp_ur5](demos/A1_chomp_ur5.py) | [`obstacle_cost`](exercises/a1_trajectory_optimization.py) |
 | A2 | [Appendix: Seidel & linear programming](docs/A2_seidel_and_linear_programming.md) | ~20 min | | | |
 | A3 | [Appendix: nearest neighbours](docs/A3_nearest_neighbours.md) | ~25 min | | | |
 | A4 | [Appendix: from this course to MoveIt 2](docs/A4_moveit_bridge.md) (optional ROS 2 walkthrough) | ~15 min | | | |

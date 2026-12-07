@@ -6,6 +6,10 @@ Usage:
     python tools/make_figures.py             # write PNGs to docs/figures/
     python tools/make_figures.py --check     # exit non-zero if any figure is missing or drifted
     python tools/make_figures.py --only 01 05
+
+The README's gallery shows three figures at 400 px. It uses 800 px, 256-color thumbnails of them (GALLERY, in
+docs/assets/gallery/), written from the figures here, so the home page stays within its byte budget; the chapters keep
+the full-size figures. --check also fails when a thumbnail isn't the thumbnail of its committed figure.
 """
 
 import argparse
@@ -41,6 +45,9 @@ from planners.scratch import prm, rrt, rrt_connect, rrt_star  # noqa: E402
 from tools.export_fixtures import Planar2LinkRobot, cspace_scenes  # noqa: E402
 
 DEFAULT_OUT_DIR = ROOT / "docs" / "figures"
+GALLERY_DIR = ROOT / "docs" / "assets" / "gallery"
+GALLERY = ("01", "05", "08")   # the figures the README's gallery shows (at 400 px wide)
+GALLERY_WIDTH = 800            # 2x the shown width: sharp on high-density screens
 SAVEFIG_KW = {
     "dpi": 150,
     "bbox_inches": "tight",
@@ -665,6 +672,110 @@ def draw_09_ruckig_vs_toppra(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+def draw_11_constrained_motion(out_path: Path) -> None:
+    """Ch 11: joints race as a straight line nears the edge of reach, and a plain RRT-Connect path tips a cup."""
+    from core.cartesian import cartesian_line, tilt_deg
+    from planners.scratch import ScratchPlanner
+
+    spec = importlib.util.spec_from_file_location("demo11", ROOT / "demos" / "11_constrained_motion.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+
+    # Left: the largest joint step per 5 mm along line D (solved with the step limit off, to show what lies past the
+    # stop) and along line A, against the default limit.
+    robot = UR5RobotModel(collision_manager=None)
+    lines = {}
+    for key in ("A: 40 cm sideways in front of the robot", "D: 50 cm straight out, toward the edge of reach"):
+        path = cartesian_line(robot, *demo.LINES[key], demo.SEED_Q, max_joint_step=4.0).path
+        distance = np.linalg.norm(np.diff([robot.fk(q)[:3, 3] for q in path], axis=0), axis=1).cumsum()
+        lines[key[0]] = (distance, np.abs(np.diff(path, axis=0)).max(axis=1))
+    stop = cartesian_line(robot, *demo.LINES["D: 50 cm straight out, toward the edge of reach"], demo.SEED_Q)
+
+    # Right: the cup's tilt along a plain (unconstrained) RRT-Connect path around the wall.
+    walled = demo.robot_with(demo.WALL)
+    q_start, q_goal = demo.ik_near(walled, [0.45, 0.30, demo.HEIGHT]), demo.ik_near(walled, [0.45, -0.30, demo.HEIGHT])
+    plain = ScratchPlanner(JointStateSpace(walled), "RRT-Connect", seed=1).plan(q_start, q_goal, timeout=10.0)
+    tilt = np.array([tilt_deg(walled, q) for q in demo.dense(plain, per_segment=50)])
+
+    fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(11.5, 4.5))
+    ax_l.semilogy(*lines["A"], lw=2.0, color="#2ca02c", label="line A: 40 cm sideways")
+    ax_l.semilogy(*lines["D"], lw=2.0, color="#1f77b4", label="line D: 50 cm straight out")
+    ax_l.axhline(0.05, color="black", ls=":", lw=1.2, label="max_joint_step = 0.05 rad")
+    stopped_at = stop.fraction * 0.50
+    ax_l.axvline(stopped_at, color="#d62728", ls="--", lw=1.2)
+    ax_l.annotate(f"cartesian_line stops here ({stop.fraction:.0%}):\nthe elbow straightens, a singularity,\n"
+                  "and the joints race", xy=(stopped_at, 0.05), xytext=(0.03, 0.4), fontsize=8.5, color="#d62728",
+                  arrowprops={"arrowstyle": "->", "color": "#d62728"})
+    ax_l.set_xlabel("Distance the tool has moved along the line [m]")
+    ax_l.set_ylabel("Largest joint step per 5 mm [rad] (log)")
+    ax_l.set_title("1. A straight line by IK every 5 mm: near the edge of reach")
+    ax_l.legend(fontsize=8, loc="center left")
+    ax_l.grid(alpha=0.25, which="both")
+
+    progress = np.linspace(0.0, 1.0, len(tilt))
+    ax_r.fill_between(progress, 0, 5, color="#2ca02c", alpha=0.25, label="allowed: within 5 deg of upright")
+    ax_r.plot(progress, tilt, lw=2.0, color="#1f77b4", label=f"plain RRT-Connect (worst {tilt.max():.0f} deg)")
+    ax_r.set_xlabel("Progress along the path")
+    ax_r.set_ylabel("Cup tilt [deg]")
+    ax_r.set_ylim(0, 180)
+    ax_r.set_title("2. An unconstrained plan tips the cup")
+    ax_r.legend(fontsize=8, loc="upper right")
+    ax_r.grid(alpha=0.25)
+
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def draw_A1_chomp(out_path: Path) -> None:
+    """Appendix A1: CHOMP vs RRT-Connect + smooth_path on demo 00's scene: clearance along each path, and how
+    CHOMP's cost falls. Deterministic: CHOMP has no randomness, and the sampling planner and shortcuts are seeded."""
+    from planners.chomp import ObstacleCost, chomp, densify, signed_distance
+
+    demo00 = importlib.import_module("demos.00_start_here")
+    robot = UR5RobotModel()
+    checker = demo00.SCENE.apply_collision(robot)
+    body = ObstacleCost(checker).body
+    start, goal = demo00.Q_START, demo00.Q_GOAL
+    raw, _ = rrt_connect(JointStateSpace(robot), start, goal, seed=1)
+    np.random.seed(0)
+    smoothed = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits())
+    from_line, polished = chomp(checker, start, goal), chomp(checker, start, goal, initial=smoothed)
+
+    def clearance_cm(path):
+        """Closest capsule-to-obstacle distance along the path, every 0.01 rad (the floor left out)."""
+        points = body.locate(densify(path, 0.01))[0]
+        d = signed_distance(points.reshape(-1, 3), checker.shapes)[0].reshape(points.shape[:2])
+        return 100 * (d - body.radius).min(axis=1)
+
+    def length(path):
+        return float(np.linalg.norm(np.diff(np.asarray(path), axis=0), axis=1).sum())
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    runs = [("straight line", np.array([start, goal]), "#9ca3af"),
+            ("RRT-Connect + smooth_path", np.array(smoothed), "#1f77b4"),
+            ("CHOMP from the straight line", from_line.path, "#d62728"),
+            ("RRT-Connect + smooth_path, then CHOMP", polished.path, "#2ca02c")]
+    for name, path, color in runs:
+        c = clearance_cm(path)
+        ax1.plot(np.linspace(0, 1, len(c)), c, color=color, lw=2, label=f"{name} ({length(path):.2f} rad)")
+    ax1.axhline(0, color="black", lw=1)
+    ax1.axhline(5, color="black", lw=1, ls=":", label="CHOMP's 5 cm margin")
+    ax1.set(xlabel="progress along the path", ylabel="closest capsule to an obstacle [cm]",
+            title="Clearance along each path (demo 00's scene)")
+    ax1.legend(fontsize=8, loc="lower right")
+    ax1.grid(alpha=0.25)
+    for name, result, color in [("from the straight line", from_line, "#d62728"),
+                                ("after RRT-Connect + smooth_path", polished, "#2ca02c")]:
+        ax2.loglog(np.arange(1, len(result.cost_history) + 1), np.maximum(result.cost_history, 1e-3), color=color,
+                   lw=2, label=f"CHOMP {name}")
+    ax2.set(xlabel="iteration (log scale)", ylabel="obstacle + self-collision cost",
+            title="CHOMP's cost: most of the work is in the first steps")
+    ax2.legend(fontsize=8)
+    ax2.grid(alpha=0.25, which="both")
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
 FIGURES: Dict[str, Tuple[str, object]] = {
     "01": ("01_cspace_2link_twin.png", draw_01_cspace_twin),
     "02": ("02_fk_jacobian.png", draw_02_fk_jacobian),
@@ -675,6 +786,8 @@ FIGURES: Dict[str, Tuple[str, object]] = {
     "07": ("07_path_vs_trajectory.png", draw_07_path_vs_trajectory),
     "08": ("08_toppra_phase_profile.png", draw_08_toppra_phase),
     "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
+    "11": ("11_constrained_motion.png", draw_11_constrained_motion),
+    "A1": ("A1_chomp_ur5.png", draw_A1_chomp),
 }
 
 
@@ -690,6 +803,16 @@ def _images_match(existing: Path, fresh: Path, tol: float = 0.01) -> bool:
     if img_a.shape != img_b.shape:
         return False
     return float(np.mean(np.abs(img_a - img_b))) <= tol
+
+
+def gallery_thumbnail(figure: Path, out_path: Path) -> None:
+    """A GALLERY_WIDTH-wide, 256-color copy of a figure (median cut, no dithering: flat plot colors stay flat)."""
+    from PIL import Image
+
+    image = Image.open(figure).convert("RGB")   # the figures are opaque: RGBA only by matplotlib's habit
+    height = round(image.height * GALLERY_WIDTH / image.width)
+    thumb = image.resize((GALLERY_WIDTH, height), Image.LANCZOS)
+    thumb.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(out_path)
 
 
 def main() -> int:
@@ -713,6 +836,14 @@ def main() -> int:
                     print(f"STALE/MISSING: {expected}")
                 else:
                     print(f"OK: {filename} ({_file_sha256(expected)[:12]})")
+                # The gallery's thumbnails belong to the committed figures (docs/figures/), so they're checked only
+                # against those: a figure rendered into another --out-dir (a test, another matplotlib) isn't theirs.
+                if key in GALLERY and expected.exists() and args.out_dir.resolve() == DEFAULT_OUT_DIR.resolve():
+                    thumb, fresh = GALLERY_DIR / filename, tmp_dir / f"thumb-{filename}"
+                    gallery_thumbnail(expected, fresh)
+                    if not thumb.exists() or not _images_match(thumb, fresh):
+                        stale.append(f"gallery/{filename}")
+                        print(f"STALE/MISSING: {thumb}")
             return 1 if stale else 0
 
     from tools.optimize_images import (  # only when writing: --check compares pixels
@@ -727,6 +858,13 @@ def main() -> int:
         builder(out_path)
         optimize_file(out_path, previous)  # as the optimize-images hook would; an unchanged figure stays byte-equal
         print(f"Wrote {out_path} ({_file_sha256(out_path)[:12]})")
+        if key in GALLERY:
+            thumb = GALLERY_DIR / filename
+            thumb.parent.mkdir(parents=True, exist_ok=True)
+            previous = previous_bytes(thumb)
+            gallery_thumbnail(out_path, thumb)
+            optimize_file(thumb, previous)
+            print(f"Wrote {thumb} ({thumb.stat().st_size / 1e3:.1f} kB)")
     return 0
 
 

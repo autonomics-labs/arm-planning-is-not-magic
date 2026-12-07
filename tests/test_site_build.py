@@ -117,7 +117,7 @@ def test_notebook_plots_become_files_with_their_titles_as_alt_text(tmp_path):
     markdown = prep.notebook_to_markdown(path, out_dir)
     assert "![Plot: C-space (rad)](01_demo_files/01_demo_1_0.png)" in markdown  # brackets would break the image
     assert (out_dir / "01_demo_files" / "01_demo_1_0.png").exists()
-    assert markdown.startswith("---\nsearch:\n  exclude: true\n---\n")  # notebook text must not displace its chapter in search
+    assert markdown.startswith("---\nsearch:\n  exclude: true\n---\n")  # notebooks stay out of search
     assert "[Download this notebook](" in markdown
 
 

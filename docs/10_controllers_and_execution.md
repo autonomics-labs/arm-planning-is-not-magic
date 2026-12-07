@@ -89,6 +89,7 @@ Violations cause:
 * Vibrations
 * Hardware wear
 
+TOPP-RA's own trajectories don't bound jerk: their acceleration jumps by design (chapter 08, and Break-it 4 below).
 This is why:
 
 * Ruckig enforces jerk limits ([chapter 09](09_ruckig_vs_toppra.md))
@@ -150,7 +151,7 @@ the robot with a following-error or limit fault.
 
 ## Run it
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/10_controllers_and_execution.ipynb)
 The companion notebook, [10_controllers_and_execution.ipynb](../notebooks/10_controllers_and_execution.ipynb), takes
 the same controller apart one effect at a time: feedforward vs feedback, waypoint spacing, latency and model mismatch.
 
@@ -162,6 +163,11 @@ It times a fixed 3-waypoint UR5 motion with TOPP-RA (2.05 s), then simulates eac
 friction, driven at 1 kHz by PD feedback plus feedforward. The controller's inertia model is deliberately 10 % wrong,
 because a real robot never matches its model. It prints the worst tracking error against the plan and plots the
 error of every joint over time (`--headless` skips the plot).
+
+The plan's acceleration **jumps**: from 0 to the 3 rad/s² limit at the first instant, back to 0 at the end, and between
+the limits at every switch in between. That is not a bug. TOPP-RA is time-optimal, so it accelerates as hard as the
+limits allow from the very start: a bang-bang profile with unbounded jerk, by design
+([chapter 08](08_toppra.md)). The feedforward torque, J·q̈, jumps with it. Break-it 4 below measures what that costs.
 
 To keep it short, the simulation leaves out gravity and the coupling between joints: a real arm's inertia matrix
 M(q) changes with the configuration, and moving one joint loads the others. That is why real controllers feed
@@ -181,8 +187,22 @@ forward a full dynamics model (computed torque, Lynch & Park 2017, §11.4) inste
 >    **You should see** **2.64°**, the worst of all three: the arm trails the plan by about speed × delay. The
 >    base joint peaks at 1.54 rad/s (below its 2 rad/s limit), and 1.54 rad/s × 0.03 s = 0.046 rad = 2.64°.
 >
+> 4. **Bound jerk:** `--jerk-limit 10` times the same waypoints with Ruckig ([chapter 09](09_ruckig_vs_toppra.md)):
+>    the acceleration ramps up instead of jumping. **Predict:** much better tracking? **You should see** **0.03°**
+>    again (RMS 0.01° instead of 0.02°), for a motion that takes 2.73 s instead of 2.05 s. Each joint here is one
+>    rigid inertia, and following a torque step is no harder for it than following a ramp. On a real arm, gearboxes
+>    and links are springs, and a torque step makes them ring: that vibration, which this simulation leaves out, is
+>    what a jerk limit pays for, in time. Without feedforward the ramp helps a little more (0.48° instead of 0.56°),
+>    partly because the jerk-limited motion is slower.
+>
 > Bonus: `--model-error 0` (a perfect model) brings feedforward down to **0.01°**. That is why the model behind
 > feedforward is identified on the real hardware (measuring inertia and friction), not taken from a datasheet.
+
+<tracking-controller><img src="assets/tracking_controller.png" alt="Two plots of joint tracking error over time from demos/10_tracking_controller.py: about 0.03 degrees with feedforward, up to 0.56 degrees without"></tracking-controller>
+
+*Try it:* the same simulation as the demo, for the base joint (the one with the largest error in every run above).
+The feedforward, waypoint, latency and model-error flags are controls here, plus the feedback gains the demo hard-codes. The dashed line is the exercise's
+`delay_error()`: peak speed × latency.
 
 ## Check yourself
 
@@ -241,4 +261,4 @@ Answer each question in your head first, then open it.
 
 ---
 
-**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** the main path ends here. The appendices go deeper: [A1 Ceres and Trajectory Optimization](A1_ceres_and_trajectory_optimization.md), [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md) and [A3 Nearest Neighbours](A3_nearest_neighbours.md). Or go back to the [course map](../README.md#course-map).
+**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** the main path ends here. Optional, if you want more (none of it is needed): [11 Constrained and Cartesian motion](11_constrained_motion.md), the [capstone](capstone.md) (one pick-and-place task that uses every chapter) and the appendices [A1 Trajectory Optimization (CHOMP)](A1_ceres_and_trajectory_optimization.md), [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md), [A3 Nearest Neighbours](A3_nearest_neighbours.md) and [A4 From This Course to MoveIt 2](A4_moveit_bridge.md). Or go back to the [course map](../README.md#course-map).

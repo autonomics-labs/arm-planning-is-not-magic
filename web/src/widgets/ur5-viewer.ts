@@ -32,9 +32,15 @@ const STYLES = `
   input[type="range"] { min-width: 0; }
   ${RANGE_TARGET_CSS}
   ${SR_ONLY_CSS}
+  .title { grid-column: 1 / -1; font-weight: 700; font-size: 0.98rem; } /* as in the other widgets */
   .prompt, .hint { grid-column: 1 / -1; margin: 0; font-size: 0.9rem; }
   .hint { color: var(--ur-muted); font-size: 0.8rem; }
   label { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 3.5rem; align-items: center; gap: 0.4rem; font-size: 0.8rem; }
+  /* On a phone the name column leaves the track too short: put the name and value above a full-width slider. */
+  @container (max-width: 420px) {
+    label { grid-template-columns: minmax(0, 1fr) 3.5rem; row-gap: 0; }
+    label input { grid-column: 1 / -1; grid-row: 2; }
+  }
   output { font-variant-numeric: tabular-nums; text-align: right; }
   .readout { margin: 0.6rem 0; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
   .branches { display: flex; flex-wrap: wrap; gap: 0.3rem; }
@@ -86,6 +92,7 @@ export class Ur5ViewerElement extends BaseElement {
 
     root.innerHTML = `<style>${STYLES}</style>
       <div class="wrap">
+        <div class="title">${target ? "Inverse kinematics, live: one tool pose, several arms" : "Forward kinematics, live: six joint angles, one tool pose"}</div>
         ${target ? `<p class="prompt"><strong>Predict:</strong> how many different arms put the tool exactly on the axes? Then show the ghosts.</p>` : ""}
         <canvas tabindex="0" role="application" aria-roledescription="3D view"
           aria-label="UR5 arm in 3D. Arrow keys turn the view, plus and minus zoom, 0 resets it."></canvas>

@@ -7,7 +7,8 @@
 - **No cookies, no analytics, no ads.** We don't count you, follow you between pages, or build a profile.
 - **Your choices stay in your browser.** The light/dark switch is remembered in your browser's local storage, on your
   device only. Search runs entirely in your browser, from a file this site serves.
-- **Some images come from other servers:** the Open-in-Colab badge on chapter pages (`colab.research.google.com`),
+- **Some images come from other servers:** the Open-in-Colab and "Run in your browser" badges on chapter pages
+  (`colab.research.google.com`, `img.shields.io`),
   the status badges on the home page (`img.shields.io`, `github.com`), and the repository box's star and fork counts
   (`api.github.com`). Your browser fetches them like any image, so those servers see your IP address. Everything else
   (pages, figures, widgets, the KaTeX maths fonts) comes from this site.
@@ -20,6 +21,9 @@
 
 `pip install`, the demos, the notebooks and `python -m exercises` send nothing anywhere: there is no telemetry in this
 course. The Meshcat demos open a viewer on your own machine (`127.0.0.1`).
+
+**In your browser (beta, `/lite/`),** Python and every package come from this site: nothing is requested from any
+other server. The notebooks run on your device, and your edits stay in your browser's storage.
 
 ## What we do look at
 

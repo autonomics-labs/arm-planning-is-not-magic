@@ -233,7 +233,7 @@ gridpoint caveat above). A controller would be sent the first numbers if you exp
 `parameterization.trajectory_export` writes the exact ones.
 
 <toppra-phase-plane data-preset="chapter08"><img src="figures/08_toppra_phase_profile.png" alt="Left: the phase plane, path speed ṡ against arc length s for one 3-waypoint path. The smooth timing (1.95 s) and the stop-at-waypoints timing (2.00 s) both rise and fall along the acceleration limits; at the middle waypoint the stop version drops to zero while the smooth one dips only to about 0.3 rad/s. Right: the three joint velocities of the smooth timing over 1.95 s, all inside the ±2 rad/s limit lines."></toppra-phase-plane>
-*What to notice: the whole timing problem lives in this 2D (s, ṡ) plane. Each limit becomes a ceiling on ṡ, and the corner is where the ceiling dips. Here it is acceleration, not velocity, that binds.*
+*What to notice: the whole timing problem lives in this 2D (s, ṡ) plane. Each limit becomes a ceiling on ṡ, and the corner is where the ceiling dips. Here it is acceleration, not velocity, that binds. The acceleration panel jumps at the start, the end and every switch: that is the time-optimal (bang-bang) profile, unbounded jerk by design, not a bug. The bottom panel shows what a jerk limit costs.*
 
 ---
 
@@ -248,6 +248,8 @@ It treats time parameterization as a global problem along a fixed path, not a lo
 ## Run it
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb)
+
+*Not in the browser beta: this notebook uses the real toppra's solver internals, which the browser's teaching port doesn't have, so use Colab or a local install.*
 
 [Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#08-toppra) — TOPP-RA: which limit sets the time? (36 s, narrated, with captions).
 
@@ -313,6 +315,15 @@ Answer each question in your head first, then open it.
 <summary><strong>Does TOPP-RA limit jerk?</strong></summary>
 
 **No.** Its acceleration is piecewise constant and can switch from +a_max to −a_max instantly, so jerk is unbounded. That's the gap Ruckig fills (chapter 09).
+
+</details>
+
+<details>
+<summary><strong>My trajectory's acceleration jumps at the start and the end. Is that a bug?</strong></summary>
+
+**No: it is what time-optimal means.** The fastest way to leave rest under an acceleration limit is to use the whole limit at once, so TOPP-RA's acceleration steps from 0 to a_max at t = 0 (on the joint that binds; 3 rad/s² in demo 10), back to 0 at the end, and between the limits at every switch. You see the steps in notebook 08's acceleration plot, the widget's acceleration panel, `demos/07_trajectory_plots.py` and demo 10's feedforward. A finite-difference plot rounds each step over a sample or two; it doesn't remove it.
+
+When the steps matter (a real arm's gearboxes and links ring when the torque jumps), bound jerk: Ruckig's timing starts and ends with zero acceleration and changes it by at most j_max rad/s² per second. It costs time: demo 09 prints 1.20 s for TOPP-RA and 2.61 s for Ruckig on the same waypoints, and demo 09 and notebook 09 plot the two side by side. `demos/10_tracking_controller.py --jerk-limit 10` shows what it changes for chapter 10's controller.
 
 </details>
 

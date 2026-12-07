@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arm-planning-is-not-magic"
-version = "1.2.2"
+version = "1.3.0"
 description = "A from-first-principles walkthrough of robot arm motion planning"
 readme = "README.md"
 license = "MIT AND BSD-3-Clause"  # the code is MIT; the bundled UR5, UR3e and UR10e meshes are BSD-3-Clause
@@ -36,6 +36,11 @@ site = [
     "zensical==0.1.5",               # classic variant; validated search and version-selector contract (#66)
     "beautifulsoup4>=4.12",           # tools/site_pdf.py: collect rendered chapters and notebook outputs
     "nbconvert>=7",                  # tools/site_prep.py: notebooks -> Markdown + PNG plots
+]
+lite = [                             # tools/build_lite.py: "Run in your browser (beta)" (JupyterLite + Pyodide)
+    "jupyterlite-core==0.8.8",
+    "jupyterlite-pyodide-kernel==0.8.7",
+    "jupyter-server>=2.21,<3",       # `jupyter lite build --contents` needs it to read the notebooks
 ]
 test = [
     "pytest>=7.0",

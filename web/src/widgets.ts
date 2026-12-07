@@ -12,6 +12,7 @@ export { ToppraPhasePlaneElement, registerToppraPhasePlane } from "./widgets/top
 export { Ur5ViewerElement, registerUr5Viewer } from "./widgets/ur5-viewer";
 export { PlannerStepperElement, registerPlannerStepper } from "./widgets/planner-stepper";
 export { JacobianEllipseElement, registerJacobianEllipse } from "./widgets/jacobian-ellipse";
+export { TrackingControllerElement, registerTrackingController } from "./widgets/tracking-controller";
 
 import { registerCSpaceTwin } from "./widgets/cspace-twin";
 import { registerEdgeTunnel } from "./widgets/edge-tunnel";
@@ -20,6 +21,7 @@ import { registerToppraPhasePlane } from "./widgets/toppra-phase-plane";
 import { registerUr5Viewer } from "./widgets/ur5-viewer";
 import { registerPlannerStepper } from "./widgets/planner-stepper";
 import { registerJacobianEllipse } from "./widgets/jacobian-ellipse";
+import { registerTrackingController } from "./widgets/tracking-controller";
 
 registerCSpaceTwin();
 registerEdgeTunnel();
@@ -28,3 +30,4 @@ registerToppraPhasePlane();
 registerUr5Viewer();
 registerPlannerStepper();
 registerJacobianEllipse();
+registerTrackingController();

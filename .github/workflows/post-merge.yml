@@ -3,7 +3,8 @@ name: Post-Merge
 # Runs after CI passes on master. The merged PR already carries the version bump and
 # CHANGELOG section (see .github/scripts/release.py and the release-check workflow), so
 # this workflow only publishes: if the version in pyproject.toml has no tag yet, it builds the
-# sdist and wheel and creates the tag + GitHub Release on the merged commit.
+# sdist and wheel, the course as a PDF and the site as a zip to read offline, and creates the tag + GitHub Release
+# with them on the merged commit.
 # It never pushes to master, so master can be protected by a ruleset.
 #
 # No manual trigger, on purpose: a workflow_dispatch run gets write access to master's Actions cache, so any code it
@@ -30,6 +31,7 @@ jobs:
     name: build release files
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -62,12 +64,37 @@ jobs:
           python -m build
           python .github/scripts/release.py notes "$VERSION" > release-notes.md
 
+      # The course to download (#108): arm-planning-is-not-magic-<version>.pdf and -site.zip, a site to read offline.
+      # One build of this commit, its GitHub and Colab links pinned to the release tag. No cache is restored, so nothing
+      # another workflow wrote can reach the release (see the note at the top). release_assets.py fails if a file's
+      # size is out of range, and then no release is made: fix it, then "Re-run jobs".
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.version.outputs.version
+        with:
+          node-version: "22"
+      - name: Build the course PDF and the offline site
+        if: steps.version.outputs.version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm --prefix web ci
+          npm --prefix web run build
+          mkdir -p docs/assets/widgets
+          cp -r web/dist/. docs/assets/widgets/
+          python -m pip install -e ".[site]" "playwright==1.65.3"  # the same pin as pages.yml (test_release_assets.py)
+          python -m playwright install --with-deps chromium
+          python tools/site_prep.py --ref "v$VERSION"
+          python -m zensical build --strict --clean
+          python tools/site_post.py site
+          python tools/release_assets.py site --version "$VERSION" --out release-assets
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.version.outputs.version
         with:
           name: release
           path: |
             dist/
+            release-assets/
             release-notes.md
           if-no-files-found: error
           retention-days: 7
@@ -90,5 +117,5 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "v$VERSION" \
+          gh release create "v$VERSION" dist/* release-assets/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "v$VERSION" \
             --notes-file release-notes.md
