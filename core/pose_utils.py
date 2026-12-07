@@ -162,7 +162,7 @@ class IKSolver:
         """
         Args:
             robot: Robot model with joint_limits() method
-            ik_solver: IK solver with inverse_kinematics() and filter_joint_limits() methods
+            ik_solver: IK solver with an inverse_kinematics() method
         """
         self.robot = robot
         self.ik_solver = ik_solver
@@ -174,7 +174,11 @@ class IKSolver:
         collision_check: Optional[Callable[[np.ndarray], bool]] = None,
     ) -> Optional[np.ndarray]:
         """
-        Solve IK and return best solution.
+        Return the closest finite, in-limits, collision-free IK solution.
+
+        Candidates are checked for collisions in distance order, stopping at
+        the first clear configuration. Without a reference, solver order is
+        preserved. If every candidate is rejected, return None.
 
         Args:
             target_pose: 4x4 target transformation matrix
@@ -184,34 +188,24 @@ class IKSolver:
         Returns:
             Best joint configuration or None if no valid solution
         """
-        # Get all IK solutions
-        solutions = self.ik_solver.inverse_kinematics(target_pose)
-
-        # Filter valid (non-NaN) solutions
-        valid = [s for s in solutions if not np.any(np.isnan(s))]
-        if not valid:
+        solutions = np.asarray(self.ik_solver.inverse_kinematics(target_pose), dtype=float)
+        if solutions.size == 0:
             return None
 
-        # Filter by joint limits
-        within_limits = self.ik_solver.filter_joint_limits(valid)
-        if within_limits:
-            valid = within_limits
+        lower, upper = self.robot.joint_limits()
+        mask = np.all(
+            np.isfinite(solutions) & (solutions >= lower) & (solutions <= upper), axis=1
+        )
+        valid = solutions[mask]
 
-        # Filter by collision
-        if collision_check is not None:
-            collision_free = [q for q in valid if not collision_check(q)]
-            if collision_free:
-                valid = collision_free
-
-        if not valid:
-            return None
-
-        # Select closest to reference
         if reference_q is not None:
-            distances = [np.linalg.norm(q - reference_q) for q in valid]
-            return valid[np.argmin(distances)]
+            distances = np.sum((valid - reference_q) ** 2, axis=1)
+            valid = valid[np.argsort(distances, kind="stable")]
 
-        return valid[0]
+        for q in valid:
+            if collision_check is None or not collision_check(q):
+                return q
+        return None
 
     def solve_from_position(
         self,
