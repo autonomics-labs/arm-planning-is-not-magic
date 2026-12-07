@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- Web widgets build with Vite 8, TypeScript 7 and jsdom 31 (replaces Dependabot #82): the widget JavaScript is 21 % smaller (275 → 217 kB gzipped), and the widget build takes 0.15 s instead of 1.3 s. Contributors need Node 22.22.2+ or 24.15+ for `npm --prefix web ci`
+
 
 ## [1.1.0] - 2026-12-07
 
