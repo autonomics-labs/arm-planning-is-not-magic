@@ -1,8 +1,16 @@
 """
-Demo 02 Extended: Compare TOPP-RA vs Ruckig with plots
+Demo 09: TOPP-RA vs Ruckig on the same 3-waypoint path, with plots.
 
-Shows joint positions, velocities, accelerations, and jerk for both
-time parameterizations.
+Prints a table, then plots joint positions, velocities, accelerations and jerks for
+TOPP-RA (default smooth mode) and Ruckig. Three timings of one path:
+
+    TOPP-RA, smooth           one curve, no stop at q_mid, acceleration jumps (unbounded jerk)
+    TOPP-RA, stop at q_mid    rest-to-rest segments, like this repo's Ruckig wrapper
+    Ruckig                    rest-to-rest segments with bounded jerk
+
+so you can tell how much time the stop costs and how much the jerk limit costs.
+Try: python demos/09_toppra_vs_ruckig.py --j-max 1000   (docs/09_ruckig_vs_toppra.md, "Break it")
+     python demos/09_toppra_vs_ruckig.py --a-max 1000   (docs/08_toppra.md, "Break it")
 """
 
 import argparse
@@ -17,124 +25,66 @@ if "--headless" in sys.argv or os.environ.get("HEADLESS"):
 import matplotlib.pyplot as plt
 import numpy as np
 
-from core.collision_manager import NullCollisionManager
-from core.robot_model import UR5RobotModel
-from core.state_space import JointStateSpace
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
-from planners import OMPL_AVAILABLE, ScratchPlanner
+
+# The same 3-waypoint path as notebooks/08_timing_comparison.ipynb
+PATH = [
+    np.zeros(6),
+    np.array([0.3, -0.3, 0.2, -0.4, 0.1, 0.0]),
+    np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0]),
+]
+
+
+def derivatives(t, q):
+    """Velocity, acceleration and jerk by finite differences (works for uneven time steps)."""
+    vel = np.gradient(q, t, axis=0)
+    acc = np.gradient(vel, t, axis=0)
+    jerk = np.gradient(acc, t, axis=0)
+    return vel, acc, jerk
 
 
 def main():
     parser = argparse.ArgumentParser(description="Compare TOPP-RA vs Ruckig trajectories")
     parser.add_argument("--headless", action="store_true", help="Skip blocking plt.show()")
+    parser.add_argument("--j-max", type=float, default=5.0, help="Ruckig jerk limit per joint [rad/s^3]")
+    parser.add_argument("--a-max", type=float, default=2.0, help="acceleration limit per joint [rad/s^2]")
     args = parser.parse_args()
     headless = args.headless or bool(os.environ.get("HEADLESS"))
 
-    # ---------------------------
-    # 1. Robot setup
-    # ---------------------------
-    robot = UR5RobotModel()
-    collision_manager = NullCollisionManager()
-    robot.set_collision_manager(collision_manager)
-    state_space = JointStateSpace(robot)
+    v_max, a_max, j_max = np.full(6, 1.0), np.full(6, args.a_max), np.full(6, args.j_max)
+    runs = {
+        "TOPP-RA, smooth": ToppraTimeParameterizer(v_max, a_max, n_samples=500).compute(PATH),
+        "TOPP-RA, stop at q_mid": ToppraTimeParameterizer(
+            v_max, a_max, n_samples=500, mode="stop_at_waypoints").compute(PATH),
+        "Ruckig": RuckigTimeParameterizer(v_max, a_max, j_max).compute(PATH, dt=0.005),
+    }
 
-    # ---------------------------
-    # 2. Plan path
-    # ---------------------------
-    dof = robot.dof()
-    q_start = np.zeros(dof)
-    q_goal = np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])
-    if OMPL_AVAILABLE:
-        from planners import OMPLPlanner
+    print(f"v_max = 1 rad/s, a_max = {args.a_max:g} rad/s^2, Ruckig j_max = {args.j_max:g} rad/s^3\n")
+    print(f"{'':24s} {'duration':>9s} {'peak |acc|':>11s} {'peak |jerk|':>12s}")
+    for name, (t, q) in runs.items():
+        _, acc, jerk = derivatives(t, q)
+        print(f"{name:24s} {t[-1]:7.2f} s {np.abs(acc).max():9.2f}   {np.abs(jerk).max():10.1f}")
+    print("\nTOPP-RA's acceleration jumps between +a_max and -a_max, so its finite-difference jerk is")
+    print("limited only by the sample spacing: in theory it is unbounded. Ruckig's stays at j_max")
+    print("(the few percent above it are finite-difference noise).")
 
-        planner = OMPLPlanner(state_space, "RRT", step_size=0.1)
-    else:
-        planner = ScratchPlanner(state_space, "RRT", seed=1)
-    path = planner.plan(q_start, q_goal, timeout=2.0)
-    if path is None:
-        print("No path found!")
-        return
-
-    print(f"Planned path with {len(path)} waypoints.")
-
-    # ---------------------------
-    # 3. TOPP-RA time parameterization
-    # ---------------------------
-    v_max = np.ones(dof) * 1.0
-    a_max = np.ones(dof) * 2.0
-    toppra = ToppraTimeParameterizer(v_max, a_max)
-    time_toppra, traj_toppra = toppra.compute(path)
-
-    # ---------------------------
-    # 4. Ruckig time parameterization
-    # ---------------------------
-    j_max = np.ones(dof) * 5.0
-    ruckig_param = RuckigTimeParameterizer(v_max, a_max, j_max)
-    time_ruckig, traj_ruckig = ruckig_param.compute(path, dt=0.01)
-
-    # ---------------------------
-    # 5. Compute derivatives
-    # ---------------------------
-
-    def compute_derivatives(traj, time):
-        dt = np.diff(time)
-        vel = np.diff(traj, axis=0) / dt[:, None]
-        acc = np.diff(vel, axis=0) / dt[:-1][:, None]
-        jerk = np.diff(acc, axis=0) / dt[:-2][:, None]
-
-        t_vel = time[1:]
-        t_acc = time[2:]
-        t_jerk = time[3:]
-
-        return vel, acc, jerk, t_vel, t_acc, t_jerk
-
-    vel_t, acc_t, jerk_t, t_vel_t, t_acc_t, t_jerk_t = compute_derivatives(traj_toppra, time_toppra)
-    vel_r, acc_r, jerk_r, t_vel_r, t_acc_r, t_jerk_r = compute_derivatives(traj_ruckig, time_ruckig)
-
-    # ---------------------------
-    # 6. Plot
-    # ---------------------------
-    joint_labels = [f'Joint {i+1}' for i in range(dof)]
-
-    fig, axes = plt.subplots(4, 1, figsize=(12, 16))
-    plt.subplots_adjust(hspace=0.4)
-
-    # Joint positions
-    for i in range(dof):
-        axes[0].plot(time_toppra, traj_toppra[:, i], '--', label=f'TOPP-RA {joint_labels[i]}')
-        axes[0].plot(time_ruckig, traj_ruckig[:, i], '-', label=f'Ruckig {joint_labels[i]}')
-    axes[0].set_title("Joint Positions")
-    axes[0].set_xlabel("Time [s]")
-    axes[0].set_ylabel("Position [rad]")
-    axes[0].legend()
-
-    # Joint velocities
-    for i in range(dof):
-        axes[1].plot(t_vel_t, vel_t[:, i], '--', label=f'TOPP-RA {joint_labels[i]}')
-        axes[1].plot(t_vel_r, vel_r[:, i], '-', label=f'Ruckig {joint_labels[i]}')
-    axes[1].set_title("Joint Velocities")
-    axes[1].set_xlabel("Time [s]")
-    axes[1].set_ylabel("Velocity [rad/s]")
-    axes[1].legend()
-
-    # Joint accelerations
-    for i in range(dof):
-        axes[2].plot(t_acc_t, acc_t[:, i], '--', label=f'TOPP-RA {joint_labels[i]}')
-        axes[2].plot(t_acc_r, acc_r[:, i], '-', label=f'Ruckig {joint_labels[i]}')
-    axes[2].set_title("Joint Accelerations")
-    axes[2].set_xlabel("Time [s]")
-    axes[2].set_ylabel("Acceleration [rad/s^2]")
-    axes[2].legend()
-
-    # Joint jerks
-    for i in range(dof):
-        axes[3].plot(t_jerk_t, jerk_t[:, i], '--', label=f'TOPP-RA {joint_labels[i]}')
-        axes[3].plot(t_jerk_r, jerk_r[:, i], '-', label=f'Ruckig {joint_labels[i]}')
-    axes[3].set_title("Joint Jerks")
+    # Plot TOPP-RA (smooth, the default) against Ruckig, joint by joint
+    fig, axes = plt.subplots(4, 1, figsize=(12, 14), sharex=True)
+    labels = ["Position [rad]", "Velocity [rad/s]", "Acceleration [rad/s^2]", "Jerk [rad/s^3]"]
+    for (name, (t, q)), style in zip([("TOPP-RA", runs["TOPP-RA, smooth"]), ("Ruckig", runs["Ruckig"])],
+                                     ["--", "-"]):
+        series = (q, *derivatives(t, q))
+        for ax, values in zip(axes, series):
+            for joint in range(6):
+                ax.plot(t, values[:, joint], style, label=f"{name} J{joint + 1}")
+    for ax, label in zip(axes, labels):
+        ax.set_ylabel(label)
+        ax.grid(alpha=0.3)
+    axes[3].set_ylim(-4 * args.j_max, 4 * args.j_max)  # TOPP-RA's jerk spikes would hide Ruckig's profile
+    axes[0].legend(ncol=4, fontsize=7)
     axes[3].set_xlabel("Time [s]")
-    axes[3].set_ylabel("Jerk [rad/s^3]")
-    axes[3].legend()
+    fig.suptitle("TOPP-RA (dashed) vs Ruckig (solid)")
 
     if headless:
         plt.close(fig)

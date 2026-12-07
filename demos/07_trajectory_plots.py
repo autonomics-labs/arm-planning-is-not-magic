@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Demo 05: Visualization utilities for arm planning.
+Demo 07: Visualization utilities for arm planning.
 
 This demo shows how to visualize:
 1. Joint-space trajectories (position, velocity, acceleration)
@@ -10,7 +10,7 @@ This demo shows how to visualize:
 
 Plots are shown interactively one by one. Close each plot window to see the next.
 
-Run with: python demos/05_visualization_demo.py
+Run with: python demos/07_trajectory_plots.py
 """
 
 import argparse
@@ -26,6 +26,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from core.collision_manager import NullCollisionManager
+from core.path_smoothing import shortcut_smoothing
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from parameterization.ruckig_parameterization import RuckigTimeParameterizer
@@ -90,6 +91,12 @@ def main():
 
     print(f"    Path found with {len(path)} waypoints")
 
+    # Shortcut first: this repo's Ruckig wrapper stops at every waypoint, so timing the raw
+    # zig-zag would compare one smooth TOPP-RA curve against dozens of Ruckig stops.
+    np.random.seed(0)
+    path = shortcut_smoothing(path, robot.in_collision, max_iterations=100)
+    print(f"    Shortcut to {len(path)} waypoints (Ruckig stops at each one)")
+
     # ---------------------------
     # 2. Time-parameterize with both TOPP-RA and Ruckig
     # ---------------------------
@@ -119,7 +126,7 @@ def main():
     print("\n[3] Displaying visualizations (close each window to continue)...\n")
 
     # Plot 1: Joint trajectory
-    print("    [1/10] Joint Trajectory (TOPP-RA)")
+    print("    [1/11] Joint Trajectory (TOPP-RA)")
     plot_joint_trajectory(
         time_toppra, traj_toppra,
         joint_names=joint_names,
@@ -128,7 +135,7 @@ def main():
     )
 
     # Plot 2: Comparison
-    print("    [2/10] TOPP-RA vs Ruckig Comparison")
+    print("    [2/11] TOPP-RA vs Ruckig Comparison")
     plot_joint_comparison(
         time_toppra, traj_toppra,
         time_ruckig, traj_ruckig,
@@ -140,7 +147,7 @@ def main():
     )
 
     # Plot 3: Velocity profile
-    print("    [3/10] Velocity Profile with Limits")
+    print("    [3/11] Velocity Profile with Limits")
     plot_velocity_profile(
         time_toppra, traj_toppra,
         v_max=v_max,
@@ -150,7 +157,7 @@ def main():
     )
 
     # Plot 4: Acceleration profile
-    print("    [4/10] Acceleration Profile with Limits")
+    print("    [4/11] Acceleration Profile with Limits")
     plot_acceleration_profile(
         time_toppra, traj_toppra,
         a_max=a_max,
@@ -160,7 +167,7 @@ def main():
     )
 
     # Plot 5: Phase portrait
-    print("    [5/10] Phase Portrait (Velocity vs Position)")
+    print("    [5/11] Phase Portrait (Velocity vs Position)")
     plot_phase_portrait(
         time_toppra, traj_toppra,
         joint_indices=[0, 1, 2],  # First 3 joints
@@ -170,7 +177,7 @@ def main():
     )
 
     # Plot 6: 3D end-effector path
-    print("    [6/10] End-Effector 3D Path")
+    print("    [6/11] End-Effector 3D Path")
     plot_ee_path_3d(
         traj_toppra,
         robot.fk,
@@ -179,7 +186,7 @@ def main():
     )
 
     # Plot 7: Path waypoints vs trajectory
-    print("    [7/10] Path Waypoints vs Smooth Trajectory")
+    print("    [7/11] Path Waypoints vs Smooth Trajectory")
     plot_ee_path_with_waypoints(
         path, traj_toppra, robot.fk,
         title="Path Waypoints (orange) vs Smooth Trajectory (blue)",
@@ -187,7 +194,7 @@ def main():
     )
 
     # Plot 8: EE components over time
-    print("    [8/10] End-Effector X/Y/Z over Time")
+    print("    [8/11] End-Effector X/Y/Z over Time")
     plot_ee_components(
         time_toppra, traj_toppra, robot.fk,
         title="End-Effector Position Components",
@@ -195,7 +202,7 @@ def main():
     )
 
     # Plot 9: Robot start configuration
-    print("    [9/10] Robot Start Configuration")
+    print("    [9/11] Robot Start Configuration")
     visualizer.plot_configuration(
         q_start,
         title="Start Configuration",
@@ -203,7 +210,7 @@ def main():
     )
 
     # Plot 10: Trajectory snapshots
-    print("    [10/10] Trajectory Snapshots")
+    print("    [10/11] Trajectory Snapshots")
     visualizer.plot_trajectory_snapshots(
         traj_toppra,
         n_snapshots=7,
@@ -212,7 +219,7 @@ def main():
     )
 
     # Plot 11: Trajectory animation
-    print("    [11/10] Trajectory Animation")
+    print("    [11/11] Trajectory Animation")
     viz = RobotVisualizer(robot)
     anim = animate_trajectory(traj_toppra, viz)  # noqa: F841
     if headless:

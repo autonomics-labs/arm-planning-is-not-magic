@@ -3,13 +3,20 @@
 > A robot does **not** execute a path.
 > It executes a **trajectory**.
 
+## At a glance
+
+- You will **explain** the difference between a geometric path q(s) and a timed trajectory q(t), and why planners only produce the first.
+- You will **compute** the fastest rest-to-rest motion along a straight line under velocity and acceleration limits.
+- You will **predict** why doubling the speed limit does not halve the execution time, and why waypoints must not be used as stops.
+- **Time:** ~20 min reading + ~15 min demos and exercises. **Prerequisites:** [06 Path Smoothing](06_path_smoothing.md).
+
 This document explains the critical distinction between a **geometric path** and a **time-parameterized trajectory**, and why confusing the two leads to broken robots, violated limits, and unsafe motion.
 
 ---
 
 ## 1. What a Planner Actually Outputs
 
-From the previous chapter, sampling-based planners (RRT, PRM, etc.) output:
+Sampling-based planners (RRT, PRM, etc., chapter 05), even after smoothing (chapter 06), output:
 
 * A sequence of configurations
 * Connected by straight-line segments in C-space
@@ -94,6 +101,9 @@ The entire problem now becomes:
 
 > How fast can we move along the path *without violating limits*?
 
+![Left: joint angles of the base, shoulder and elbow plotted against the path parameter s from 0 to 1, with no time axis at all. Right: the base joint plotted against time for two timings of that same path, a fast one finishing in 2.81 s and a conservative one in 4.62 s.](figures/07_path_vs_trajectory.png)
+*What to notice: the left plot is the whole path, and it never says when. The right plot shows two different trajectories built from one path; the curves differ only in how fast s advances.*
+
 ---
 
 ## 5. Why “Just Scale the Speed” Is Wrong
@@ -136,7 +146,7 @@ Increasing speed does **not**:
 
 > Waypoints are not a timing mechanism.
 
-The converse trap is just as real: a time parameterizer that treats every waypoint as a place to **stop** turns waypoint count straight into execution time. In this repo, `ToppraTimeParameterizer` therefore times the waypoints as one continuous curve by default and stops at each waypoint only if you ask for `mode="stop_at_waypoints"` (see [TOPP-RA, section 12](06_toppra.md)).
+The converse trap is just as real: a time parameterizer that treats every waypoint as a place to **stop** turns waypoint count straight into execution time. In this repo, `ToppraTimeParameterizer` therefore times the waypoints as one continuous curve by default and stops at each waypoint only if you ask for `mode="stop_at_waypoints"` (see [TOPP-RA, section 12](08_toppra.md)).
 
 ---
 
@@ -229,9 +239,33 @@ The next question:
 
 > How do we compute the *best possible* timing along a path?
 
+---
+
+## Run it
+
+```bash
+python demos/07_plan_and_time.py      # plan -> smooth -> time, in one table (seeded, same numbers every run)
+python demos/07_trajectory_plots.py   # a matplotlib tour: joint profiles, limits, phase portrait, 3D path
+```
+
+`07_trajectory_plots.py` opens one window at a time; close each to see the next (or add `--headless` to skip them).
+
+> [!TIP]
+> **Break it.** "Just make it faster" and "the waypoints are where it stops" are both wrong. Demo 07 lets you test each with one flag.
+>
+> 1. **Change:** double the speed limit. **Predict:** twice the speed limit, half the time? **Then run:** `python demos/07_plan_and_time.py --v-max 2` **You should see:** the smoothed path go from `6.10 s` to only `4.56 s`, about 25 % faster, not 50 %. The acceleration ramps and the curvature in the bends don't care about `v_max`. Even `--v-max 100` only reaches `4.49 s`.
+> 2. **Change:** make TOPP-RA stop at every waypoint. **Predict:** which row suffers most: the 8-waypoint raw path or the 100-sample smoothed path? **Then run:** `python demos/07_plan_and_time.py --mode stop_at_waypoints` **You should see:** the smoothed path jump from `6.10 s` to `30.32 s` (100 stops), while the raw path barely changes (`15.94 s` to `16.22 s`): its corners are so sharp that the robot nearly stops there anyway.
+
+## Check yourself
+
+```bash
+python -m exercises check 07      # rest_to_rest_duration(): the bang-coast-bang time TOPP-RA computes
+python -m exercises challenge     # "fastest-trajectory": time a path faster than par, within the limits
+```
+
 ## Exercises
 
-1. **Velocity limits at the extreme.** In `parameterization/toppra_parameterization.py`, set `v_max = np.ones(6) * 100` (100 rad/s — far beyond any real robot). Run it on a short path. Does the trajectory duration decrease significantly compared to realistic limits? Where does the bottleneck shift when velocity is unconstrained? Look at the acceleration profile to find out.
+1. **Velocity limits at the extreme.** Run `python demos/07_plan_and_time.py --v-max 100` (100 rad/s, far beyond any real robot). Does the trajectory duration decrease significantly compared to realistic limits? Where does the bottleneck shift when velocity is unconstrained? Look at the acceleration profile to find out.
 
 2. **Why linear interpolation fails.** Suppose you have `q_start` and `q_goal` and you naively compute velocity as `v = (q_goal - q_start) / T` for some chosen duration `T`. Give a concrete counterexample with numbers: choose a `q_start`, `q_goal`, and `T` such that this velocity violates the UR5's acceleration limits at the start of motion, even though the average velocity is within bounds.
 
@@ -241,6 +275,4 @@ The next question:
 
 ---
 
-Continue with:
-
-[Time-Optimal Path Parameterization (TOPP-RA)](06_toppra.md)
+**Previous:** [06 Path smoothing](06_path_smoothing.md) · **Next:** [08 TOPP-RA](08_toppra.md)

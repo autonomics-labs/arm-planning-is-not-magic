@@ -3,6 +3,13 @@
 > Sampling-based planners find *a* path.
 > Path smoothing finds *a better* path — without ever leaving C_free.
 
+## At a glance
+
+- You will **explain** why RRT paths zig-zag, and how shortcutting removes the detours without leaving C_free.
+- You will **predict** when a fitted curve fails its collision and joint-limit re-check and falls back to the polyline.
+- You will **compute** what smoothing buys in execution time, with `smooth_path` followed by TOPP-RA.
+- **Time:** ~20 min reading + ~15 min demo and exercises. **Prerequisites:** [05 Sampling-Based Planning](05_sampling_based_planning.md).
+
 This document explains why RRT paths are jagged, how shortcutting and spline fitting fix this, and why the tradeoffs matter before you hand a path to a time-parameterizer.
 
 ---
@@ -52,7 +59,10 @@ function is_collision_free_segment(q1, q2, collision_check):
 
 The key property: we only remove nodes when the straight-line segment in C-space is verified collision-free at the chosen resolution. **We never leave C_free.**
 
-See the implementation in `core/path_smoothing.py` → `shortcut_smoothing()`.
+See the implementation in `core/path_smoothing.py` → `shortcut_smoothing()`. Its segment check, `_is_path_clear()`, tests the endpoints and then the midpoint first, so a blocked shortcut is usually rejected after a check or two.
+
+![Left: in the C-space of a 2-link arm, a 26-waypoint RRT zig-zag (8.11 rad), its 4-waypoint shortcut (5.73 rad) and the 100-point smooth_path curve (6.14 rad) threading between two C-obstacle bands. Right: heading change per step along each path; the raw RRT turns by up to about 130 degrees at its corners, the smoothed curve by under 10 degrees.](figures/06_path_smoothing.png)
+*What to notice: shortcutting removes most of the length, the curve removes the sharp turns, and both stay out of the shaded C-obstacles.*
 
 ---
 
@@ -131,13 +141,37 @@ curve = smooth_path(raw_path, collision_check=robot.in_collision,
 t, q = ToppraTimeParameterizer(v_max, a_max).compute(curve)  # one TOPP-RA solve, no stops
 ```
 
-TOPP-RA times the curve as **one** curve (its default `mode="smooth"`), so the robot sweeps through the rounded corners instead of stopping at each of the 100 samples. If `smooth_path` had to fall back to the polyline, the sharp corners are still there. TOPP-RA then slows right down at each one, which is exactly what physics requires. See [TOPP-RA, section 12](06_toppra.md) for a side-by-side timing of both modes.
-
-Continue with:
-
-[Path vs Trajectory](05_path_vs_trajectory.md)
+TOPP-RA times the curve as **one** curve (its default `mode="smooth"`), so the robot sweeps through the rounded corners instead of stopping at each of the 100 samples. If `smooth_path` had to fall back to the polyline, the sharp corners are still there. TOPP-RA then slows right down at each one, which is exactly what physics requires. See [TOPP-RA, section 12](08_toppra.md) for a side-by-side timing of both modes.
 
 ---
+
+## Run it
+
+```bash
+python demos/07_plan_and_time.py     # plan around a sphere, smooth, time: raw vs smoothed in one table
+python demos/00_start_here.py        # the same smooth_path step in 3D, in your browser (Meshcat)
+```
+
+Demo 07 prints (seeded, so you get the same numbers):
+
+```text
+             waypoints     length   duration
+raw RRT              8  17.37 rad    15.94 s
+smoothed           100   7.65 rad     6.10 s
+```
+
+> [!TIP]
+> **Break it.** Demo 07 takes the number of shortcut passes as a flag, so you can starve the smoother.
+>
+> 1. **Change:** skip shortcutting entirely. **Predict:** what does a curve fitted through all 8 zig-zag waypoints look like, and will it pass the re-check? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 0` **You should see:** the smoothed row turn into `349` samples, `17.37 rad`, `16.02 s`. The curve through the zig-zag failed the collision and joint-limit re-check, so `smooth_path` fell back to the (densely resampled) raw polyline, and you gained nothing.
+> 2. **Change:** allow only 3 shortcut passes. **Predict:** how close to the full result do you get? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 3` **You should see:** `15.75 rad`, `11.32 s`. Try `--shortcut-iterations 10`: it already reaches the full `7.65 rad`, `6.10 s`. Returns diminish fast (Exercise 1 asks why).
+
+## Check yourself
+
+```bash
+python -m exercises check 06      # write the greedy shortcut() yourself
+python -m exercises challenge     # "shortest-path": beat par on the UR5 scene
+```
 
 ## Exercises
 
@@ -148,3 +182,7 @@ Continue with:
 3. **Acceleration demand at corners.** Take a path with a 90-degree turn in joint space at a single waypoint. Compute the path-parameter second derivative `q''(s)` analytically at that corner for a piecewise-linear parameterization. What does this imply for the acceleration constraint in TOPP-RA? Now apply spline smoothing and repeat. What changed?
 
 4. **Collision after spline.** Construct a scenario (by hand or in a test) where `spline_smoothing()` produces a path that passes through `C_obs`. Verify that `_fix_collisions()` detects it and falls back. Now explain: if the fallback linear path has the same waypoints as the pre-smoothing input, why might the fallback still be jagged?
+
+---
+
+**Previous:** [05 Sampling-based planning](05_sampling_based_planning.md) · **Next:** [07 Path vs trajectory](07_path_vs_trajectory.md)

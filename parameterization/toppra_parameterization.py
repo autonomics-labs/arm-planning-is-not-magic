@@ -46,6 +46,11 @@ class ToppraTimeParameterizer:
         slow: a 40-waypoint RRT path means 40 full stops, each costing a
         deceleration and an acceleration.
 
+    TOPP-RA enforces the limits exactly at its gridpoints (every ``GRID_STEP`` radians of path in
+    "smooth" mode), not between them. On a tight curve the acceleration can overshoot slightly in
+    between, about 6 % at a sharp corner with the default grid. If a limit is hard, pass a
+    slightly lower ``a_max`` or use a finer grid (slower to solve).
+
     ``n_samples`` is how many (time, position) rows ``compute`` returns. It sets
     playback resolution, not the physics. In "smooth" mode the samples are
     evenly spaced in time. In "stop_at_waypoints" mode every waypoint is
