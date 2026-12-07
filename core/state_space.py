@@ -10,6 +10,8 @@ This mirrors how OMPL thinks about state spaces, but remains
 library-agnostic and explicit for learning purposes.
 """
 
+import math
+
 import numpy as np
 
 from core.robot_model import RobotModel
@@ -30,6 +32,8 @@ class JointStateSpace:
         self.robot = robot_model
         self.dim = robot_model.dof()
         self.lower, self.upper = robot_model.joint_limits()
+        self._lower_t = tuple(float(v) for v in self.lower)
+        self._upper_t = tuple(float(v) for v in self.upper)
 
     # ------------------------------------------------------------------
     # Sampling
@@ -45,7 +49,13 @@ class JointStateSpace:
 
     def within_limits(self, q: np.ndarray) -> bool:
         """Check joint limits only (no collision)."""
-        return bool(np.all(q >= self.lower) and np.all(q <= self.upper))
+        vals = q.tolist() if isinstance(q, np.ndarray) else q
+        if len(vals) != self.dim:
+            return bool(np.all(q >= self.lower) and np.all(q <= self.upper))
+        for v, lo, hi in zip(vals, self._lower_t, self._upper_t):
+            if not (lo <= v <= hi):
+                return False
+        return True
 
     def is_valid(self, q: np.ndarray) -> bool:
         """Full state validity check."""
@@ -81,5 +91,6 @@ class JointStateSpace:
         if dist == 0:
             return [q1]
 
-        steps = int(np.ceil(dist / step_size))
-        return [self.interpolate(q1, q2, i / steps) for i in range(steps + 1)]
+        steps = int(math.ceil(dist / step_size))
+        alphas = np.linspace(0.0, 1.0, steps + 1)[:, None]
+        return list(q1 + alphas * (q2 - q1))

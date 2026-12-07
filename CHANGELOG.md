@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.2] - 2026-12-07
+
+- Reject colliding smoothing splines and validate a corner-preserving linear fallback; raise when the original path is blocked (#13).
+- Preserve every Ruckig waypoint and straight joint-space segment using shared scalar progress and full stops (#14).
+- Reject invalid IK candidate sets and check collisions in distance order with early exit (#15).
+- Preserve TOPP-RA polyline corners without joint-limit or output-spline acceleration overshoot (#16).
+- Reject invalid Ruckig intervals, limits, and paths; replace the unbounded update loop with duration-bounded offline sampling (#17).
+- Include exact Ruckig final configurations and continuous durations, including motions shorter than a sample interval (#18).
+- Speed up smoothing with midpoint-first collision checks, cached deltas, in-place shortcut deletion, and vectorized cumulative distances (#21).
+- Remove duplicated parameterization contract tests and their F811 redefinition errors (owned test cleanup for #25).
+
+
+## [0.3.1] - 2026-12-07
+
+- Add upper-arm endpoint and wrist_1/2/3 URDF collision capsules to `URDFKinematics.link_positions` and `ShapeCollisionManager._link_radii` (#11)
+- Replace 11-point capsule sampling in `Box` and `Cylinder` with exact analytic segment-to-primitive distance checks and scalar `Sphere.check_capsule` (#12)
+- Cache typed shape dispatch, scene-wide AABB broadphase, and unpacked scalar coordinates in `ShapeCollisionManager.in_collision` (#19)
+- Precompute static URDF frame rotations and use a scalar 3x3 chain walk in `URDFKinematics` (#20)
+- Use scalar 4-branch IK and shared FK intermediates in `OPWKinematics` (#22)
+- Vectorize `JointStateSpace.discretize` and scalarize `JointStateSpace.within_limits` and `UR5RobotModel.distance` (#23)
+
+
 ## [0.2.2] - 2026-05-31
 
 - Fix OMPL Python bindings compatibility for Ubuntu 22.04 system package

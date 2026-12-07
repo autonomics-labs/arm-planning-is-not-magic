@@ -19,6 +19,7 @@ It only cares about:
 - A distance metric
 """
 
+import math
 from abc import ABC, abstractmethod
 
 import numpy as np
@@ -76,7 +77,7 @@ class RobotModel(ABC):
         pass
 
     @abstractmethod
-    def distance(self, q1: np.ndarray, q2: np.ndarray) -> np.floating:
+    def distance(self, q1: np.ndarray, q2: np.ndarray) -> float:
         """Compute the distance between two joint configurations.
 
         Args:
@@ -86,7 +87,13 @@ class RobotModel(ABC):
         Returns:
             Distance between the two configurations
         """
-        return np.linalg.norm(q1 - q2)
+        a = q1.tolist() if isinstance(q1, np.ndarray) else q1
+        b = q2.tolist() if isinstance(q2, np.ndarray) else q2
+        s = 0.0
+        for x, y in zip(a, b):
+            d = x - y
+            s += d * d
+        return math.sqrt(s)
 
 
 class UR5RobotModel(RobotModel):
@@ -155,9 +162,10 @@ class UR5RobotModel(RobotModel):
         return "UR5"
 
     def link_positions(self, q: np.ndarray) -> np.ndarray:
-        """Return world-space positions of key link frames, shape (5, 3).
+        """Return world-space positions of key link frames, shape (9, 3).
 
-        Returns base, shoulder, elbow, wrist_1, and EE positions.
+        Returns base, shoulder, upper_arm, upper_arm_end, forearm, wrist_1,
+        wrist_2, wrist_3, and EE positions.
         Uses URDF-chain kinematics — exact match to PyBullet.
         """
         return self._urdf_kinematics.link_positions(q)
@@ -207,7 +215,7 @@ class UR5RobotModel(RobotModel):
             return self._collision_manager.in_collision(q)
         return False
 
-    def distance(self, q1: np.ndarray, q2: np.ndarray) -> np.floating:
+    def distance(self, q1: np.ndarray, q2: np.ndarray) -> float:
         """Compute the distance between two joint configurations.
 
         Args:
@@ -217,4 +225,10 @@ class UR5RobotModel(RobotModel):
         Returns:
             Distance between the two configurations
         """
-        return np.linalg.norm(q1 - q2)
+        a = q1.tolist() if isinstance(q1, np.ndarray) else q1
+        b = q2.tolist() if isinstance(q2, np.ndarray) else q2
+        s = 0.0
+        for x, y in zip(a, b):
+            d = x - y
+            s += d * d
+        return math.sqrt(s)
