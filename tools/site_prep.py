@@ -46,7 +46,13 @@ _LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
 # Badges: the README and chapters show live ones from img.shields.io, Colab and GitHub, which GitHub renders. On the
 # site the same badges are local SVGs made here, so reading a page sends no request to another server (privacy page).
 BADGE_DIR = "assets/badges"
-_REMOTE_IMAGE = re.compile(r"(!\[[^\]]*\]\()(https?://[^)\s]+)(\))|(<img\b[^>]*?\bsrc=\")(https?://[^\"]+)(\")")
+# Every way a page can show an off-site image: Markdown (alt text may hold [brackets], a "title" may follow the URL),
+# a reference-style image's definition, and an HTML src or srcset in either quote style.
+_ALT = r"!\[(?:[^\[\]]|\[[^\]]*\])*\]"
+_MD_IMAGE = re.compile(_ALT + r"\(\s*<?(https?://[^\s)>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)")
+_MD_IMAGE_REF = re.compile(r"!\[((?:[^\[\]]|\[[^\]]*\])*)\](?:\[([^\]]*)\])?")
+_REF_DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*<?(https?://[^\s>]+)>?", re.M)
+_HTML_IMAGE = re.compile(r"<(?:img|source)\b[^>]*?\b(?:src|srcset)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
 _SHIELDS_STATIC = re.compile(r"https://img\.shields\.io/badge/([^?]+)")
 _SHIELDS_COLORS = {"brightgreen": "#4c1", "green": "#97ca00", "yellowgreen": "#a4a61d", "yellow": "#dfb317",
                    "orange": "#fe7d37", "red": "#e05d44", "blue": "#007ec6", "lightgrey": "#9f9f9f", "grey": "#555"}
@@ -179,17 +185,36 @@ def badge_for(url: str, version: str):
 def localize_badges(markdown: str, page_src: str, version: str, badges: dict) -> str:
     """Point every remote badge image at a local copy (added to `badges`: file name -> SVG); refuse any other
     off-site image, since the site must not make a request to another server."""
-    def fix(match):
-        prefix, url, suffix = (match.group(1), match.group(2), match.group(3)) if match.group(1) else \
-            (match.group(4), match.group(5), match.group(6))
+    def local(url: str) -> str:
         badge = badge_for(url, version)
         if badge is None:
             raise ValueError(f"{page_src}: off-site image {url}: make it a local file (or a badge in site_prep.py)")
         name, label, message, color = badge
         badges[name] = badge_svg(label, message, color)
-        return prefix + posixpath.relpath(f"{BADGE_DIR}/{name}", posixpath.dirname(page_src) or ".") + suffix
+        return posixpath.relpath(f"{BADGE_DIR}/{name}", posixpath.dirname(page_src) or ".")
 
-    return _REMOTE_IMAGE.sub(fix, markdown)
+    def swap(match, group):   # the match with its URL (group `group`) replaced by the local copy's path
+        start, end = match.span(group)
+        return match.group(0)[:start - match.start()] + local(match.group(group)) + match.group(0)[end - match.start():]
+
+    markdown = _MD_IMAGE.sub(lambda m: swap(m, 1), markdown)
+    # Reference-style images: only the definitions images use (a reference link to a web page stays a link).
+    image_labels = {(m.group(2) or m.group(1)).strip().lower() for m in _MD_IMAGE_REF.finditer(markdown)
+                    if not markdown.startswith("(", m.end())}
+    markdown = _REF_DEFINITION.sub(lambda m: swap(m, 2) if m.group(1).strip().lower() in image_labels else m.group(0),
+                                   markdown)
+
+    def html_image(match):
+        group = 1 if match.group(1) is not None else 2
+        candidates = [c.strip() for c in match.group(group).split(",")]
+        remote = [c.split()[0] for c in candidates if c.split() and re.match(r"https?://", c.split()[0])]
+        if not remote:
+            return match.group(0)
+        if len(candidates) > 1 or len(candidates[0].split()) > 1:   # a srcset ("a.png 1x, ..."): never a badge
+            raise ValueError(f"{page_src}: off-site image {remote[0]}: make it a local file")
+        return swap(match, group)
+
+    return _HTML_IMAGE.sub(html_image, markdown)
 
 
 def _version(root: Path) -> str:

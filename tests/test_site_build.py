@@ -277,3 +277,24 @@ def test_prepared_pages_reference_no_off_site_image(tmp_path):
             continue
         assert not re.search(r"!\[[^\]]*\]\(https?://|<img\b[^>]*\bsrc=\"https?://", page.read_text()), page
     assert (out / prep.BADGE_DIR / "release.svg").exists()
+
+
+@pytest.mark.parametrize("page", [
+    '![CI](https://img.shields.io/badge/a-b-blue "CI status")',                  # a title after the URL
+    "![a [b] c](https://img.shields.io/badge/a-b-blue)",                           # brackets in the alt text
+    "![lic][l]\n\n[l]: https://img.shields.io/badge/a-b-blue",                     # a reference-style image
+    "![l]\n\n[l]: https://img.shields.io/badge/a-b-blue",                          # a shortcut reference
+    "<img src='https://img.shields.io/badge/a-b-blue' alt='x'>",                   # single quotes
+])
+def test_every_way_of_writing_a_badge_image_gets_the_local_copy(page):
+    out = prep.localize_badges(page, "index.md", "1.3.0", {})
+    assert "https://img.shields.io" not in out and "assets/badges/a-b.svg" in out
+
+
+def test_an_off_site_srcset_fails_and_links_stay_links():
+    with pytest.raises(ValueError, match=r"off-site image https://example\.com/a\.png: "):
+        prep.localize_badges('<picture><source srcset="https://example.com/a.png 1x"><img src="x.png" alt="x">'
+                             "</picture>", "index.md", "1.3.0", {})
+    for page in ("[docs][d]\n\n[d]: https://docs.example.com/page", "[a](https://example.com/x.png)",
+                 "Write `src=\"https://example.com\"` in prose."):
+        assert prep.localize_badges(page, "index.md", "1.3.0", {}) == page
