@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.2.1] - 2026-12-07
+
 The docs site moves to Zensical, the successor of Material for MkDocs, before Material's end of life. Nothing in the course changes, and the site looks the same.
 
 - **Docs site built with Zensical (fixes #66):** the same look, in light and dark, on a phone and on a desktop. Search finds the right page first more often: for 75 % of 20 learner queries, up from 65 %, although two of them now land fourth or lower instead of in the top three. Notebook pages no longer show up in search; each is still in the navigation, one click from its chapter, with its download button. Contributors get `zensical serve`, a live preview that picks up a change about a second after `python tools/site_prep.py`. `python tools/site_pdf.py site` exports the whole course as one PDF (contents, chapters, appendices and notebook outputs, with the math rendered), with no plugin and no TeX install. The site's own JavaScript grows by about 22 kB on a phone, and its page-weight budget moves from 150 to 170 kB to match.
