@@ -1,0 +1,15 @@
+UR5 meshes in this directory are unmodified copies from Universal Robots' official ROS 2 description:
+
+  Repository: https://github.com/UniversalRobots/Universal_Robots_ROS2_Description
+  Release:    4.4.1
+  Commit:     0eb1a861f7772fceb38510d90fa2f98ec668070c
+  Paths:      meshes/ur5/visual/*.dae  -> visual/
+              meshes/ur5/collision/*.stl -> collision/
+  License:    BSD-3-Clause, see LICENSE in this directory (copied from the same commit)
+
+They are used for display only. Collision checking for planning uses the capsule model in
+core/collision_manager.py, not these meshes.
+
+In this repo's UR5 URDF (robots/ur5/ur5.urdf, classic ROS 1 ur_description link frames), each mesh goes
+on its link with an identity origin. The upstream ROS 2 description uses different link frames and
+compensates with the mesh_offset values in its config/ur5/visual_parameters.yaml.

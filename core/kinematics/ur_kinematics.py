@@ -33,6 +33,32 @@ def _unit_interval(value):
     return float(value)
 
 
+def _reachable_pitch(x, z, wrist_offset, upper_arm, forearm, desired):
+    """The pitch closest to ``desired`` that puts the wrist centre within the elbow's reach.
+
+    The wrist centre is (x, z) - wrist_offset*(sin p, cos p). Its squared distance from the
+    shoulder is R^2 + d^2 - 2 d R cos(p - phi), with R, phi the polar form of (x, z), so the
+    pitches it can reach form an interval of |p - phi| around phi. Returns ``desired``
+    itself when it already lies inside; returns it unchanged if nothing is reachable.
+    """
+    radius, d = np.hypot(x, z), wrist_offset
+    if radius == 0 or d == 0:
+        return desired
+    phi = np.arctan2(x, z)
+    near, far = (upper_arm - forearm)**2, (upper_arm + forearm)**2
+    cos_far = (radius*radius + d*d - far) / (2*d*radius)     # cos(p - phi) at full reach
+    cos_near = (radius*radius + d*d - near) / (2*d*radius)   # ... at the folded limit
+    if cos_far > 1 or cos_near < -1:
+        return desired                                        # unreachable for every pitch
+    smallest = np.arccos(min(cos_near, 1.0))                  # |p - phi| bounds
+    largest = np.arccos(max(cos_far, -1.0))
+    offset = (desired - phi + np.pi) % (2*np.pi) - np.pi
+    if smallest <= abs(offset) <= largest:
+        return desired                                        # exactly as given: no roundoff
+    clamped = np.clip(abs(offset), smallest, largest)
+    return phi + (clamped if offset >= 0 else -clamped)
+
+
 class URKinematics:
     """Enumerate distinct finite IK branches for the shared URDF FK model.
 
@@ -67,6 +93,14 @@ class URKinematics:
         self.shoulder_pitch = joints[1].rpy[1]
         self.wrist_pitch = joints[3].rpy[1]
         self._tool_inverse = np.linalg.inv(self.kinematics.tool_transform)
+
+    def _elbow(self, target, pitch):
+        """Wrist-centre position (x, z) in the arm's plane for this pitch, and cos(q3), or
+        None for cos(q3) if the elbow cannot reach it."""
+        planar = target - self.wrist_offset*np.array([np.sin(pitch), 0, np.cos(pitch)])
+        x, z = planar[0], planar[2]
+        a, b = self.upper_arm, self.forearm
+        return x, z, _unit_interval((x*x+z*z-a*a-b*b)/(2*a*b))
 
     def inverse_kinematics(self, pose, wrist_angle=0.0):
         """Return an (N,6) array, or (0,6) when no branch reaches the pose.
@@ -118,13 +152,26 @@ class URKinematics:
                 # division by a tiny sin(q5) near the wrist singularity.
                 pitch_rotation = local_rotation @ _ry(-q6) @ _rz(-q5)
                 pitch = np.arctan2(pitch_rotation[0, 2], pitch_rotation[2, 2])
-                planar = (base_rotation @ position - [0, self.lateral, self.base_height]
-                          - self.wrist_offset*np.array([np.sin(pitch), 0, np.cos(pitch)]))
-                x, z = planar[0], planar[2]
+                target = base_rotation @ position - [0, self.lateral, self.base_height]
                 a, b = self.upper_arm, self.forearm
-                cos3 = _unit_interval((x*x+z*z-a*a-b*b)/(2*a*b))
+                x, z, cos3 = self._elbow(target, pitch)
                 if cos3 is None:
-                    continue
+                    # Near a wrist singularity axes 2, 3, 4 and 6 are (almost) parallel, so
+                    # only pitch + q6 (pitch - q6 at q5 = pi) is well determined; how it
+                    # splits comes from wrist_angle (exactly singular) or from roundoff
+                    # amplified by 1/sin(q5). If the split leaves the wrist centre out of the
+                    # elbow's reach, take the nearest pitch within reach and give the
+                    # difference to q6 (issue #78). The trade is exact only at sin(q5) = 0;
+                    # elsewhere it tilts the tool by about sin(q5) * shift, so a branch that
+                    # would need more than the FK check's 1e-9 is genuinely out of reach.
+                    reachable = _reachable_pitch(target[0], target[2], self.wrist_offset, a, b, pitch)
+                    if reachable == pitch or sin5 * abs(reachable - pitch) > 1e-9:
+                        continue
+                    q6 -= np.sign(np.cos(q5)) * (reachable - pitch)
+                    pitch = reachable
+                    x, z, cos3 = self._elbow(target, pitch)
+                    if cos3 is None:
+                        continue
                 elbow = np.arccos(cos3)
                 for q3 in [elbow, -elbow]:
                     shoulder = np.arctan2(x, z) - np.arctan2(b*np.sin(q3), a+b*np.cos(q3))

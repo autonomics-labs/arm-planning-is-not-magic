@@ -244,6 +244,11 @@ class Cylinder(CollisionShape):
 # ---------------------------------------------------------------------------
 
 
+# Tolerances for segment_segment_distance's degenerate cases, in its own terms:
+_POINT_LENGTH_SQ = 1e-12    # squared length [m^2]: shorter than 1e-6 m counts as a point
+_PARALLEL_SIN_SQ = 1e-12    # sin^2 of the angle: within 1e-6 rad counts as parallel
+
+
 def segment_segment_distance(p1, q1, p2, q2) -> float:
     """Closest distance between segment p1 -> q1 and segment p2 -> q2 (3D points).
 
@@ -252,36 +257,46 @@ def segment_segment_distance(p1, q1, p2, q2) -> float:
     s, and if t falls off its segment, pin t to that end and re-solve s
     (Ericson, "Real-Time Collision Detection", section 5.1.9).
 
-    Plain Python floats on purpose: self-collision only ever asks about a handful of pairs,
-    and for so few, Python arithmetic beats NumPy's per-call overhead (about 4x here).
+    Degenerate cases, each with its own tolerance (see the constants below):
+
+    - A segment shorter than 1 micrometre is treated as a point and projected onto the other
+      segment. That changes the answer by at most its length.
+    - Segments within 1 microradian of parallel have no unique closest pair. Then s = 0 is
+      as good as any (t is clamped and s re-solved below), within length * 1e-6. The test is
+      relative, sin^2(angle) = (a*e - b^2) / (a*e): an absolute test on a*e - b^2 also calls a
+      short segment "parallel" at right angles, which put a 2 um segment touching a 0.5 m one
+      0.5 m away (issue #79).
+
+    Plain Python floats on purpose (pass points as lists or tuples, e.g. rows of
+    ``points.tolist()``): self-collision only ever asks about a handful of pairs, and for so
+    few, Python arithmetic beats NumPy's per-call overhead (about 4x here).
     """
-    p1, q1, p2, q2 = ([float(x) for x in v] for v in (p1, q1, p2, q2))
     d1, d2, r = _sub(q1, p1), _sub(q2, p2), _sub(p1, p2)
     a, e, b = _dot(d1, d1), _dot(d2, d2), _dot(d1, d2)
     c, f = _dot(d1, r), _dot(d2, r)
-    tiny = 1e-12                                     # "zero length" / "parallel" threshold
 
-    if a <= tiny and e <= tiny:                      # both are points
+    if a <= _POINT_LENGTH_SQ and e <= _POINT_LENGTH_SQ:     # both are points
         s = t = 0.0
-    elif a <= tiny:                                  # first is a point: project it
+    elif a <= _POINT_LENGTH_SQ:                             # first is a point: project it
         s, t = 0.0, _clamp01(f / e)
-    elif e <= tiny:                                  # second is a point: project it
+    elif e <= _POINT_LENGTH_SQ:                             # second is a point: project it
         s, t = _clamp01(-c / a), 0.0
     else:
-        denom = a * e - b * b                        # 0 when the segments are parallel
-        s = _clamp01((b * f - c * e) / denom) if denom > tiny else 0.0
+        denom = a * e - b * b                               # = a*e*sin^2(angle)
+        parallel = denom <= _PARALLEL_SIN_SQ * a * e
+        s = 0.0 if parallel else _clamp01((b * f - c * e) / denom)
         t = (b * s + f) / e
         if t < 0.0:
             t, s = 0.0, _clamp01(-c / a)
         elif t > 1.0:
             t, s = 1.0, _clamp01((b - c) / a)
 
-    gap = [r[k] + s * d1[k] - t * d2[k] for k in range(3)]
+    gap = (r[0] + s * d1[0] - t * d2[0], r[1] + s * d1[1] - t * d2[1], r[2] + s * d1[2] - t * d2[2])
     return math.sqrt(_dot(gap, gap))
 
 
 def _sub(u, v):
-    return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]
+    return (u[0] - v[0], u[1] - v[1], u[2] - v[2])
 
 
 def _dot(u, v):
@@ -289,7 +304,7 @@ def _dot(u, v):
 
 
 def _clamp01(x):
-    return min(max(x, 0.0), 1.0)
+    return 0.0 if x < 0.0 else 1.0 if x > 1.0 else x
 
 
 def self_collision_pairs(link_lengths: Sequence[float], radii: Sequence[float]) -> np.ndarray:
@@ -314,6 +329,21 @@ def self_collision_pairs(link_lengths: Sequence[float], radii: Sequence[float]) 
         return j == i + 2 and link_lengths[i + 1] <= radii[i] + radii[j]
 
     return np.array([(i, j) for i in range(n) for j in range(i + 1, n) if not always_touch(i, j)])
+
+
+def _capsule_boxes(points, radii):
+    """Axis-aligned box (lo, hi) around each capsule points[k] -> points[k + 1], radius radii[k]."""
+    boxes = []
+    for (ax, ay, az), (bx, by, bz), r in zip(points, points[1:], radii):
+        boxes.append(((min(ax, bx) - r, min(ay, by) - r, min(az, bz) - r),
+                      (max(ax, bx) + r, max(ay, by) + r, max(az, bz) + r)))
+    return boxes
+
+
+def _boxes_overlap(lo1, hi1, lo2, hi2) -> bool:
+    """True if two axis-aligned boxes overlap (touching counts)."""
+    return (lo1[0] <= hi2[0] and lo2[0] <= hi1[0] and lo1[1] <= hi2[1] and lo2[1] <= hi1[1]
+            and lo1[2] <= hi2[2] and lo2[2] <= hi1[2])
 
 
 # ---------------------------------------------------------------------------
@@ -363,6 +393,7 @@ class ShapeCollisionManager(CollisionManager):
         home = np.asarray(robot_model.link_positions(np.zeros(robot_model.dof())), dtype=float)
         lengths = np.linalg.norm(np.diff(home, axis=0), axis=1)
         self._self_pairs = self_collision_pairs(lengths, self.link_radii)
+        self._self_pairs_list = self._self_pairs.tolist()      # Python ints: fast to loop over
         self.collision_log = deque(maxlen=log_size)
 
     @property
@@ -387,40 +418,43 @@ class ShapeCollisionManager(CollisionManager):
         #   broadphase  - compare cheap axis-aligned bounding boxes, drop pairs that are far apart;
         #   narrowphase - compute exact distances only for the pairs that survive.
         # Most configurations a planner tries are nowhere near most obstacles, so the
-        # broadphase does nearly all the work.
-        cap_lo = np.minimum(p1, p2) - radii[:, None]               # (K, 3) capsule boxes
-        cap_hi = np.maximum(p1, p2) + radii[:, None]
+        # broadphase does nearly all the work. It compares a handful of tiny boxes, and for
+        # that little arithmetic NumPy's per-call overhead costs more than the math itself,
+        # so the boxes are plain Python floats; the narrowphase stays vectorized.
+        corners, r = points.tolist(), radii.tolist()
+        caps = _capsule_boxes(corners, r)                          # caps[k] = (lo, hi)
 
         # Floor: a capsule's lowest point is its lower endpoint minus its radius. Skip the
         # base and shoulder capsules (0 and 1): their height is fixed, they sit on the table.
         if self.floor_z is not None:
-            below = np.flatnonzero(cap_lo[2:, 2] < self.floor_z)
-            if below.size:
-                k = 2 + below[0]
-                return self._hit(q, p1[k], p2[k], radii[k], "floor")
+            for k in range(2, len(caps)):
+                if caps[k][0][2] < self.floor_z:
+                    return self._hit(q, p1[k], p2[k], radii[k], "floor")
 
-        # Obstacles. Broadphase: which shapes' boxes overlap any capsule's box?
-        if self.shapes:
-            bounds = np.array([shape.bounds() for shape in self.shapes])          # (S, 2, 3)
-            overlap = np.all((bounds[:, None, 0] <= cap_hi) & (cap_lo <= bounds[:, None, 1]),
-                             axis=-1)                                             # (S, K)
-            # Narrowphase: exact distances, one vectorized call per shape type.
-            by_type = {}
-            for shape, near in zip(self.shapes, overlap.any(axis=1)):
-                if near:
-                    by_type.setdefault(type(shape), []).append(shape)
-            for shape_type, group in by_type.items():
-                touching = shape_type.segment_distances(group, p1, p2, radii.max()) <= radii
-                if touching.any():
-                    s, k = np.argwhere(touching)[0]
-                    return self._hit(q, p1[k], p2[k], radii[k], group[s].get_type())
+        # Obstacles. Broadphase: which capsules' boxes overlap each shape's box?
+        by_type = {}                        # shape type -> (shapes near the arm, their capsules)
+        for shape in self.shapes:
+            lo, hi = (np.asarray(corner, dtype=float).tolist() for corner in shape.bounds())
+            near = [k for k, (c_lo, c_hi) in enumerate(caps) if _boxes_overlap(lo, hi, c_lo, c_hi)]
+            if near:
+                group, capsules = by_type.setdefault(type(shape), ([], set()))
+                group.append(shape)
+                capsules.update(near)
+        # Narrowphase: exact distances, one vectorized call per shape type, for only the
+        # capsules some shape of that type came near.
+        for shape_type, (group, capsules) in by_type.items():
+            ks = sorted(capsules)
+            touching = shape_type.segment_distances(group, p1[ks], p2[ks], radii[ks].max()) <= radii[ks]
+            if touching.any():
+                s, j = np.argwhere(touching)[0]
+                k = ks[j]
+                return self._hit(q, p1[k], p2[k], radii[k], group[s].get_type())
 
         # Self: capsule pairs that are not neighbours. Same broadphase, then exact distance.
         if self.self_collision:
-            i, j = self._self_pairs[:, 0], self._self_pairs[:, 1]
-            near = np.all((cap_lo[i] <= cap_hi[j]) & (cap_lo[j] <= cap_hi[i]), axis=1)
-            for a, b in zip(i[near], j[near]):
-                if segment_segment_distance(p1[a], p2[a], p1[b], p2[b]) <= radii[a] + radii[b]:
+            for a, b in self._self_pairs_list:
+                if _boxes_overlap(*caps[a], *caps[b]) and segment_segment_distance(
+                        corners[a], corners[a + 1], corners[b], corners[b + 1]) <= r[a] + r[b]:
                     return self._hit(q, p1[a], p2[a], radii[a], "self")
 
         return False
