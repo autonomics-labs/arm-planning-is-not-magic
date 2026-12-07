@@ -35,6 +35,10 @@ except ImportError:
     YOURDFPY_AVAILABLE = False
 
 
+# Max joint-space distance [rad] between forward-kinematics samples of a drawn tool path.
+TOOL_PATH_STEP = 0.02
+
+
 def _rgba_to_hex(rgba: List[float]) -> int:
     """Convert [r, g, b, a] floats (0-1) to packed RGB integer for meshcat."""
     r = int(min(1.0, max(0.0, rgba[0])) * 255)
@@ -289,12 +293,33 @@ class MeshcatVisualizer:
                     time.sleep(sleep_time)
                 last_frame = time.time()
 
+    def tool_path(
+        self,
+        configs: np.ndarray,
+        fk_func: Optional[Callable] = None,
+        max_step: float = TOOL_PATH_STEP,
+    ) -> np.ndarray:
+        """End-effector positions along the motion through `configs`, shape (M, 3).
+
+        Between two configurations the arm moves in a straight line in JOINT space, which is
+        a curve in Cartesian space. Joining the waypoints' end-effector positions with straight
+        lines would draw a path the tool never takes, one that can cut straight through an
+        obstacle the arm actually goes around. So every joint-space segment is sampled at most
+        `max_step` radians apart and each sample goes through forward kinematics.
+        """
+        configs = np.asarray(configs, dtype=float)
+        dense = [configs[0]]
+        for a, b in zip(configs[:-1], configs[1:]):
+            n = max(1, int(np.ceil(np.linalg.norm(b - a) / max_step)))
+            dense.extend(a + (b - a) * (k / n) for k in range(1, n + 1))
+        return np.array(self._compute_ee_positions(np.array(dense), fk_func))
+
     def _compute_ee_positions(
         self,
         path: np.ndarray,
         fk_func: Optional[Callable],
     ) -> List[np.ndarray]:
-        """Compute EE world positions for each waypoint in path."""
+        """Compute EE world positions for each configuration in path (no interpolation)."""
         positions = []
         for q in path:
             if fk_func is not None:
@@ -310,8 +335,7 @@ class MeshcatVisualizer:
                         f"(not wrapped in a tuple)."
                     )
             else:
-                self.set_joint_positions(q)
-                pos = self._last_ee_pos.copy()
+                pos = self._fk.link_transforms(q)["ee_link"][:3, 3].copy()
             positions.append(pos)
         return positions
 
@@ -326,15 +350,15 @@ class MeshcatVisualizer:
         waypoint_size: float = 0.015,
         lifetime: float = 0,  # not supported by meshcat; reserved for API compatibility
     ) -> List[str]:
-        """Visualize a planned path as a 3D EE trajectory line."""
+        """Draw the path the tool really takes (see tool_path), with markers at the waypoints."""
         self.clear_path()
         if len(path) < 2:
             return []
 
-        ee_positions = self._compute_ee_positions(path, fk_func)
+        ee_positions = self._compute_ee_positions(path, fk_func)   # markers: the real waypoints
 
         hex_line = _rgba_to_hex([*color, 1.0])
-        pts = np.array(ee_positions).T.astype(np.float32)
+        pts = self.tool_path(path, fk_func).T.astype(np.float32)   # line: the real tool path
         line_mat = g.LineBasicMaterial(color=hex_line, linewidth=int(line_width))
         self._viz["path/line"].set_object(g.Line(g.PointsGeometry(pts), line_mat))
         created = ["path/line"]
@@ -502,7 +526,7 @@ class MeshcatVisualizer:
             if not np.array_equal(sampled[-1], traj[-1]):
                 sampled = np.vstack([sampled, traj[-1]])
 
-            ee_positions = self._compute_ee_positions(sampled, fk_func)
+            ee_positions = list(self.tool_path(sampled, fk_func))
             hex_color = _rgba_to_hex(list(color) + [1.0])
             pts = np.array(ee_positions).T.astype(np.float32)
             line_path = f"path/{name}/line"

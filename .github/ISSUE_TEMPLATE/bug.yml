@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! Install problems? Check [docs/00_setup.md](https://github.com/sshaizkhan/arm-planning-is-not-magic/blob/master/docs/00_setup.md) first.
+        Thanks for reporting! Install problems? Check [docs/00_setup.md](https://github.com/autonomics-labs/arm-planning-is-not-magic/blob/master/docs/00_setup.md) first.
   - type: textarea
     id: what-happened
     attributes:
@@ -17,7 +17,7 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: The exact commands or code, e.g. `python demos/03_compare_planners.py`.
+      description: The exact commands or code, e.g. `python demos/05_compare_planners.py`.
       render: shell
     validations:
       required: true

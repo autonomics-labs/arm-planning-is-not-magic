@@ -9,7 +9,7 @@ help:
 	@echo "  down     - Stop the container"
 	@echo "  clean    - Remove containers, volumes and the image"
 	@echo "  rebuild  - Clean, then build from scratch"
-	@echo "  demo     - Run demos 01 and 03 in the running container"
+	@echo "  demo     - Run demos 07_plan_and_time and 05_compare_planners in the container"
 	@echo "  test     - Run the full test suite (including OMPL) in the running container"
 
 build:
@@ -31,8 +31,8 @@ clean:
 rebuild: clean build
 
 demo:
-	docker compose exec arm-planning python3 demos/01_plan_and_time.py
-	docker compose exec arm-planning python3 demos/03_compare_planners.py --parameterizer toppra
+	docker compose exec arm-planning python3 demos/07_plan_and_time.py
+	docker compose exec arm-planning python3 demos/05_compare_planners.py --parameterizer toppra
 
 test:
 	docker compose exec arm-planning pytest tests/

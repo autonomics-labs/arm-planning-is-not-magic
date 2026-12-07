@@ -1,0 +1,278 @@
+# Path vs Trajectory (Where Time Finally Enters)
+
+> A robot does **not** execute a path.
+> It executes a **trajectory**.
+
+## At a glance
+
+- You will **explain** the difference between a geometric path q(s) and a timed trajectory q(t), and why planners only produce the first.
+- You will **compute** the fastest rest-to-rest motion along a straight line under velocity and acceleration limits.
+- You will **predict** why doubling the speed limit does not halve the execution time, and why waypoints must not be used as stops.
+- **Time:** ~20 min reading + ~15 min demos and exercises. **Prerequisites:** [06 Path Smoothing](06_path_smoothing.md).
+
+This document explains the critical distinction between a **geometric path** and a **time-parameterized trajectory**, and why confusing the two leads to broken robots, violated limits, and unsafe motion.
+
+---
+
+## 1. What a Planner Actually Outputs
+
+Sampling-based planners (RRT, PRM, etc., chapter 05), even after smoothing (chapter 06), output:
+
+* A sequence of configurations
+* Connected by straight-line segments in C-space
+
+Formally, this is a **path**:
+
+$$q(s), \quad s \in [0, 1]$$
+
+Where:
+
+* $s$ is a *path parameter*
+* $s$ is **not time**
+
+> This distinction is everything.
+
+---
+
+## 2. Definition: Geometric Path
+
+A **path** is:
+
+* A curve in configuration space
+* Collision-free
+* Independent of time
+
+Properties:
+
+* Has length
+* Has curvature
+* Has no velocity
+* Has no acceleration
+
+Visual intuition:
+
+```
+q2 ↑
+   |        ______
+   |   ____/      \
+   |__/             \
+   |__________________→ q1
+        s ∈ [0,1]
+```
+
+The planner’s job ends here.
+
+---
+
+## 3. Definition: Trajectory
+
+A **trajectory** is:
+
+$$q(t), \quad t \in [0, T]$$
+
+Where:
+
+* Time is explicit
+* Motion constraints apply
+
+A trajectory must satisfy:
+
+* Velocity limits: $|\dot{q}| \le \dot{q}_{max}$
+* Acceleration limits: $|\ddot{q}| \le \ddot{q}_{max}$
+* Sometimes jerk limits
+
+> Trajectories are *physical*. Paths are *geometric*.
+
+---
+
+## 4. The Missing Link: Time Parameterization
+
+To go from path → trajectory, we introduce:
+
+$$s = s(t)$$
+
+Then:
+
+$$q(t) = q(s(t))$$
+
+This is called **path parameterization**.
+
+The entire problem now becomes:
+
+> How fast can we move along the path *without violating limits*?
+
+![Left: joint angles of the base, shoulder and elbow plotted against the path parameter s from 0 to 1, with no time axis at all. Right: the base joint plotted against time for two timings of that same path, a fast one finishing in 2.81 s and a conservative one in 4.62 s.](figures/07_path_vs_trajectory.png)
+*What to notice: the left plot is the whole path, and it never says when. The right plot shows two different trajectories built from one path; the curves differ only in how fast s advances.*
+
+---
+
+## 5. Why “Just Scale the Speed” Is Wrong
+
+A common intuition:
+
+> “If the robot moves too fast, just reduce the speed.”
+
+This fails because:
+
+* Different joints move different amounts
+* Velocity limits couple through the Jacobian
+* Acceleration depends on curvature of the path
+
+### Counterexample
+
+* A sharp bend in joint space
+* Even slow motion can violate acceleration limits
+
+Speed scaling is **not constraint-aware**.
+
+---
+
+## 6. Waypoints Do Not Equal Time
+
+A common misconception:
+
+> “If I have 50 waypoints and set speed to 50%, motion slows down.”
+
+Reality:
+
+* Waypoints define geometry
+* Controllers interpolate internally
+* Timing is applied *after* interpolation
+
+Increasing speed does **not**:
+
+* Remove waypoints
+* Change path topology
+
+> Waypoints are not a timing mechanism.
+
+The converse trap is just as real: a time parameterizer that treats every waypoint as a place to **stop** turns waypoint count straight into execution time. In this repo, `ToppraTimeParameterizer` therefore times the waypoints as one continuous curve by default and stops at each waypoint only if you ask for `mode="stop_at_waypoints"` (see [TOPP-RA, section 12](08_toppra.md)).
+
+---
+
+## 7. Path Derivatives and Constraints
+
+Given a path $q(s)$:
+
+$$\dot{q} = q'(s) \cdot \dot{s}$$
+
+$$\ddot{q} = q''(s) \cdot \dot{s}^2 + q'(s) \cdot \ddot{s}$$
+
+Joint limits impose constraints on $\dot{s}$ and $\ddot{s}$.
+
+This turns timing into a **1D constrained optimization problem**.
+
+---
+
+## 8. Time-Optimal Path Parameterization (TOPP)
+
+Given:
+
+* A fixed path
+* Velocity and acceleration limits
+
+Find:
+
+> The fastest valid $s(t)$
+
+This is the **TOPP problem**.
+
+Key insight:
+
+* Geometry first
+* Timing second
+
+---
+
+## 9. Why This Separation Is Intentional
+
+Separating planning and timing:
+
+* Simplifies planners
+* Enables reuse of paths
+* Allows swapping timing algorithms
+
+This is why:
+
+* OMPL ignores dynamics
+* TOPP-RA exists
+* Ruckig exists
+
+Each layer solves one problem well.
+
+---
+
+## 10. What Path Parameterization Does *Not* Do
+
+Path parameterization:
+
+* ❌ Does not change the path
+* ❌ Does not fix collisions
+* ❌ Does not optimize geometry
+
+If the path is bad:
+
+* Timing cannot save it
+
+---
+
+## 11. Takeaway (Critical Insight)
+
+> Motion planning is a **two-stage problem**:
+>
+> 1. Find a collision-free path
+> 2. Time-parameterize it safely
+
+Confusing these stages causes:
+
+* Violated limits
+* Jerky motion
+* Unstable control
+
+---
+
+## 12. What Comes Next
+
+Now we are finally ready for the math.
+
+The next question:
+
+> How do we compute the *best possible* timing along a path?
+
+---
+
+## Run it
+
+```bash
+python demos/07_plan_and_time.py      # plan -> smooth -> time, in one table (seeded, same numbers every run)
+python demos/07_trajectory_plots.py   # a matplotlib tour: joint profiles, limits, phase portrait, 3D path
+```
+
+`07_trajectory_plots.py` opens one window at a time; close each to see the next (or add `--headless` to skip them).
+
+> [!TIP]
+> **Break it.** "Just make it faster" and "the waypoints are where it stops" are both wrong. Demo 07 lets you test each with one flag.
+>
+> 1. **Change:** double the speed limit. **Predict:** twice the speed limit, half the time? **Then run:** `python demos/07_plan_and_time.py --v-max 2` **You should see:** the smoothed path go from `6.10 s` to only `4.56 s`, about 25 % faster, not 50 %. The acceleration ramps and the curvature in the bends don't care about `v_max`. Even `--v-max 100` only reaches `4.49 s`.
+> 2. **Change:** make TOPP-RA stop at every waypoint. **Predict:** which row suffers most: the 8-waypoint raw path or the 100-sample smoothed path? **Then run:** `python demos/07_plan_and_time.py --mode stop_at_waypoints` **You should see:** the smoothed path jump from `6.10 s` to `30.32 s` (100 stops), while the raw path barely changes (`15.94 s` to `16.22 s`): its corners are so sharp that the robot nearly stops there anyway.
+
+## Check yourself
+
+```bash
+python -m exercises check 07      # rest_to_rest_duration(): the bang-coast-bang time TOPP-RA computes
+python -m exercises challenge     # "fastest-trajectory": time a path faster than par, within the limits
+```
+
+## Exercises
+
+1. **Velocity limits at the extreme.** Run `python demos/07_plan_and_time.py --v-max 100` (100 rad/s, far beyond any real robot). Does the trajectory duration decrease significantly compared to realistic limits? Where does the bottleneck shift when velocity is unconstrained? Look at the acceleration profile to find out.
+
+2. **Why linear interpolation fails.** Suppose you have `q_start` and `q_goal` and you naively compute velocity as `v = (q_goal - q_start) / T` for some chosen duration `T`. Give a concrete counterexample with numbers: choose a `q_start`, `q_goal`, and `T` such that this velocity violates the UR5's acceleration limits at the start of motion, even though the average velocity is within bounds.
+
+3. **Can time-parameterization make a safe path unsafe?** Section 10 states that path parameterization does not fix collisions. But could it introduce a new collision? Describe the conditions under which a path that is collision-free at the planner's check resolution becomes unsafe after time parameterization is applied and a real controller executes it. (Hint: think about controller interpolation between sparse waypoints, and about the curve the default TOPP-RA mode fits through them. How far may it stray? Look up `max_deviation`.)
+
+4. **Path parameter vs time.** Write a short Python snippet that takes a 10-waypoint path and computes `s` (arc-length parameterization, normalized to [0,1]) for each waypoint. Then plot `q[joint_0]` against `s` and against waypoint index. Why do these two plots look different, and which one is more meaningful as input to TOPP-RA?
+
+---
+
+**Previous:** [06 Path smoothing](06_path_smoothing.md) · **Next:** [08 TOPP-RA](08_toppra.md)

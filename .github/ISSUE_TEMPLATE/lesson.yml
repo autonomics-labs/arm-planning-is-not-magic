@@ -7,7 +7,7 @@ body:
     attributes:
       label: Which lesson?
       description: Chapter, notebook or demo, plus the section if you can.
-      placeholder: "docs/04_sampling_based_planning.md, section 3"
+      placeholder: "docs/05_sampling_based_planning.md, section 3"
     validations:
       required: true
   - type: dropdown

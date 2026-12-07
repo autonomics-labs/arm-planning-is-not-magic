@@ -46,13 +46,13 @@ Once inside the container:
 
 ```bash
 # Run a demo
-python3 demos/01_plan_and_time.py
+python3 demos/07_plan_and_time.py
 
 # Run planner comparison
-python3 demos/03_compare_planners.py --parameterizer toppra
+python3 demos/05_compare_planners.py --parameterizer toppra
 
 # Run collision demo
-python3 demos/04_collision_demo.py
+python3 demos/04_collision_checking.py
 ```
 
 ## Development Workflow

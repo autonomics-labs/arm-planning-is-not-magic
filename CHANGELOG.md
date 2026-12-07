@@ -4,8 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [0.9.0] - 2026-12-07
+
+- One numbered course: chapter N is `docs/NN_*` plus its notebook and demos. Docs, notebooks and demos are renamed to match (`demos/00_start_here.py` is the entry point; appendices `A1`/`A2`, with the `seidel` typo fixed), and every link, Colab badge, test path and the README course map follow the new names (#38)
+- New chapter 02, forward kinematics: homogeneous transforms along the real URDF chain, the geometric Jacobian, manipulability and singularities, with a notebook and tests (#38)
+- Course figures in `docs/figures/` are regenerated deterministically from the real code by `tools/make_figures.py`; a CI `figures` job runs `--check` so they can't drift (#38)
+- Every chapter follows one shape: "At a glance", figures with alt text, "Run it" (Colab badge and verified demo commands), "Break it" experiments with measured results, "Check yourself", exercises, and Previous/Next links (#38, #39)
+- Auto-checked exercises for chapters 01 to 09 (`python -m exercises check NN`, or pytest) with fix-it hints and untouched stubs reported as "waiting"; reference solutions in `exercises/solutions/`; three scored challenges against par (`python -m exercises challenge`: fewest collision checks, shortest path, fastest trajectory within limits); a CI `exercises` job proves the solutions pass (#39)
+- Add `demos/10_tracking_controller.py` for chapter 10: a 1 kHz joint-space PD + feedforward controller tracking a TOPP-RA trajectory, with `--no-feedforward`, `--waypoint-dt` and `--latency` flags showing how execution degrades a perfect plan (#38, #39)
+- Demos 07 and 09 print the numbers their chapters quote: demo 07 runs plan, smooth and time on a seeded scene with `--mode`, `--shortcut-iterations` and `--v-max` flags; demo 09 times one path with TOPP-RA (smooth and stop) and Ruckig, with `--j-max` and `--a-max` flags; demo 07's plot tour shortcuts first, so its TOPP-RA vs Ruckig comparison is fair
+- `ToppraTimeParameterizer` documents that limits hold exactly at TOPP-RA gridpoints and can overshoot about 6 % between them on sharp corners
+- Docs and metadata point at the new home, `autonomics-labs/arm-planning-is-not-magic`
 - Add a Sponsor button (`.github/FUNDING.yml`) for the autonomics-labs and sshaizkhan GitHub Sponsors listings
 - Issue chooser sends questions to Discussions Q&A (blank issues off); release-check is covered by a test showing Dependabot PRs (no box, no version change) pass as `none`; the 0.7.0 section now lists all of that round's changes (#36, #41, #42, #43); Dependabot no longer proposes Ubuntu base-image bumps (upgraded by hand, LTS to LTS)
+- Update pre-commit-hooks to v6.0.0 (#64)
 
 
 ## [0.8.0] - 2026-12-07

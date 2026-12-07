@@ -28,16 +28,16 @@ Inside the container:
 
 ```bash
 # Basic planning demo
-python3 demos/01_plan_and_time.py
+python3 demos/07_plan_and_time.py
 
 # Compare planners
-python3 demos/03_compare_planners.py --parameterizer toppra
+python3 demos/05_compare_planners.py --parameterizer toppra
 
 # Collision demo
-python3 demos/04_collision_demo.py
+python3 demos/04_collision_checking.py
 ```
 
-Or from the `docker/` directory on the host: `make demo` runs demos 01 and 03, and `make test` runs the test suite.
+Or from the `docker/` directory on the host: `make demo` runs demos 07_plan_and_time and 05_compare_planners, and `make test` runs the test suite.
 
 ## Stop Container
 

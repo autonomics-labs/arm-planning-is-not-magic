@@ -1,0 +1,73 @@
+"""Tests for deterministic course figure generation (tools/make_figures.py)."""
+
+import importlib.util
+import os
+from pathlib import Path
+
+import matplotlib
+import matplotlib.image
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_make_figures():
+    spec = importlib.util.spec_from_file_location("make_figures", ROOT / "tools" / "make_figures.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _in_reference_env() -> bool:
+    """True when running on the matplotlib/numpy stack that generated docs/figures/*.png.
+
+    Exact pixel equality across matplotlib/numpy/font stacks is fragile (for example,
+    Python 3.10 + matplotlib < 3.11 or Docker's numpy<2 stack render contours and tight
+    bboxes slightly differently). The dedicated ``figures`` CI job runs
+    ``tools/make_figures.py --check`` in the pinned reference environment and serves
+    as the authoritative freshness gate.
+    """
+    if os.environ.get("ARM_CHECK_FIGURES_PIXELS") == "1":
+        return True
+    mp_ver = tuple(int(p) for p in matplotlib.__version__.split(".")[:2])
+    np_major = int(np.__version__.split(".")[0])
+    return (3, 11) <= mp_ver < (3, 12) and np_major == 2
+
+
+def test_all_committed_figures_exist_and_match_generator(tmp_path):
+    """Verify every figure exists, builds cleanly, and matches pixels in reference envs."""
+    mod = _load_make_figures()
+    check_pixels = _in_reference_env()
+    for filename, builder in mod.FIGURES.values():
+        committed = mod.DEFAULT_OUT_DIR / filename
+        assert committed.exists(), f"Missing committed figure {committed}"
+        fresh = tmp_path / filename
+        builder(fresh)
+        assert fresh.exists() and fresh.stat().st_size > 0
+
+        img_a = matplotlib.image.imread(committed)
+        img_b = matplotlib.image.imread(fresh)
+        assert img_a.shape[2:] == img_b.shape[2:], f"Channel mismatch for {filename}"
+        assert abs(img_a.shape[0] - img_b.shape[0]) <= 32 and abs(img_a.shape[1] - img_b.shape[1]) <= 32, (
+            f"Unexpected image dimensions for {filename}: {img_b.shape} vs {img_a.shape}"
+        )
+        if check_pixels:
+            assert mod._images_match(committed, fresh), f"Figure {filename} is stale — rerun tools/make_figures.py"
+
+
+def test_make_figures_check_passes_and_detects_drift(tmp_path, monkeypatch):
+    """--check returns 0 on fresh outputs and 1 when a figure is missing or corrupted."""
+    mod = _load_make_figures()
+    sample_key = "01"
+    filename, builder = mod.FIGURES[sample_key]
+    out_file = tmp_path / filename
+    builder(out_file)
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["make_figures.py", "--out-dir", str(tmp_path), "--only", sample_key, "--check"],
+    )
+    assert mod.main() == 0
+
+    out_file.unlink()
+    assert mod.main() == 1

@@ -432,7 +432,7 @@ def test_doc06_timing_example_prints_what_the_doc_says():
     import re
     from pathlib import Path
 
-    doc = (Path(__file__).resolve().parents[1] / "docs" / "06_toppra.md").read_text()
+    doc = (Path(__file__).resolve().parents[1] / "docs" / "08_toppra.md").read_text()
     section = doc.split("## 12. In This Repo")[1]
     code = re.search(r"```python\n(.*?)```", section, re.S).group(1)
     expected = re.search(r"```text\n(.*?)```", section, re.S).group(1)

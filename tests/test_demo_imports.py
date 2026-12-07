@@ -102,18 +102,19 @@ def _import_demo(module_name: str):
 
 
 # ---------------------------------------------------------------------------
-# Demo list (Meshcat standardized — PyBullet demos 06/07 deleted)
+# Demo list (Meshcat standardized; the PyBullet demos were deleted)
 # ---------------------------------------------------------------------------
 
-DEMOS = [
-    "demos.01_plan_and_time",
-    "demos.02_toppra_vs_ruckig",
-    "demos.03_compare_planners",
-    "demos.04_collision_demo",
-    "demos.05_visualization_demo",
-    "demos.08_meshcat_visualization",
-    "demos.09_meshcat_collision_planning",
-    "demos.10_meshcat_multi_planner",
+DEMOS = [  # in chapter order
+    "demos.00_start_here",
+    "demos.03_ik_goal_meshcat",
+    "demos.04_collision_checking",
+    "demos.05_compare_planners",
+    "demos.05_planners_meshcat",
+    "demos.07_plan_and_time",
+    "demos.07_trajectory_plots",
+    "demos.09_toppra_vs_ruckig",
+    "demos.10_tracking_controller",
 ]
 
 
@@ -148,9 +149,9 @@ def test_no_duplicated_demo_helpers(demo):
 @pytest.mark.parametrize(
     "module_name",
     [
-        "demos.08_meshcat_visualization",
-        "demos.09_meshcat_collision_planning",
-        "demos.10_meshcat_multi_planner",
+        "demos.03_ik_goal_meshcat",
+        "demos.00_start_here",
+        "demos.05_planners_meshcat",
     ],
 )
 def test_scene_collision_shapes_equal_drawn_shapes(module_name):
@@ -191,14 +192,14 @@ def test_scene_collision_shapes_equal_drawn_shapes(module_name):
 
 @pytest.mark.ompl
 def test_demo08_obstacles_wired_and_collision_free():
-    """Demo 08 drawn obstacles must match its collision shapes and yield a valid path."""
+    """Demo 03 (IK goal) drawn obstacles must match its collision shapes and yield a valid path."""
     from core.path_smoothing import smooth_path
     from core.pose_utils import IKSolver
     from core.robot_model import UR5RobotModel
     from core.state_space import JointStateSpace
     from planners import OMPLPlanner
 
-    mod = _import_demo("demos.08_meshcat_visualization")
+    mod = _import_demo("demos.03_ik_goal_meshcat")
     shapes = mod.SCENE.collision_shapes
     assert any(isinstance(s, Box) for s in shapes)
     assert any(isinstance(s, Sphere) for s in shapes)
@@ -229,12 +230,12 @@ def test_demo08_obstacles_wired_and_collision_free():
 @pytest.mark.parametrize(
     "module_name",
     [
-        "demos.09_meshcat_collision_planning",
-        "demos.10_meshcat_multi_planner",
+        "demos.00_start_here",
+        "demos.05_planners_meshcat",
     ],
 )
 def test_meshcat_demos_use_dynamic_visualizer_url(module_name):
-    """Demos 09 and 10 must print viz.url rather than a hard-coded localhost:7000 URL."""
+    """Demos 00_start_here and 05_planners_meshcat must print viz.url rather than a hard-coded localhost:7000 URL."""
     mod = _import_demo(module_name)
     src = inspect.getsource(mod.main)
     assert "viz.url" in src

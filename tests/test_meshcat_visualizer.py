@@ -326,3 +326,51 @@ def test_real_meshcat_server_terminates_on_sigint():
         time.sleep(0.05)
     with pytest.raises(ProcessLookupError):
         os.kill(server_pid, 0)
+
+
+# ---------------------------------------------------------------------------
+# The drawn path must be the path the tool really takes (lead review of PR #65)
+# ---------------------------------------------------------------------------
+
+def _ur5_fk():
+    from core.robot_model import UR5RobotModel
+    fk = UR5RobotModel().kinematics
+    return lambda q: (fk.forward_kinematics(q)[:3, 3], None)
+
+
+def test_tool_path_of_two_waypoints_is_dense_and_exact(mock_viz):
+    """Between two waypoints the arm moves straight in JOINT space, a curve in Cartesian space.
+    The drawn line must sample that curve: many points, each the FK of an interpolated config."""
+    from visualization.meshcat_visualizer import TOOL_PATH_STEP
+
+    viz, _ = mock_viz
+    fk = _ur5_fk()
+    a = np.array([0.0, -1.57, 1.57, -1.57, -1.57, 0.0])
+    b = np.array([1.57, -1.2, 1.2, -1.0, -1.2, 0.5])
+    points = viz.tool_path(np.array([a, b]), fk_func=fk)
+
+    n = int(np.ceil(np.linalg.norm(b - a) / TOOL_PATH_STEP))
+    assert len(points) == n + 1 and n >= 50
+    for k, point in enumerate(points):
+        np.testing.assert_allclose(point, fk(a + (b - a) * k / n)[0], atol=1e-12)
+    # The straight Cartesian chord between the end points is NOT the tool path: it misses the
+    # middle of the swing by many centimetres.
+    chord_mid = (fk(a)[0] + fk(b)[0]) / 2
+    assert np.linalg.norm(points[n // 2] - chord_mid) > 0.05
+
+
+def test_visualize_path_draws_the_dense_tool_path_and_marks_real_waypoints(mock_viz):
+    viz, mock_server = mock_viz
+    fk = _ur5_fk()
+    path = np.array([[0.0, -1.57, 1.57, -1.57, -1.57, 0.0],
+                     [0.8, -1.2, 1.2, -1.0, -1.2, 0.5],
+                     [1.57, -1.57, 1.57, -1.57, -1.57, 0.0]])
+    viz.visualize_path(path, fk_func=fk, show_waypoints=True)
+
+    line_calls = [c for c in mock_server.__getitem__.return_value.set_object.call_args_list
+                  if type(c.args[0]).__name__ == "Line"]
+    drawn = line_calls[-1].args[0].geometry.position.T              # (M, 3) points sent to meshcat
+    np.testing.assert_allclose(drawn, viz.tool_path(path, fk_func=fk), atol=1e-6)
+    assert len(drawn) > 10 * len(path)
+    waypoint_markers = [p for p in viz._path_object_paths if p.startswith("path/waypoints/")]
+    assert len(waypoint_markers) == len(path)

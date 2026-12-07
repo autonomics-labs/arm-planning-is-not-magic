@@ -1,0 +1,755 @@
+#!/usr/bin/env python3
+"""
+Regenerate all course figures deterministically from the real repository code.
+
+Usage:
+    python tools/make_figures.py             # write PNGs to docs/figures/
+    python tools/make_figures.py --check     # exit non-zero if any figure is missing or drifted
+    python tools/make_figures.py --only 01 05
+"""
+
+import argparse
+import hashlib
+import os
+import sys
+import tempfile
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+# Ensure repo root is importable when invoked as `python tools/make_figures.py`.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+os.environ.setdefault("MPLCONFIGDIR", tempfile.gettempdir())
+
+import matplotlib  # noqa: E402
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+
+from core.collision_manager import Box, ShapeCollisionManager, Sphere  # noqa: E402
+from core.kinematics.ur_kinematics import URKinematics  # noqa: E402
+from core.path_smoothing import shortcut_smoothing, smooth_path  # noqa: E402
+from core.robot_model import UR5RobotModel  # noqa: E402
+from core.state_space import JointStateSpace  # noqa: E402
+from parameterization.ruckig_parameterization import RuckigTimeParameterizer  # noqa: E402
+from parameterization.toppra_parameterization import ToppraTimeParameterizer  # noqa: E402
+from planners.scratch import prm, rrt, rrt_connect, rrt_star  # noqa: E402
+
+DEFAULT_OUT_DIR = ROOT / "docs" / "figures"
+SAVEFIG_KW = {
+    "dpi": 150,
+    "bbox_inches": "tight",
+    "facecolor": "white",
+    "metadata": {"Software": "arm-planning-is-not-magic"},
+}
+
+plt.rcParams.update({
+    "font.family": "DejaVu Sans",
+    "font.size": 9.5,
+    "axes.titlesize": 10.5,
+    "axes.labelsize": 9.5,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+})
+
+
+# ---------------------------------------------------------------------------
+# Minimal 2-DOF planar arm model (satisfies core.robot_model.RobotModel)
+# ---------------------------------------------------------------------------
+
+
+class _Planar2LinkRobot:
+    """2-DOF planar arm (L1=1.0, L2=0.8) with exact link-segment obstacle checks."""
+
+    def __init__(self, obstacles: List[Tuple[float, float, float]], l1: float = 1.0, l2: float = 0.8):
+        self.l1 = l1
+        self.l2 = l2
+        self.obstacles = obstacles  # (cx, cy, radius)
+        self._lower = np.array([-np.pi, -np.pi])
+        self._upper = np.array([np.pi, np.pi])
+
+    @property
+    def name(self) -> str:
+        return "Planar2Link"
+
+    def dof(self) -> int:
+        return 2
+
+    def joint_limits(self) -> Tuple[np.ndarray, np.ndarray]:
+        return self._lower.copy(), self._upper.copy()
+
+    def link_points(self, q: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        elbow = np.array([self.l1 * np.cos(q[0]), self.l1 * np.sin(q[0])])
+        ee = elbow + np.array([self.l2 * np.cos(q[0] + q[1]), self.l2 * np.sin(q[0] + q[1])])
+        return elbow, ee
+
+    def fk(self, q: np.ndarray) -> np.ndarray:
+        _, ee = self.link_points(q)
+        T = np.eye(4)
+        T[0, 3], T[1, 3] = ee[0], ee[1]
+        return T
+
+    def link_positions(self, q: np.ndarray) -> np.ndarray:
+        elbow, ee = self.link_points(q)
+        return np.array([[0.0, 0.0, 0.0], [elbow[0], elbow[1], 0.0], [ee[0], ee[1], 0.0]])
+
+    def in_collision(self, q: np.ndarray) -> bool:
+        elbow, ee = self.link_points(q)
+        origin = np.zeros(2)
+        for cx, cy, r in self.obstacles:
+            c = np.array([cx, cy])
+            for a, b in ((origin, elbow), (elbow, ee)):
+                ab = b - a
+                t = float(np.clip(np.dot(c - a, ab) / np.dot(ab, ab), 0.0, 1.0))
+                if np.linalg.norm(a + t * ab - c) <= r:
+                    return True
+        return False
+
+    def distance(self, q1: np.ndarray, q2: np.ndarray) -> float:
+        return float(np.linalg.norm(q2 - q1))
+
+
+def _seg_circle_grid(ax1: np.ndarray, ay1: np.ndarray, ax2: np.ndarray, ay2: np.ndarray, cx: float, cy: float, r: float) -> np.ndarray:
+    """Vectorized segment-to-circle intersection mask over a 2D C-space grid."""
+    dx, dy = ax2 - ax1, ay2 - ay1
+    denom = dx * dx + dy * dy
+    t = np.clip(((cx - ax1) * dx + (cy - ay1) * dy) / denom, 0.0, 1.0)
+    dist2 = (ax1 + t * dx - cx) ** 2 + (ay1 + t * dy - cy) ** 2
+    return dist2 <= r * r
+
+
+def _cspace_obstacle_grid(robot: _Planar2LinkRobot, n: int = 200) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    t1 = np.linspace(-np.pi, np.pi, n)
+    t2 = np.linspace(-np.pi, np.pi, n)
+    T1, T2 = np.meshgrid(t1, t2)
+    zero = np.zeros_like(T1)
+    ex, ey = robot.l1 * np.cos(T1), robot.l1 * np.sin(T1)
+    wx, wy = ex + robot.l2 * np.cos(T1 + T2), ey + robot.l2 * np.sin(T1 + T2)
+
+    occ = np.zeros_like(T1, dtype=bool)
+    for cx, cy, r in robot.obstacles:
+        occ |= _seg_circle_grid(zero, zero, ex, ey, cx, cy, r)
+        occ |= _seg_circle_grid(ex, ey, wx, wy, cx, cy, r)
+    return T1, T2, occ
+
+
+def _save(fig: plt.Figure, out_path: Path) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, **SAVEFIG_KW)
+    plt.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# Figure builders (one per course concept)
+# ---------------------------------------------------------------------------
+
+
+def draw_01_cspace_twin(out_path: Path) -> None:
+    """Ch 01: Workspace vs C-space twin with true link-based C-obstacles."""
+    obstacles = [(0.9, 0.7, 0.25), (-0.65, 0.8, 0.26)]
+    robot = _Planar2LinkRobot(obstacles)
+    T1, T2, occ = _cspace_obstacle_grid(robot, n=220)
+
+    q_free = np.array([-0.55, 0.95])
+    q_hit = np.array([0.85, -0.55])  # forearm crosses first disk
+
+    fig, (ax_w, ax_c) = plt.subplots(1, 2, figsize=(11.5, 4.8))
+
+    # Left: Workspace
+    theta = np.linspace(0, 2 * np.pi, 200)
+    r_outer, r_inner = robot.l1 + robot.l2, abs(robot.l1 - robot.l2)
+    ax_w.plot(r_outer * np.cos(theta), r_outer * np.sin(theta), "--", color="#888888", lw=1, label="Reach boundary")
+    ax_w.plot(r_inner * np.cos(theta), r_inner * np.sin(theta), "--", color="#888888", lw=1)
+    for cx, cy, r in obstacles:
+        ax_w.add_patch(plt.Circle((cx, cy), r, color="#d62728", alpha=0.35, ec="#b2182b", lw=1.5))
+
+    for q, color, label in ((q_free, "#1f77b4", "Free config"), (q_hit, "#d62728", "Colliding config (link hit)")):
+        e, w = robot.link_points(q)
+        pts = np.vstack([np.zeros(2), e, w])
+        ax_w.plot(pts[:, 0], pts[:, 1], "-o", color=color, lw=3, ms=5, label=label)
+    ax_w.scatter([0], [0], s=70, c="black", marker="s", zorder=5)
+    ax_w.set_aspect("equal")
+    ax_w.set_xlim(-2.0, 2.0)
+    ax_w.set_ylim(-2.0, 2.0)
+    ax_w.set_xlabel("x [m]")
+    ax_w.set_ylabel("y [m]")
+    ax_w.set_title("Workspace W: disks + 2-link arm")
+    ax_w.legend(loc="lower left", fontsize=8)
+    ax_w.grid(alpha=0.25)
+
+    # Right: C-space
+    ax_c.contourf(T1, T2, occ.astype(float), levels=[0.5, 1.5], colors=["#d62728"], alpha=0.35)
+    ax_c.contour(T1, T2, occ.astype(float), levels=[0.5], colors=["#b2182b"], linewidths=1.2)
+    ax_c.scatter([q_free[0]], [q_free[1]], c="#1f77b4", s=80, zorder=5, label="Free")
+    ax_c.scatter([q_hit[0]], [q_hit[1]], c="#d62728", marker="X", s=95, zorder=5, label="In C-obs")
+    ax_c.set_xlim(-np.pi, np.pi)
+    ax_c.set_ylim(-np.pi, np.pi)
+    ax_c.set_xlabel(r"$\theta_1$ [rad]")
+    ax_c.set_ylabel(r"$\theta_2$ [rad]")
+    ax_c.set_title(r"C-space $[-\pi, \pi]^2$: link-based $C_{obs}$")
+    ax_c.legend(loc="lower left", fontsize=8)
+    ax_c.grid(alpha=0.25)
+
+    fig.suptitle("Same obstacle: simple disk in W, curved C-obstacle in C", fontweight="bold")
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def _ur5_geometric_jacobian(kinematics, q: np.ndarray) -> np.ndarray:
+    """Compute the 6x6 world-frame geometric Jacobian from URDFKinematics frames."""
+    frames = kinematics.link_transforms(q)
+    p_ee = frames["ee_link"][:3, 3]
+    J = np.zeros((6, len(kinematics.joints)))
+    for i, joint in enumerate(kinematics.joints):
+        T = frames[joint.child]
+        z_i = T[:3, :3] @ np.asarray(joint.axis, dtype=float)
+        J[:3, i] = np.cross(z_i, p_ee - T[:3, 3])
+        J[3:, i] = z_i
+    return J
+
+
+def draw_02_fk_jacobian(out_path: Path) -> None:
+    """Ch 02: UR5 8-frame vs 9-point skeleton + manipulability & DLS near q5=0."""
+    robot = UR5RobotModel()
+    kin = robot.kinematics
+    q_pose = np.array([0.4, -1.05, 1.35, -1.25, -1.45, 0.2])
+    pts9 = robot.link_positions(q_pose)
+    frames8 = kin.link_transforms(q_pose)
+
+    fig = plt.figure(figsize=(11.8, 5.0))
+    ax3d = fig.add_subplot(1, 2, 1, projection="3d")
+    ax3d.plot(
+        pts9[:, 0], pts9[:, 1], pts9[:, 2],
+        "-o", color="#1f77b4", lw=2.5, ms=5.5, label="9-point collision skeleton",
+    )
+    frame_pts = np.array([T[:3, 3] for T in frames8.values()])
+    ax3d.scatter(
+        frame_pts[:, 0], frame_pts[:, 1], frame_pts[:, 2],
+        c="#ff7f0e", ec="black", s=45, zorder=6, label="8 URDF frames",
+    )
+    # Draw small RGB XYZ triads at base, elbow, wrist_3, ee_link
+    triad_scale = 0.08
+    for fname in ("base_link", "forearm_link", "wrist_3_link", "ee_link"):
+        T = frames8[fname]
+        o = T[:3, 3]
+        R = T[:3, :3]
+        for col_idx, c in enumerate(("#d62728", "#2ca02c", "#1f77b4")):
+            v = R[:, col_idx] * triad_scale
+            ax3d.plot([o[0], o[0] + v[0]], [o[1], o[1] + v[1]], [o[2], o[2] + v[2]], color=c, lw=1.6)
+    ax3d.scatter([pts9[3, 0]], [pts9[3, 1]], [pts9[3, 2]], c="#d62728", marker="^", s=70, zorder=7, label="upper_arm_end (9th pt)")
+    ax3d.text(frame_pts[-1, 0] + 0.05, frame_pts[-1, 1] + 0.02, frame_pts[-1, 2] - 0.09, "ee_link", fontsize=8.5)
+    ax3d.set_xlabel("X [m]")
+    ax3d.set_ylabel("Y [m]")
+    ax3d.set_zlabel("Z [m]")
+    ax3d.set_xlim(-0.3, 0.7)
+    ax3d.set_ylim(-0.3, 0.7)
+    ax3d.set_zlim(0.0, 0.7)
+    ax3d.view_init(elev=24, azim=-52)
+    ax3d.set_title("UR5 chain: 8 URDF frames vs 9 skeleton points")
+    ax3d.legend(loc="upper left", fontsize=7.5)
+
+    # Right: Sweep q5 across wrist singularity (q5 = 0) comparing w(q) and DLS vs exact J^-1
+    q5_vals = np.linspace(-np.pi, np.pi, 361)
+    q_sweep = np.tile(np.array([0.4, -1.05, 1.15, -1.25, 0.0, 0.2]), (len(q5_vals), 1))
+    q_sweep[:, 4] = q5_vals
+    v_unit = np.array([0.0, 0.0, 0.0, 0.15, 0.15, 0.0])  # twist coupling singular wrist direction
+
+    manip = np.zeros_like(q5_vals)
+    qdot_exact = np.zeros_like(q5_vals)
+    qdot_dls = np.zeros_like(q5_vals)
+    lam = 0.08
+    for k, q in enumerate(q_sweep):
+        J = _ur5_geometric_jacobian(kin, q)
+        s = np.linalg.svd(J, compute_uv=False)
+        manip[k] = float(np.prod(s))
+        # Exact least-squares inverse blows up near q5=0 (cap only for y-axis plotting)
+        try:
+            qdot_exact[k] = float(np.linalg.norm(np.linalg.solve(J, v_unit)))
+        except np.linalg.LinAlgError:
+            qdot_exact[k] = np.nan
+        dq_dls = J.T @ np.linalg.solve(J @ J.T + (lam ** 2) * np.eye(6), v_unit)
+        qdot_dls[k] = float(np.linalg.norm(dq_dls))
+
+    ax_m = fig.add_subplot(1, 2, 2)
+    ax_m.plot(q5_vals, manip, color="#1f77b4", lw=2.2, label=r"Manipulability $w(q)$ [left]")
+    ax_m.axvline(0.0, color="#666666", ls=":", lw=1.0)
+    ax_m.text(0.14, 0.90 * manip.max(), "wrist singularity\n($q_5 = 0$, $w=0$)", fontsize=8, color="#333333")
+    ax_m.set_xlabel(r"Wrist-2 joint angle $q_5$ [rad]")
+    ax_m.set_ylabel(r"Yoshikawa $w(q) = \prod \sigma_i$", color="#1f77b4")
+    ax_m.tick_params(axis="y", labelcolor="#1f77b4")
+    ax_m.set_xlim(-np.pi, np.pi)
+    ax_m.set_ylim(-0.005, 0.132)
+    ax_m.set_xticks([-np.pi, -np.pi / 2, 0.0, np.pi / 2, np.pi])
+    ax_m.set_xticklabels([r"$-\pi$", r"$-\pi/2$", "0", r"$\pi/2$", r"$\pi$"])
+    ax_m.grid(alpha=0.25)
+
+    ax_v = ax_m.twinx()
+    ax_v.plot(q5_vals, np.minimum(qdot_exact, 4.2), "--", color="#d62728", lw=1.7, label=r"Exact $J^{-1}\mathcal{V}$ (blows up)")
+    ax_v.plot(q5_vals, qdot_dls, "-", color="#2ca02c", lw=2.0, label=rf"DLS ($\lambda={lam}$)")
+    ax_v.set_ylabel(r"Joint speed $\|\dot{q}\|_2$ [rad/s]", color="#d62728")
+    ax_v.tick_params(axis="y", labelcolor="#d62728")
+    ax_v.set_ylim(0.0, 4.6)
+    ax_v.set_title(r"Wrist singularity at $q_5=0$: $w(q)\to 0$ & DLS bound")
+
+    lines1, labels1 = ax_m.get_legend_handles_labels()
+    lines2, labels2 = ax_v.get_legend_handles_labels()
+    ax_m.legend(lines1 + lines2, labels1 + labels2, loc="upper center", ncol=2, fontsize=7.5, framealpha=0.92)
+
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def draw_03_ik_branches(out_path: Path) -> None:
+    """Ch 03: Up to 8 exact closed-form UR5 IK branches for one target pose."""
+    robot = UR5RobotModel()
+    q_seed = np.array([0.35, -1.1, 1.15, -1.25, -1.55, 0.2])
+    T_target = robot.fk(q_seed)
+    solutions = URKinematics(robot.kinematics).inverse_kinematics(T_target)
+    max_err = max(float(np.linalg.norm(robot.fk(q)[:3, 3] - T_target[:3, 3])) for q in solutions)
+
+    fig = plt.figure(figsize=(11.8, 5.0))
+    ax3d = fig.add_subplot(1, 2, 1, projection="3d")
+    colors = plt.cm.tab10(np.linspace(0, 0.8, len(solutions)))
+
+    for idx, (q, col) in enumerate(zip(solutions, colors)):
+        pts = robot.link_positions(q)
+        ax3d.plot(pts[:, 0], pts[:, 1], pts[:, 2], "-o", color=col, lw=2, ms=3.5, alpha=0.85, label=f"Branch {idx + 1}")
+
+    ee = T_target[:3, 3]
+    ax3d.scatter([ee[0]], [ee[1]], [ee[2]], c="gold", ec="black", marker="*", s=220, zorder=10, label="Target EE")
+    ax3d.set_xlabel("X [m]")
+    ax3d.set_ylabel("Y [m]")
+    ax3d.set_zlabel("Z [m]")
+    ax3d.set_title(f"{len(solutions)} exact UR5 IK branches (max FK err = {max_err:.1e} m)")
+    ax3d.legend(loc="upper left", fontsize=7.5, ncol=2)
+
+    ax_bar = fig.add_subplot(1, 2, 2)
+    im = ax_bar.imshow(solutions, aspect="auto", cmap="RdBu_r", vmin=-np.pi, vmax=np.pi)
+    ax_bar.set_xticks(range(6))
+    ax_bar.set_xticklabels([f"q{i + 1}" for i in range(6)])
+    ax_bar.set_yticks(range(len(solutions)))
+    ax_bar.set_yticklabels([f"Branch {i + 1}" for i in range(len(solutions))])
+    ax_bar.set_title("Joint angles [rad] per IK branch")
+    fig.colorbar(im, ax=ax_bar, fraction=0.046, pad=0.04, label="Angle [rad]")
+
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def draw_04_collision_capsules(out_path: Path) -> None:
+    """Ch 04: UR5 capsule chain geometry + per-capsule obstacle clearance."""
+    robot = UR5RobotModel()
+    box = Box(np.array([0.36, 0.18, 0.34]), np.array([0.18, 0.14, 0.24]))
+    sphere = Sphere(np.array([0.05, 0.42, 0.50]), radius=0.08)
+    cm = ShapeCollisionManager(robot, shapes=[box, sphere])
+
+    q = np.array([0.35, -1.15, 1.35, -1.45, -1.57, 0.0])
+    pts = robot.link_positions(q)
+    radii = robot.link_radii
+    p1, p2 = pts[:-1], pts[1:]
+
+    # Exact minimum distance from each capsule axis to the obstacle set
+    d_box = Box.segment_distances([box], p1, p2)[0]
+    d_sph = Sphere.segment_distances([sphere], p1, p2)[0]
+    clearances = np.minimum(d_box, d_sph) - radii
+
+    fig = plt.figure(figsize=(11.8, 5.0))
+    ax3d = fig.add_subplot(1, 2, 1, projection="3d")
+
+    # Draw capsule rings along each URDF link segment
+    u = np.linspace(0, 2 * np.pi, 14)
+    for i in range(len(radii)):
+        seg = p2[i] - p1[i]
+        length = np.linalg.norm(seg)
+        col = "#d62728" if clearances[i] <= 0.0 else "#1f77b4"
+        ax3d.plot([p1[i, 0], p2[i, 0]], [p1[i, 1], p2[i, 1]], [p1[i, 2], p2[i, 2]], "-o", color=col, lw=3, ms=4)
+        if length < 1e-8:
+            continue
+        ez = seg / length
+        ref = np.array([1.0, 0.0, 0.0]) if abs(ez[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+        ex = np.cross(ez, ref)
+        ex /= np.linalg.norm(ex)
+        ey = np.cross(ez, ex)
+        for frac in (0.15, 0.5, 0.85):
+            center = p1[i] + frac * seg
+            ring = center[:, None] + radii[i] * (np.outer(ex, np.cos(u)) + np.outer(ey, np.sin(u)))
+            ax3d.plot(ring[0], ring[1], ring[2], color=col, alpha=0.45, lw=1.0)
+
+    # Box wireframe
+    hx, hy, hz = box.size / 2.0
+    cx, cy, cz = box.center
+    for sx in (-hx, hx):
+        for sy in (-hy, hy):
+            ax3d.plot([cx + sx, cx + sx], [cy + sy, cy + sy], [cz - hz, cz + hz], color="#b2182b", lw=1.4)
+    for sz in (-hz, hz):
+        xs = [cx - hx, cx + hx, cx + hx, cx - hx, cx - hx]
+        ys = [cy - hy, cy - hy, cy + hy, cy + hy, cy - hy]
+        ax3d.plot(xs, ys, [cz + sz] * 5, color="#b2182b", lw=1.4)
+
+    # Sphere wireframe
+    phi, th = np.mgrid[0:np.pi:10j, 0:2 * np.pi:16j]
+    ax3d.plot_wireframe(
+        sphere.center[0] + sphere.radius * np.sin(phi) * np.cos(th),
+        sphere.center[1] + sphere.radius * np.sin(phi) * np.sin(th),
+        sphere.center[2] + sphere.radius * np.cos(phi),
+        color="#2ca02c", alpha=0.35, lw=0.7,
+    )
+    ax3d.set_xlim(-0.2, 0.7)
+    ax3d.set_ylim(-0.2, 0.7)
+    ax3d.set_zlim(0.0, 0.8)
+    ax3d.set_xlabel("X [m]")
+    ax3d.set_ylabel("Y [m]")
+    ax3d.set_zlabel("Z [m]")
+    ax3d.set_title(f"UR5 capsule chain (in_collision={cm.in_collision(q)})")
+
+    ax_c = fig.add_subplot(1, 2, 2)
+    labels = ["Base", "Shoulder", "UpperArm", "Elbow", "Forearm", "Wrist1", "Wrist2", "Wrist3"]
+    bar_cols = ["#d62728" if c <= 0.0 else "#1f77b4" for c in clearances]
+    ax_c.barh(range(len(labels)), clearances, color=bar_cols, alpha=0.85)
+    ax_c.axvline(0.0, color="black", lw=1.5, ls="--", label="Collision threshold (dist = radius)")
+    ax_c.set_yticks(range(len(labels)))
+    ax_c.set_yticklabels(labels)
+    ax_c.set_xlabel("Clearance: segment_distance - link_radius [m]")
+    ax_c.set_title("Per-capsule clearance against Box & Sphere")
+    ax_c.legend(loc="lower right", fontsize=8)
+    ax_c.grid(axis="x", alpha=0.25)
+
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def draw_05_sampling_planners(out_path: Path) -> None:
+    """Ch 05: Compare RRT, RRT-Connect, RRT*, PRM from planners/scratch.py via on_event."""
+    obstacles = [(1.15, 0.75, 0.28), (-1.1, 0.85, 0.28)]
+    robot = _Planar2LinkRobot(obstacles)
+    space = JointStateSpace(robot)
+    T1, T2, occ = _cspace_obstacle_grid(robot, n=180)
+
+    q_start = np.array([-0.5, 0.2])
+    q_goal = np.array([1.6, 0.2])
+    assert not robot.in_collision(q_start) and not robot.in_collision(q_goal)
+
+    specs = [
+        ("RRT", rrt, dict(step_size=0.45, edge_step=0.05, seed=42, max_iters=1500)),
+        ("RRT-Connect", rrt_connect, dict(step_size=0.45, edge_step=0.05, seed=42, max_iters=1500)),
+        ("RRT*", rrt_star, dict(step_size=0.5, edge_step=0.05, rewire_radius=1.1, refine_iters=120, seed=42, max_iters=1500)),
+        ("PRM (lazy)", prm, dict(n_samples=120, k_neighbors=10, edge_step=0.05, seed=42)),
+    ]
+
+    fig, axes = plt.subplots(2, 2, figsize=(10.5, 8.8), sharex=True, sharey=True)
+    for ax, (title, fn, kw) in zip(axes.flat, specs):
+        extends, rewires = [], []
+
+        def hook(kind, data):
+            if kind == "extend":
+                extends.append((data["q_from"], data["q_to"], data.get("tree", "start")))
+            elif kind == "rewire":
+                rewires.append((data["q_new_parent"], data["q_child"]))
+
+        path, stats = fn(space, q_start, q_goal, on_event=hook, **kw)
+        assert path is not None, f"{title} failed to solve 2-DOF figure scene"
+
+        ax.contourf(T1, T2, occ.astype(float), levels=[0.5, 1.5], colors=["#d62728"], alpha=0.25)
+        ax.contour(T1, T2, occ.astype(float), levels=[0.5], colors=["#b2182b"], linewidths=1.0)
+
+        for a, b, tree_tag in extends:
+            if np.allclose(a, b):
+                ax.scatter([a[0]], [a[1]], c="#6baed6", s=10, alpha=0.8)
+            else:
+                col = "#ff7f0e" if tree_tag == "goal" else "#4c72b0"
+                ax.plot([a[0], b[0]], [a[1], b[1]], color=col, lw=0.8, alpha=0.6)
+        for a, b in rewires:
+            ax.plot([a[0], b[0]], [a[1], b[1]], color="#2ca02c", lw=1.0, alpha=0.7)
+
+        pts = np.vstack(path)
+        ax.plot(pts[:, 0], pts[:, 1], "-o", color="#111111", lw=2.4, ms=3.5, zorder=5, label="Final path")
+        ax.scatter([q_start[0]], [q_start[1]], c="#2ca02c", ec="black", s=90, zorder=6)
+        ax.scatter([q_goal[0]], [q_goal[1]], c="#d62728", ec="black", marker="*", s=140, zorder=6)
+
+        plen = sum(np.linalg.norm(path[i + 1] - path[i]) for i in range(len(path) - 1))
+        ax.set_title(f"{title}: len={plen:.2f} rad | nodes={stats['nodes']} | checks={stats['collision_checks']}")
+        ax.set_xlim(-np.pi, np.pi)
+        ax.set_ylim(-np.pi, np.pi)
+        ax.grid(alpha=0.2)
+
+    for ax in axes[1]:
+        ax.set_xlabel(r"$\theta_1$ [rad]")
+    for ax in axes[:, 0]:
+        ax.set_ylabel(r"$\theta_2$ [rad]")
+    fig.suptitle("From-scratch planners (planners/scratch.py) solving the 2-DOF C-space", fontweight="bold")
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def draw_06_path_smoothing(out_path: Path) -> None:
+    """Ch 06: Raw jagged RRT path vs shortcut vs collision-checked spline smoothing."""
+    obstacles = [(1.15, 0.75, 0.28), (-1.1, 0.85, 0.28)]
+    robot = _Planar2LinkRobot(obstacles)
+    space = JointStateSpace(robot)
+    T1, T2, occ = _cspace_obstacle_grid(robot, n=180)
+
+    q_start = np.array([-0.5, 0.2])
+    q_goal = np.array([1.6, 0.2])
+    raw, _ = rrt(space, q_start, q_goal, step_size=0.35, edge_step=0.05, goal_bias=0.05, seed=7)
+    assert raw is not None
+
+    np.random.seed(42)
+    short = shortcut_smoothing(raw, robot.in_collision, max_iterations=80, step_size=0.05)
+    np.random.seed(42)
+    smooth = smooth_path(
+        raw,
+        collision_check=robot.in_collision,
+        shortcut_iterations=80,
+        spline_points=100,
+        step_size=0.05,
+        joint_limits=robot.joint_limits(),
+    )
+
+    def plen(p):
+        arr = np.asarray(p)
+        return float(np.linalg.norm(np.diff(arr, axis=0), axis=1).sum())
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.8))
+    ax1.contourf(T1, T2, occ.astype(float), levels=[0.5, 1.5], colors=["#d62728"], alpha=0.25)
+    raw_arr, short_arr, smooth_arr = np.vstack(raw), np.vstack(short), np.vstack(smooth)
+    ax1.plot(raw_arr[:, 0], raw_arr[:, 1], "--o", color="#7f7f7f", lw=1.4, ms=3, label=f"Raw RRT ({len(raw)} wpts, {plen(raw):.2f} rad)")
+    ax1.plot(short_arr[:, 0], short_arr[:, 1], "-s", color="#1f77b4", lw=2.0, ms=5, label=f"Shortcut ({len(short)} wpts, {plen(short):.2f} rad)")
+    ax1.plot(smooth_arr[:, 0], smooth_arr[:, 1], "-", color="#e6550d", lw=2.5, label=f"smooth_path ({len(smooth)} pts, {plen(smooth):.2f} rad)")
+    ax1.set_xlim(-np.pi, np.pi)
+    ax1.set_ylim(-np.pi, np.pi)
+    ax1.set_xlabel(r"$\theta_1$ [rad]")
+    ax1.set_ylabel(r"$\theta_2$ [rad]")
+    ax1.set_title("C-space geometry: zig-zag -> shortcut -> spline")
+    ax1.legend(loc="lower left", fontsize=8)
+    ax1.grid(alpha=0.25)
+
+    # Turning-angle spike comparison at corners
+    def corner_angles(arr):
+        segs = np.diff(arr, axis=0)
+        norms = np.linalg.norm(segs, axis=1, keepdims=True)
+        dirs = segs / np.maximum(norms, 1e-12)
+        dots = np.clip((dirs[:-1] * dirs[1:]).sum(axis=1), -1.0, 1.0)
+        return np.degrees(np.arccos(dots))
+
+    s_raw = np.linspace(0, 1, max(len(raw) - 2, 1))
+    s_smooth = np.linspace(0, 1, max(len(smooth) - 2, 1))
+    ax2.plot(s_raw, corner_angles(raw_arr), "o-", color="#7f7f7f", label="Raw RRT corner turns")
+    ax2.plot(s_smooth, corner_angles(smooth_arr), "-", color="#e6550d", lw=2.2, label="smooth_path turns")
+    ax2.set_xlabel("Normalized waypoint progress")
+    ax2.set_ylabel("Heading change per step [deg]")
+    ax2.set_title("Sharp RRT corners force stops; spline turns stay small")
+    ax2.legend(fontsize=8)
+    ax2.grid(alpha=0.25)
+
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def _ur5_smoothed_path() -> Tuple[UR5RobotModel, List[np.ndarray]]:
+    robot = UR5RobotModel()
+    cm = ShapeCollisionManager(robot, shapes=[Sphere(np.array([0.25, 0.25, 0.50]), radius=0.10)])
+    robot.set_collision_manager(cm)
+    space = JointStateSpace(robot)
+    q_start = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
+    q_goal = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
+    raw, _ = rrt_connect(space, q_start, q_goal, seed=7, timeout=5.0)
+    assert raw is not None
+    np.random.seed(42)
+    smoothed = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=80, joint_limits=robot.joint_limits())
+    return robot, smoothed
+
+
+def draw_07_path_vs_trajectory(out_path: Path) -> None:
+    """Ch 07: Same geometric path q(s), fast vs conservative time parameterizations q(t)."""
+    _, path = _ur5_smoothed_path()
+    path_arr = np.vstack(path)
+    arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path_arr, axis=0), axis=1))])
+    s_norm = arc / arc[-1]
+
+    t_fast, q_fast = ToppraTimeParameterizer(np.ones(6) * 2.5, np.ones(6) * 3.0).compute(path)
+    t_slow, q_slow = ToppraTimeParameterizer(np.ones(6) * 1.0, np.ones(6) * 1.2).compute(path)
+
+    fig, (ax_p, ax_t) = plt.subplots(1, 2, figsize=(11.5, 4.5))
+    for j, label in ((0, "Base q0"), (1, "Shoulder q1"), (2, "Elbow q2")):
+        ax_p.plot(s_norm, path_arr[:, j], lw=2.2, label=label)
+    ax_p.set_xlabel("Path progress s (dimensionless)")
+    ax_p.set_ylabel("Joint angle [rad]")
+    ax_p.set_title("1. Geometric Path q(s) — no clock")
+    ax_p.legend(fontsize=8)
+    ax_p.grid(alpha=0.25)
+
+    ax_t.plot(t_fast, q_fast[:, 0], lw=2.3, color="#1f77b4", label=f"Fast timing ({t_fast[-1]:.2f} s)")
+    ax_t.plot(t_slow, q_slow[:, 0], lw=2.3, ls="--", color="#e6550d", label=f"Conservative timing ({t_slow[-1]:.2f} s)")
+    ax_t.set_xlabel("Time t [s]")
+    ax_t.set_ylabel("Base joint q0 [rad]")
+    ax_t.set_title("2. Timed Trajectories q(t) = q(s(t))")
+    ax_t.legend(fontsize=8)
+    ax_t.grid(alpha=0.25)
+
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def draw_08_toppra_phase(out_path: Path) -> None:
+    """Ch 08: TOPP-RA s-sdot phase profile vs stop_at_waypoints + joint velocity limits."""
+    robot = UR5RobotModel()
+    robot.set_collision_manager(ShapeCollisionManager(robot))
+    # Piecewise cornered path where stop-at-waypoints vs smooth spline differs dramatically
+    waypoints = [
+        np.array([0.0, -1.5, 1.5, -1.5, -1.5, 0.0]),
+        np.array([0.8, -1.0, 1.1, -1.3, -1.5, 0.2]),
+        np.array([1.5, -1.4, 1.6, -1.5, -1.5, 0.0]),
+    ]
+    v_max = np.ones(6) * 2.0
+    a_max = np.ones(6) * 3.0
+
+    t_sm, q_sm = ToppraTimeParameterizer(v_max, a_max, n_samples=160, mode="smooth").compute(waypoints)
+    t_st, q_st = ToppraTimeParameterizer(v_max, a_max, n_samples=160, mode="stop_at_waypoints").compute(waypoints)
+
+    def s_and_sdot(t, q):
+        ds = np.linalg.norm(np.diff(q, axis=0), axis=1)
+        s = np.concatenate([[0.0], np.cumsum(ds)])
+        dt = np.diff(t)
+        sdot = ds / np.maximum(dt, 1e-9)
+        return 0.5 * (s[:-1] + s[1:]), sdot
+
+    s_sm, sd_sm = s_and_sdot(t_sm, q_sm)
+    s_st, sd_st = s_and_sdot(t_st, q_st)
+
+    fig, (ax_ph, ax_vel) = plt.subplots(1, 2, figsize=(11.5, 4.6))
+    ax_ph.plot(s_sm, sd_sm, lw=2.4, color="#1f77b4", label=f'mode="smooth" ({t_sm[-1]:.2f} s)')
+    ax_ph.plot(s_st, sd_st, lw=2.0, ls="--", color="#d62728", label=f'mode="stop_at_waypoints" ({t_st[-1]:.2f} s)')
+    ax_ph.set_xlabel("Arc length s [rad]")
+    ax_ph.set_ylabel(r"Path speed $\dot{s}$ [rad/s]")
+    ax_ph.set_title("Phase plane: smooth curves through corners vs full stops")
+    ax_ph.legend(fontsize=8)
+    ax_ph.grid(alpha=0.25)
+
+    vel_sm = np.diff(q_sm, axis=0) / np.diff(t_sm)[:, None]
+    t_mid = 0.5 * (t_sm[:-1] + t_sm[1:])
+    for j in range(3):
+        ax_vel.plot(t_mid, vel_sm[:, j], lw=1.8, label=f"Joint {j}")
+    ax_vel.axhline(v_max[0], color="black", ls="--", lw=1.2, label="v_max")
+    ax_vel.axhline(-v_max[0], color="black", ls="--", lw=1.2)
+    ax_vel.set_xlabel("Time [s]")
+    ax_vel.set_ylabel("Joint velocity [rad/s]")
+    ax_vel.set_title("TOPP-RA saturates limits without exceeding them")
+    ax_vel.legend(fontsize=8, ncol=2)
+    ax_vel.grid(alpha=0.25)
+
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+def draw_09_ruckig_vs_toppra(out_path: Path) -> None:
+    """Ch 09: TOPP-RA (infinite-jerk steps) vs Ruckig (jerk-limited S-curve)."""
+    # Sparse 3-waypoint path so Ruckig's per-segment jerk-limited S-curves compare cleanly.
+    path = [
+        np.array([0.0, -1.5, 1.5, -1.5, -1.5, 0.0]),
+        np.array([0.8, -1.0, 1.1, -1.3, -1.5, 0.2]),
+        np.array([1.5, -1.4, 1.6, -1.5, -1.5, 0.0]),
+    ]
+    v_max = np.ones(6) * 2.0
+    a_max = np.ones(6) * 3.0
+    j_max = np.ones(6) * 12.0
+
+    t_top, q_top = ToppraTimeParameterizer(v_max, a_max, n_samples=250).compute(path)
+    t_ruk, q_ruk = RuckigTimeParameterizer(v_max, a_max, j_max).compute(path, dt=0.005)
+
+    def derivs(t, q):
+        dt = np.diff(t)[:, None]
+        v = np.diff(q, axis=0) / dt
+        a = np.diff(v, axis=0) / dt[:-1]
+        j = np.diff(a, axis=0) / dt[:-2]
+        return t, q, t[1:], v, t[2:], a, t[3:], j
+
+    dt_t = derivs(t_top, q_top)
+    dt_r = derivs(t_ruk, q_ruk)
+
+    fig, axes = plt.subplots(4, 1, figsize=(9.5, 8.2), sharex=True)
+    titles = ["Position [rad]", "Velocity [rad/s]", "Acceleration [rad/s^2]", "Jerk [rad/s^3]"]
+    limits = [None, v_max[0], a_max[0], j_max[0]]
+
+    for row, (ax, ylab, lim) in enumerate(zip(axes, titles, limits)):
+        tx_t, val_t = dt_t[2 * row], dt_t[2 * row + 1][:, 0]
+        tx_r, val_r = dt_r[2 * row], dt_r[2 * row + 1][:, 0]
+        ax.plot(tx_t, val_t, "--", color="#1f77b4", lw=1.8, label=f"TOPP-RA ({t_top[-1]:.2f} s)")
+        ax.plot(tx_r, val_r, "-", color="#e6550d", lw=2.0, label=f"Ruckig ({t_ruk[-1]:.2f} s)")
+        if lim is not None:
+            ax.axhline(lim, color="#555555", ls=":", lw=1.0)
+            ax.axhline(-lim, color="#555555", ls=":", lw=1.0)
+        if row == 3:
+            ax.set_ylim(-j_max[0] * 1.6, j_max[0] * 1.6)
+        ax.set_ylabel(ylab)
+        ax.grid(alpha=0.25)
+
+    axes[0].legend(loc="upper left", fontsize=8.5)
+    axes[0].set_title("TOPP-RA (minimal time) vs Ruckig (bounded jerk for smooth hardware motion)")
+    axes[-1].set_xlabel("Time [s]")
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
+FIGURES: Dict[str, Tuple[str, object]] = {
+    "01": ("01_cspace_2link_twin.png", draw_01_cspace_twin),
+    "02": ("02_fk_jacobian.png", draw_02_fk_jacobian),
+    "03": ("03_ik_branches.png", draw_03_ik_branches),
+    "04": ("04_collision_capsules.png", draw_04_collision_capsules),
+    "05": ("05_sampling_planners.png", draw_05_sampling_planners),
+    "06": ("06_path_smoothing.png", draw_06_path_smoothing),
+    "07": ("07_path_vs_trajectory.png", draw_07_path_vs_trajectory),
+    "08": ("08_toppra_phase_profile.png", draw_08_toppra_phase),
+    "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
+}
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _images_match(existing: Path, fresh: Path, tol: float = 0.01) -> bool:
+    if existing.read_bytes() == fresh.read_bytes():
+        return True
+    img_a = matplotlib.image.imread(existing)
+    img_b = matplotlib.image.imread(fresh)
+    if img_a.shape != img_b.shape:
+        return False
+    return float(np.mean(np.abs(img_a - img_b))) <= tol
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Generate or verify deterministic course figures")
+    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--check", action="store_true", help="Fail if any figure is missing or out of date")
+    parser.add_argument("--only", nargs="+", choices=list(FIGURES.keys()), default=list(FIGURES.keys()))
+    args = parser.parse_args()
+
+    if args.check:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            stale: List[str] = []
+            for key in args.only:
+                filename, builder = FIGURES[key]
+                expected = args.out_dir / filename
+                candidate = tmp_dir / filename
+                builder(candidate)
+                if not expected.exists() or not _images_match(expected, candidate):
+                    stale.append(filename)
+                    print(f"STALE/MISSING: {expected}")
+                else:
+                    print(f"OK: {filename} ({_file_sha256(expected)[:12]})")
+            return 1 if stale else 0
+
+    for key in args.only:
+        filename, builder = FIGURES[key]
+        out_path = args.out_dir / filename
+        builder(out_path)
+        print(f"Wrote {out_path} ({_file_sha256(out_path)[:12]})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -12,7 +12,7 @@ NOTEBOOKS = Path(__file__).resolve().parents[1] / 'notebooks'
 
 @pytest.fixture(scope='module')
 def arm_geometry():
-    notebook = json.loads((NOTEBOOKS / '01_cspace_2dof.ipynb').read_text())
+    notebook = json.loads((NOTEBOOKS / '01_configuration_space.ipynb').read_text())
     namespace = {'np': np, 'L1': 1., 'L2': .8}
     for cell in notebook['cells']:
         source = ''.join(cell['source'])

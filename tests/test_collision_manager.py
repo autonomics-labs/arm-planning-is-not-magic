@@ -33,7 +33,7 @@ def robot():
     return UR5RobotModel(collision_manager=None)
 
 
-# An upright pose well clear of the floor and of itself (demo 09's start).
+# An upright pose well clear of the floor and of itself (demos/00_start_here.py's start).
 Q_CLEAR = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 
 
@@ -332,7 +332,7 @@ def test_shape_collision_manager_tracks_shapes_reassignment_and_mutation(robot):
     cm.shapes.append(Sphere(ee_pos, radius=0.05))
     assert cm.in_collision(q)
 
-    # Reassign .shapes directly (pattern used in demos/04_collision_demo.py)
+    # Reassign .shapes directly (pattern used in demos/04_collision_checking.py)
     cm.shapes = []
     assert not cm.in_collision(q)
     cm.shapes = [Box(ee_pos, np.array([0.1, 0.1, 0.1]))]
@@ -423,7 +423,7 @@ def test_collision_log_is_bounded(robot):
 def test_floor(robot):
     """Pointing the arm down puts it through the floor; with no floor it is fine.
     The base and shoulder capsules sit on the table and are never counted."""
-    q_down = np.array([0.0, 0.927747217, 0.0, 0.642, 0.0, 0.0])   # demo 01's old start
+    q_down = np.array([0.0, 0.927747217, 0.0, 0.642, 0.0, 0.0])   # an old demo start pose, arm pointing down
     cm = ShapeCollisionManager(robot, self_collision=False)
     assert cm.in_collision(q_down)
     assert cm.get_collision_log()[-1]["shape_type"] == "floor"

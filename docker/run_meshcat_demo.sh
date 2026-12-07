@@ -6,7 +6,7 @@
 #
 # Usage:
 #   ./docker/run_meshcat_demo.sh            # joint sweep, no OMPL required
-#   ./docker/run_meshcat_demo.sh demo       # full demo 08 (requires OMPL in image)
+#   ./docker/run_meshcat_demo.sh demo       # full demo 03 (requires OMPL in image)
 #
 # After starting, open: http://<your-host-ip>:7000/static/
 
@@ -24,12 +24,12 @@ fi
 MODE="${1:-sweep}"
 
 if [ "$MODE" = "demo" ]; then
-    echo "Running demo 08 (full, requires OMPL)..."
+    echo "Running demo 03 (full, requires OMPL)..."
     echo "Open http://localhost:7000/static/ in your browser"
     docker run --rm -it \
         -p 7000:7000 \
         "$IMAGE" \
-        python3 demos/08_meshcat_visualization.py
+        python3 demos/03_ik_goal_meshcat.py
 else
     echo "Running joint sweep demo..."
     echo "Open http://localhost:7000/static/ in your browser"
