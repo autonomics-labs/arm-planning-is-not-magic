@@ -40,14 +40,16 @@ jobs:
 
   test:
     runs-on: ${{ matrix.os }}
+    # About 3 minutes normally. A hang that pytest-timeout can't see (pip, a setup step) fails here, with the step
+    # named, instead of running to GitHub's 6-hour default. Each test also has its own 30 s (pyproject.toml).
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
-        include:
-          - os: macos-latest
-            python-version: "3.12"
+        # macOS runs in its own workflow, ci-macos.yml: when GitHub has no macOS runner to give, the job is never
+        # started and gets cancelled, which here would turn all of CI red and stop Post-Merge from tagging a release.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
