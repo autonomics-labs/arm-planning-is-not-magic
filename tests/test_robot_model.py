@@ -16,8 +16,8 @@ These tests verify that UR5RobotModel satisfies the contract correctly.
 import numpy as np
 import pytest
 
+from core.kinematics.urdf_kinematics import URDFKinematics
 from core.robot_model import UR5RobotModel
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -115,15 +115,10 @@ def test_distance_triangle_inequality(robot):
 # ---------------------------------------------------------------------------
 
 def test_link_positions_shape(robot, q_zero):
-    """link_positions(q) must return a (5, 3) array — 5 key frames in 3D space.
-
-    The UR5 OPW model tracks: base, shoulder, elbow, wrist, and end-effector.
-    Having all of them (not just the EE) lets the collision manager check the
-    full robot body.
-    """
+    """link_positions(q) must return a (9, 3) array covering base through wrist and EE."""
     positions = robot.link_positions(q_zero)
-    assert positions.shape == (5, 3), \
-        f"Expected (5, 3) link positions, got {positions.shape}"
+    assert positions.shape == (9, 3), \
+        f"Expected (9, 3) link positions, got {positions.shape}"
 
 
 def test_link_positions_base_at_origin(robot, q_zero):
@@ -163,8 +158,6 @@ def test_in_collision_no_manager(robot, q_zero):
 # ---------------------------------------------------------------------------
 # URDFKinematics link_transforms
 # ---------------------------------------------------------------------------
-
-from core.kinematics.urdf_kinematics import URDFKinematics
 
 
 @pytest.fixture
@@ -206,6 +199,7 @@ def test_link_transforms_ee_matches_forward_kinematics(urdf_kin):
 def test_ik_solver_requires_two_args():
     """IKSolver.__init__ must require robot AND ik_solver — not just robot."""
     import inspect
+
     from core.pose_utils import IKSolver
     sig = inspect.signature(IKSolver.__init__)
     params = [p for p in sig.parameters if p != 'self']
@@ -217,6 +211,7 @@ def test_ik_solver_requires_two_args():
 def test_smooth_path_kwargs():
     """smooth_path uses shortcut_iterations= not iterations=."""
     import inspect
+
     from core.path_smoothing import smooth_path
     sig = inspect.signature(smooth_path)
     params = list(sig.parameters.keys())
@@ -224,3 +219,26 @@ def test_smooth_path_kwargs():
         f"smooth_path must have shortcut_iterations param, got: {params}"
     assert 'iterations' not in params, \
         "smooth_path does not have iterations= param (use shortcut_iterations=)"
+
+
+def test_opw_fk_ik_roundtrip_and_link_positions(robot):
+    """OPW FK, IK, and link_positions must remain consistent and handle unreachable poses."""
+    opw = robot._opw_kinematics
+    q = np.array([0.4, -1.1, 0.9, -0.7, 0.5, -0.3])
+    T = opw.forward_kinematics(q)
+    pos = opw.link_positions(q)
+    assert pos.shape == (5, 3)
+    assert np.allclose(pos[0], [0.0, 0.0, 0.0], atol=1e-12)
+    assert np.allclose(pos[-1], T[:3, 3], atol=1e-12)
+
+    sols = opw.inverse_kinematics(T)
+    assert sols.shape == (8, 6)
+    valid = [s for s in sols if not np.any(np.isnan(s))]
+    assert len(valid) > 0
+    assert any(np.allclose(opw.forward_kinematics(s), T, atol=1e-6) for s in valid)
+
+    T_far = np.eye(4)
+    T_far[:3, 3] = [10.0, 10.0, 10.0]
+    sols_far = opw.inverse_kinematics(T_far)
+    assert sols_far.shape == (8, 6)
+    assert np.all(np.isnan(sols_far))
