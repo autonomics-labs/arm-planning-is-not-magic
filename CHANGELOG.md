@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.3.0] - 2026-12-07
+
 Run notebooks in your browser, carry a cup through an end-to-end project, and go further with constrained motion and a real trajectory optimizer when you want to. This release adds optional material and classroom tools; chapters 00–10 stay the main course path, and no 1.2 function or class is removed or changed.
 
 - **Run notebooks in your browser, with nothing to install (part of #109):** a JupyterLite beta runs eight of the ten notebooks (01–07 and 10), with Python running in your browser through Pyodide. A small NumPy version of the TOPP-RA steps those notebooks use, `parameterization/toppra_lite`, stands in for the real solver there and says so when it does. Notebook 08 needs the real solver's internals and notebook 09 needs Ruckig, so both keep their Colab and local-install routes. Appendix A2 gets chapter 08's phase-plane widget with its own preset: with the velocity limit out of the way, you see TOPP-RA's two passes of small LPs decide the timing alone. Everything comes from the course site itself: the first visit downloads about 55 MB, a notebook is ready to run in about 12 s, and no request goes to any other server (the privacy page says so).
