@@ -9,7 +9,21 @@ from typing import Callable, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
+from core._deprecation import deprecated
 from core.collision_manager import Box, Cylinder, ShapeCollisionManager, Sphere
+
+# Visualizer methods deprecated in 1.1.0 and removed in 2.0.0, with their replacements. MeshcatVisualizer and
+# HeadlessVisualizer both warn from this table, so the two always say the same thing.
+DEPRECATED_METHODS = {
+    "get_end_effector_pose()": "the robot model's forward kinematics, e.g. robot.fk(q)",
+    "visualize_trajectory_path()": "visualize_path(trajectory, show_waypoints=False)",
+    "add_text()": "add_marker() for the dot, and print() for the label",
+}
+
+
+def warn_deprecated_method(visualizer: str, method: str) -> None:
+    """Warn that ``visualizer.method`` goes in 2.0.0 (called first thing in the deprecated method)."""
+    deprecated(f"{visualizer}.{method}", DEPRECATED_METHODS[method], stacklevel=4)
 
 ShapeType = Union[Box, Sphere, Cylinder]
 
@@ -110,6 +124,8 @@ class HeadlessVisualizer:
         self.set_joint_positions(q)
 
     def get_end_effector_pose(self) -> Tuple[np.ndarray, np.ndarray]:
+        """Deprecated (removed in 2.0.0): use the model's forward kinematics, e.g. ``robot.fk(q)``."""
+        warn_deprecated_method("HeadlessVisualizer", "get_end_effector_pose()")
         return self._last_ee
 
     def visualize_trajectory(self, trajectory: np.ndarray, **_kwargs) -> None:
@@ -120,6 +136,8 @@ class HeadlessVisualizer:
         pass
 
     def visualize_trajectory_path(self, trajectory, **_kwargs) -> str:
+        """Deprecated (removed in 2.0.0): use ``visualize_path(trajectory, show_waypoints=False)``."""
+        warn_deprecated_method("HeadlessVisualizer", "visualize_trajectory_path()")
         return "headless/path"
 
     def clear_path(self) -> None:
@@ -142,6 +160,8 @@ class HeadlessVisualizer:
         return f"headless/marker_{self._count}"
 
     def add_text(self, text, position, color=(1, 1, 1), size=1.5, lifetime=0) -> str:
+        """Deprecated (removed in 2.0.0): use ``add_marker()`` for the dot, and ``print()`` for the label."""
+        warn_deprecated_method("HeadlessVisualizer", "add_text()")
         self._count += 1
         return f"headless/text_{self._count}"
 
