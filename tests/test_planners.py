@@ -14,7 +14,10 @@ import pytest
 from core.collision_manager import Box, NullCollisionManager, ShapeCollisionManager
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
-from planners import PLANNERS, OMPLPlanner, benchmark, compute_path_length
+
+pytest.importorskip("ompl", reason="OMPL not installed")
+
+from planners import PLANNERS, OMPLPlanner, benchmark, compute_path_length  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Fixtures
