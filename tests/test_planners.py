@@ -25,10 +25,9 @@ Planner overview:
 import numpy as np
 import pytest
 
+from core.collision_manager import Box, NullCollisionManager, ShapeCollisionManager
 from core.robot_model import UR5RobotModel
-from core.collision_manager import NullCollisionManager, ShapeCollisionManager, Box
 from core.state_space import JointStateSpace
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -231,10 +230,11 @@ def test_rrt_returns_none_on_impossible(open_space):
 def test_plan_returns_list_not_dict():
     """plan() must return a list of configs, not a dict."""
     import inspect
+
     from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
     sig = inspect.signature(OMPLRRTConnectPlanner.plan)
     hints = sig.return_annotation
-    assert hints != dict, "plan() must not return a dict"
+    assert hints is not dict, "plan() must not return a dict"
 
 
 @pytest.mark.ompl
