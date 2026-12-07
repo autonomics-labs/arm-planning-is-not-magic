@@ -19,3 +19,12 @@ def test_timing_with_toppra_does_not_import_ruckig():
 def test_ruckig_is_still_importable_from_the_package():
     assert _ruckig_loaded_after("from parameterization import RuckigTimeParameterizer")
     assert _ruckig_loaded_after("import parameterization; parameterization.RuckigTimeParameterizer")
+
+
+def test_the_lazy_name_is_still_listed_for_dir_and_tab_completion():
+    # dir() lists it without importing Ruckig; completing it imports Ruckig, as rlcompleter looks the attribute up.
+    assert not _ruckig_loaded_after("import parameterization; "
+                                    "assert 'RuckigTimeParameterizer' in dir(parameterization)")
+    assert _ruckig_loaded_after("import parameterization, rlcompleter; "
+                                "c = rlcompleter.Completer({'p': parameterization}); "
+                                "assert c.complete('p.Ruck', 0).startswith('p.RuckigTimeParameterizer')")

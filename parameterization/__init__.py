@@ -25,3 +25,8 @@ def __getattr__(name):
 
         return RuckigTimeParameterizer
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    # Lists the lazy name too, so dir() and tab completion still offer it, without importing Ruckig.
+    return sorted([*globals(), *__all__])
