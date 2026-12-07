@@ -311,4 +311,5 @@ All images are generated from the code, never drawn by hand, so they stay true w
   Meshcat inside a headless Chromium and captures the real terminal output of the commands the README names.
   It needs `pip install playwright && python -m playwright install chromium` once, takes about a minute, and leaves
   no Meshcat or browser process running. Rerun it when a demo's scene, the planners or a printed table change;
-  `--only hero|planners|terminal|controller` redoes one item.
+  `--only hero|planners|terminal|controller` redoes one item. With ffmpeg installed, it also refreshes `hero.mp4`, the
+  copy of the hero that the docs site plays.

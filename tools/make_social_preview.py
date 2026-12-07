@@ -1,10 +1,10 @@
 """Make docs/assets/social-preview.png: the 1280x640 card GitHub shows when the repo is shared.
 
-    python tools/make_social_preview.py            # frame 60 of docs/assets/hero.gif
-    python tools/make_social_preview.py --frame 40 --source docs/assets/start_here_meshcat.png
+    python tools/make_social_preview.py            # from docs/assets/start_here_meshcat.png
+    python tools/make_social_preview.py --source docs/assets/hero.gif --frame 40
 
-Left: repo name, one-line pitch, what's inside. Right: a real frame of demos/00_start_here.py (Meshcat),
-the UR5 reaching over the obstacles. Fonts are matplotlib's bundled DejaVu Sans, so the output looks the
+Left: repo name, one-line pitch, what's inside. Right: a real Meshcat frame of the README hero (demo 00's
+problem): the UR5 reaching over the obstacles. Fonts are matplotlib's bundled DejaVu Sans, so the output looks the
 same on every machine. Upload it under Settings -> General -> Social preview.
 """
 
@@ -73,13 +73,13 @@ def make(source: Path, index: int, out: Path) -> None:
     previous = previous_bytes(out)
     card.save(out)
     optimize_file(out, previous)  # as the optimize-images hook would; an unchanged card stays byte-equal
-    print(f"Wrote {out} ({WIDTH}x{HEIGHT}) from {source.name} frame {index}")
+    print(f"Wrote {out} ({WIDTH}x{HEIGHT}) from {source.name}" + (f" frame {index}" if source.suffix == ".gif" else ""))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--source", type=Path, default=ROOT / "docs/assets/hero.gif")
-    parser.add_argument("--frame", type=int, default=60)
+    parser.add_argument("--source", type=Path, default=ROOT / "docs/assets/start_here_meshcat.png")
+    parser.add_argument("--frame", type=int, default=60, help="which frame, when --source is a GIF")
     parser.add_argument("--out", type=Path, default=ROOT / "docs/assets/social-preview.png")
     args = parser.parse_args()
     make(args.source, args.frame, args.out)

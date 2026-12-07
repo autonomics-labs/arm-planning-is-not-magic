@@ -17,8 +17,11 @@ Run from the repo root:
 
 What it writes to docs/assets/:
 
-    hero.gif                    demos/00_start_here.py: the UR5 swinging around the three obstacles (Meshcat)
-    start_here_meshcat.png      one mid-motion frame of the same scene, full size
+    hero.gif                    demo 00's problem (demos/00_start_here.py) solved by RRT-Connect, PRM, RRT and RRT*,
+                                each smoothed and timed as the demo does; the fastest plays last, at real speed (Meshcat)
+    hero.mp4                    the same animation as a video, which the docs site plays (needs ffmpeg)
+    hero_still.png              one frame of it, labels included: the README's reduced-motion fallback
+    start_here_meshcat.png      the same frame without the labels
     planners_meshcat.png        demos/05_planners_meshcat.py: several planners' paths overlaid (Meshcat)
     compare_planners.png        terminal output of `python demos/05_compare_planners.py`
     exercises_check.png         terminal output of `python -m exercises check 05`, first with a classic bug
@@ -116,81 +119,236 @@ def png_to_image(data, crop):
 
 
 # ---------------------------------------------------------------------------
-# 1. Hero GIF + mid-motion screenshot: demos/00_start_here.py
+# 1. Hero GIF + still: demo 00's problem, solved by four planners
 # ---------------------------------------------------------------------------
+# Demo 00's scene, start, goal and limits, solved by each of the course's own planners (planners/scratch.py) with the
+# same seed, then smoothed and timed exactly as demo 00 does. The scratch planners stop after a fixed number of
+# iterations (OMPL's stop on a time limit), so a rerun draws the same paths on any machine.
 
-def plan_start_here(demo):
-    """The same pipeline as demos/00_start_here.py: plan, smooth, time. Seeded."""
+HERO_PLANNERS = ("RRT", "RRT-Connect", "RRT*", "PRM")
+HERO_SEED = 1
+HERO_MAX_ITERS = {"RRT*": 40000}   # RRT* rewires as it grows: the default 8000 iterations end before it reaches the goal
+PREVIEW_SPEED = 5                  # the slower planners play at 5x; the winner at real speed
+# Okabe-Ito colors (distinguishable with color-blindness), slowest first; the winner is always green.
+RUN_COLORS = [(0, 114, 178), (204, 121, 167), (86, 180, 233)]
+WINNER_COLOR = (0, 158, 115)
+
+
+def plan_hero(demo):
+    """[{name, path, t, trajectory, length, duration}] for HERO_PLANNERS on demo 00's problem, slowest first, so the
+    fastest (the winner) comes last. Length is the smoothed path's length in joint space [rad]; duration is TOPP-RA's."""
     from core.path_smoothing import smooth_path
     from core.robot_model import UR5RobotModel
     from core.state_space import JointStateSpace
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
-    from planners import OMPL_AVAILABLE, ScratchPlanner
+    from planners import ScratchPlanner, compute_path_length
 
     robot = UR5RobotModel(collision_manager=None)
     demo.SCENE.apply_collision(robot)
     space = JointStateSpace(robot)
-    if OMPL_AVAILABLE:
-        from planners import OMPLPlanner
-        planner = OMPLPlanner(space, "RRT-Connect", seed=1)
-    else:
-        planner = ScratchPlanner(space, "RRT-Connect", seed=1)
-    raw = planner.plan(demo.Q_START, demo.Q_GOAL, timeout=20.0)
-    np.random.seed(0)                                          # shortcutting is randomized
-    path = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=150,
-                       joint_limits=robot.joint_limits())
-    t, trajectory = ToppraTimeParameterizer(demo.UR5_VEL_LIMITS, demo.UR5_ACC_LIMITS,
-                                            n_samples=400).compute(path)
-    return robot, path, t, trajectory
+    runs = []
+    for name in HERO_PLANNERS:
+        raw = ScratchPlanner(space, name, seed=HERO_SEED, max_iters=HERO_MAX_ITERS.get(name)).plan(
+            demo.Q_START, demo.Q_GOAL, timeout=120.0)
+        if raw is None:
+            raise RuntimeError(f"hero: {name} found no path with seed {HERO_SEED}")
+        np.random.seed(0)                                          # shortcutting is randomized
+        path = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=150,
+                           joint_limits=robot.joint_limits())
+        t, trajectory = ToppraTimeParameterizer(demo.UR5_VEL_LIMITS, demo.UR5_ACC_LIMITS,
+                                                n_samples=400).compute(path)
+        runs.append(dict(name=name, path=path, t=t, trajectory=trajectory,
+                         length=compute_path_length(path), duration=float(t[-1])))
+    runs.sort(key=lambda run: -run["duration"])
+    for run, color in zip(runs, RUN_COLORS + [WINNER_COLOR]):
+        run["color"] = color
+    runs[-1]["color"] = WINNER_COLOR
+    return robot, runs
+
+
+def _draw_tube(scene, name, points, color, radius=0.006, every=0.015):
+    """A path as a chain of thin cylinders: WebGL draws every line 1 px wide, too thin to see in an 800 px GIF."""
+    import meshcat.geometry as g
+
+    keep = [points[0]]
+    for p in points[1:]:
+        if np.linalg.norm(p - keep[-1]) >= every:
+            keep.append(p)
+    keep.append(points[-1])
+    material = g.MeshLambertMaterial(color=int("%02x%02x%02x" % color, 16))
+    for i, (a, b) in enumerate(zip(keep[:-1], keep[1:])):
+        d = b - a
+        length = float(np.linalg.norm(d))
+        if length < 1e-6:
+            continue
+        y = d / length                                             # Meshcat's cylinder runs along its y axis
+        x = np.cross(y, [0.0, 0.0, 1.0] if abs(y[2]) < 0.9 else [1.0, 0.0, 0.0])
+        x /= np.linalg.norm(x)
+        T = np.eye(4)
+        T[:3, :3] = np.column_stack([x, y, np.cross(x, y)])
+        T[:3, 3] = (a + b) / 2
+        scene[f"{name}/{i}"].set_object(g.Cylinder(length + radius, radius), material)
+        scene[f"{name}/{i}"].set_transform(T)
+
+
+def _draw_faint_line(scene, name, points, color):
+    import meshcat.geometry as g
+
+    material = g.LineBasicMaterial(color=int("%02x%02x%02x" % color, 16), transparent=True, opacity=0.8)
+    scene[name].set_object(g.Line(g.PointsGeometry(points.T.astype(np.float32)), material))
+
+
+def _hero_font(size, bold=False):
+    """DejaVu Sans from matplotlib, so the labels look the same on every machine."""
+    from matplotlib import font_manager
+    from PIL import ImageFont
+
+    weight = "bold" if bold else "normal"
+    return ImageFont.truetype(font_manager.findfont(font_manager.FontProperties(family="DejaVu Sans",
+                                                                                weight=weight)), size)
+
+
+def _card(draw, box, outline=(203, 213, 225)):
+    draw.rounded_rectangle(box, radius=10, fill=(255, 255, 255), outline=outline, width=2)
+
+
+def _hero_overlay(image, runs, shown, active, winner=False):
+    """Labels drawn onto one GIF frame (dark text on white cards: legible in GitHub's light and dark themes).
+
+    Bottom left: the planner now playing, its numbers and the playback speed. Top right: the scoreboard so far
+    (`shown` planners), the winner marked once `winner` is True."""
+    from PIL import ImageDraw
+
+    draw = ImageDraw.Draw(image)
+    ink, grey = (15, 23, 42), (71, 85, 105)
+    big, mid, small = _hero_font(26, bold=True), _hero_font(19), _hero_font(15)
+    if active is not None:
+        run = runs[active]
+        title = f"{run['name']}: fastest" if winner else run["name"]
+        speed = "real speed" if winner else f"{PREVIEW_SPEED}× speed"
+        numbers = f"{run['length']:.2f} rad path, {run['duration']:.2f} s"
+        width = 28 + max(draw.textlength(title, font=big), draw.textlength(numbers, font=mid)) + 16
+        top = image.height - 112
+        _card(draw, (12, top, 12 + width, top + 100), outline=run["color"] if winner else (203, 213, 225))
+        draw.rectangle((24, top + 14, 30, top + 86), fill=run["color"])
+        draw.text((40, top + 8), title, font=big, fill=ink)
+        draw.text((40, top + 42), numbers, font=mid, fill=ink)
+        draw.text((40, top + 68), speed, font=small, fill=grey)
+
+    rows = [runs[i] for i in shown]
+    if rows:
+        right, top, row_h = image.width - 12, 12, 26
+        name_w, num_w = 120, 150
+        left = right - (16 + 14 + 8 + name_w + num_w + 12)
+        _card(draw, (left, top, right, top + 40 + row_h * len(rows) + 6))
+        draw.text((left + 14, top + 9), "Same problem, seed 1", font=small, fill=grey)
+        for k, run in enumerate(rows):
+            y = top + 36 + row_h * k
+            is_winner = winner and run is runs[-1]
+            font = _hero_font(17, bold=is_winner)
+            draw.rectangle((left + 14, y + 6, left + 28, y + 18), fill=run["color"])
+            label = run["name"] + ("  ✓" if is_winner else "")
+            draw.text((left + 36, y), label, font=font, fill=ink)
+            text = f"{run['length']:.2f} rad  {run['duration']:.2f} s"
+            draw.text((right - 12 - draw.textlength(text, font=font), y), text, font=font, fill=ink)
+    return image
 
 
 def capture_hero(playwright):
+    import meshcat.transformations as tf
     from PIL import Image
 
     from visualization.meshcat_visualizer import MeshcatVisualizer
 
     demo = load_demo("00_start_here")
-    robot, path, t, trajectory = plan_start_here(demo)
+    robot, runs = plan_hero(demo)
     fk = robot.kinematics
-    print(f"hero: trajectory {t[-1]:.2f} s, {len(trajectory)} samples")
+    for run in runs:
+        print(f"hero: {run['name']:12s} {run['length']:5.2f} rad  {run['duration']:5.2f} s")
 
     with MeshcatVisualizer(open_browser=False, fk=fk) as viz:
         demo.SCENE.draw(viz)
-        # Draw the motion the arm really executes: FK of the timed trajectory, densified in joint space.
-        viz.visualize_path(trajectory, color=(1.0, 0.6, 0.0), line_width=4, show_waypoints=False)
+        scene = viz._viz
+        scene.set_transform(tf.translation_matrix([0.0, 0.0, -HERO_DROP]))
         viz.add_marker(tuple(fk.forward_kinematics(demo.Q_START)[:3, 3]), color=(0.0, 0.8, 0.8), size=0.03)
         viz.add_marker(tuple(fk.forward_kinematics(demo.Q_GOAL)[:3, 3]), color=(1.0, 0.85, 0.0), size=0.03)
+        for i, run in enumerate(runs):
+            points = viz.tool_path(run["trajectory"])          # the tool's true path, through FK of the motion
+            _draw_tube(scene, f"hero/tube/{i}", points, run["color"])
+            _draw_faint_line(scene, f"hero/line/{i}", points, run["color"])
+            scene[f"hero/tube/{i}"].set_property("visible", False)
+            scene[f"hero/line/{i}"].set_property("visible", False)
         camera = MeshcatCamera(viz, playwright, camera_position=HERO_CAMERA)
+        frames = []                                    # (cropped screenshot, overlay arguments)
+
+        def show(i, *, tube):
+            scene[f"hero/tube/{i}"].set_property("visible", tube)
+            scene[f"hero/line/{i}"].set_property("visible", not tube)
+
+        def play(i, speed, labels, hold_end=0.0):
+            run = runs[i]
+            for ti in np.append(np.arange(0.0, run["duration"], speed / GIF_FPS), run["duration"]):
+                viz.set_joint_positions(np.array([np.interp(ti, run["t"], run["trajectory"][:, j])
+                                                  for j in range(6)]))
+                frames.append((png_to_image(camera.shot(), HERO_CROP), labels))
+            frames.extend([frames[-1]] * round(hold_end * GIF_FPS))
+
         try:
-            # Real-time playback at GIF_FPS, with a short pause at each end so the loop reads well.
-            times = np.arange(0.0, t[-1], 1.0 / GIF_FPS)
-            frames = []
-            for k, ti in enumerate(times):
-                q = np.array([np.interp(ti, t, trajectory[:, j]) for j in range(6)])
-                viz.set_joint_positions(q)
-                frames.append(png_to_image(camera.shot(), HERO_CROP))
-                if k == len(times) // 2:
-                    save_png(frames[-1], OUT / "start_here_meshcat.png")
-            viz.set_joint_positions(trajectory[-1])
-            frames.append(png_to_image(camera.shot(), HERO_CROP))
+            *slower, winner = range(len(runs))
+            for i in slower:                                       # 1. each planner in turn, fast-forwarded
+                show(i, tube=True)
+                play(i, PREVIEW_SPEED, dict(shown=list(range(i + 1)), active=i), hold_end=0.3)
+                show(i, tube=False)
+            show(winner, tube=True)                                # 2. the winner, at real speed
+            labels = dict(shown=list(range(len(runs))), active=winner, winner=True)
+            viz.set_joint_positions(demo.Q_START)
+            frames.extend([(png_to_image(camera.shot(), HERO_CROP), labels)] * round(0.6 * GIF_FPS))
+            play(winner, 1.0, labels, hold_end=0.6)
         finally:
             camera.close()
 
-    hold = int(0.8 * GIF_FPS)
-    frames = [frames[0]] * hold + frames + [frames[-1]] * hold
-    height = round(GIF_WIDTH * frames[0].height / frames[0].width)
-    frames = [f.resize((GIF_WIDTH, height), Image.LANCZOS) for f in frames]
-    # One palette for every frame, from frames across the whole swing: the shaded meshes need many greys,
-    # and a palette from a single frame turns the arm pink-brown wherever the lighting differs.
-    sample = frames[::max(1, len(frames) // 8)]
-    strip = Image.new("RGB", (frames[0].width, frames[0].height * len(sample)))
-    for i, f in enumerate(sample):
-        strip.paste(f, (0, i * f.height))
-    palette = strip.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
-    gif = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
+    height = round(GIF_WIDTH * frames[0][0].height / frames[0][0].width)
+    resized = {}
+    images = []
+    for shot, labels in frames:
+        if id(shot) not in resized:
+            resized[id(shot)] = shot.resize((GIF_WIDTH, height), Image.LANCZOS)
+        images.append(_hero_overlay(resized[id(shot)].copy(), runs, **labels))
+    # Two stills of the winner past halfway, every path drawn: with the labels (the README's click target, its
+    # reduced-motion fallback and the site video's poster) and without (chapter 02's viewer fallback, the social card).
+    winner_frames = [k for k, (_, labels) in enumerate(frames) if labels.get("winner")]
+    k = winner_frames[len(winner_frames) * 3 // 5]
+    save_png(images[k], OUT / "hero_still.png")
+    save_png(resized[id(frames[k][0])], OUT / "start_here_meshcat.png")
+
+    # One palette for every frame, from frames across the whole GIF: the shaded meshes need many greys, and a palette
+    # from a single frame turns the arm pink-brown wherever the lighting differs. The label colors go in exactly, or
+    # the median cut merges a small swatch into a grey.
+    sample = images[::max(1, len(images) // 10)]
+    strip = Image.new("RGB", (GIF_WIDTH, height * len(sample)))
+    for i, image in enumerate(sample):
+        strip.paste(image, (0, i * height))
+    palette = strip.quantize(colors=256 - 8, method=Image.Quantize.MEDIANCUT)
+    exact = [c for run in runs for c in run["color"]] + [15, 23, 42, 71, 85, 105, 255, 255, 255, 255, 217, 0]
+    palette.putpalette(palette.getpalette()[:(256 - 8) * 3] + exact)   # 4 paths, 2 inks, white, the goal
+    gif = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in images]
+    # GIF frame times are whole hundredths of a second: 83 ms per frame would be stored as 80 ms and play 4 % fast.
+    # Alternating 80 and 90 ms keeps every frame within 10 ms of its real time, so "real speed" is real speed.
+    ends = [round(100 * (k + 1) / GIF_FPS) * 10 for k in range(len(gif))]
     gif[0].save(OUT / "hero.gif", save_all=True, append_images=gif[1:], loop=0,
-                duration=round(1000 / GIF_FPS), optimize=True, disposal=1)
-    print(f"hero: {len(gif)} frames ({len(gif) / GIF_FPS:.1f} s)")
+                duration=np.diff([0] + ends).tolist(), optimize=True, disposal=1)
+    print(f"hero: {len(gif)} frames ({len(gif) / GIF_FPS:.1f} s), "
+          f"{(OUT / 'hero.gif').stat().st_size / 1e6:.2f} MB")
+    # The docs site plays hero.mp4 instead (tools/mkdocs_hooks.py): a fifth of the GIF's bytes. Encoded from the
+    # full-color frames at a constant GIF_FPS, so it has neither the GIF's palette nor its rounded frame times.
+    if shutil.which("ffmpeg"):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                        "-s", f"{GIF_WIDTH}x{height}", "-r", str(GIF_FPS), "-i", "-",
+                        "-vf", f"pad={GIF_WIDTH}:ceil(ih/2)*2:0:0:white", "-movflags", "+faststart",
+                        "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "23", "-preset", "veryslow", "-an",
+                        str(OUT / "hero.mp4")], input=b"".join(image.tobytes() for image in images), check=True)
+    else:
+        print("hero: ffmpeg not found, so docs/assets/hero.mp4 (the site's copy of the GIF) was NOT updated")
 
 
 # ---------------------------------------------------------------------------
@@ -358,9 +516,12 @@ def capture_controller():
 # Camera positions (Meshcat's y-up frame) and crops (left, top, right, bottom, CSS px) for these scenes.
 # Demo 00's tool goes OVER the slab and pillar. Seen from the front or from above, that arc is projected onto
 # the slab and looks like it passes through it, so the hero looks along the slab from the side, where the
-# clearance above the obstacles is visible.
-HERO_CAMERA = (1.1, 0.72, -0.35)
-HERO_CROP = (360, 0, 1020, 440)
+# clearance above the obstacles is visible. Meshcat's camera always aims at the origin (the robot's base), and the
+# slower planners' paths loop up to a metre above it: HERO_DROP lowers the whole scene so the camera aims at the
+# middle of the paths instead.
+HERO_CAMERA = (0.99, 0.645, -0.315)
+HERO_DROP = 0.42                                 # [m]
+HERO_CROP = (238, 100, 988, 600)
 PLANNERS_CAMERA = (1.35, 1.3, 0.95)
 PLANNERS_CROP = (250, 20, 1050, 487)
 
