@@ -82,6 +82,12 @@ extra_css:
   - assets/katex/katex.min.css
   - assets/stylesheets/a11y.css    # underlined links, code contrast, math that scrolls on phones
 
+# Version switcher (tools/versioned_site.py writes versions.json at the deployed root; works in Material and Zensical).
+extra:
+  version:
+    provider: mike
+    default: latest
+
 nav:
   - Home: index.md
   - Course:

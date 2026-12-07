@@ -1,21 +1,23 @@
 name: Docs site
 
-# Builds the Zensical site (mkdocs.yml) with the interactive widgets from web/.
-# Pull requests: build only, with --strict, so a broken link or page fails the PR.
-# master: build and deploy to GitHub Pages
+# Builds the versioned docs site (mkdocs.yml) with the interactive widgets from web/ into one Pages artifact:
+#   /v1/ (latest release per major), /latest/ -> /v1/, /dev/ (master), and /versions.json for the selector.
+# Pull requests: build only, with --strict, smoke test, search eval, and page-weight budget.
+# master or v*.*.* tags: build and deploy to GitHub Pages
 #   https://autonomics-labs.github.io/arm-planning-is-not-magic/
 on:
   pull_request:
     branches: [master, main]
   push:
     branches: [master]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -24,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0   # release tags are built alongside dev into the same Pages artifact
           persist-credentials: false
 
       # Widgets: one ES module, web/dist/widgets.js, copied where mkdocs.yml loads it from.
@@ -47,17 +50,20 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[site]"
-      # site_prep writes the plain-Markdown tree mkdocs.yml builds (README home, exercises page, notebooks converted,
-      # links re-pointed); site_post finishes the HTML (lazy images, GIF -> video, integrity check).
-      - name: Build the site (strict)
+      # Builds each kept release major (/v1/, /v2/, ...) plus /dev/ (master), versions.json, and root/latest redirects.
+      - name: Build the versioned site (strict)
+        env:
+          NO_MKDOCS_2_WARNING: "1"
         run: |
-          python tools/site_prep.py
-          zensical build --strict
-          python tools/site_post.py site
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            python tools/versioned_site.py --out site --tag "${GITHUB_REF_NAME}" --dev-ref origin/master
+          else
+            python tools/versioned_site.py --out site
+          fi
       - name: Site build steps' tests (notebook conversion needs the [site] extra's nbconvert)
         run: |
           pip install "pytest>=7.0"
-          python -m pytest tests/test_site_build.py -q
+          python -m pytest tests/test_site_build.py tests/test_versioned_site.py -q
       # The browser download (~170 MB) is cached per Playwright version; the pin keeps the key stable.
       - run: pip install "playwright==1.65.3"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -75,14 +81,15 @@ jobs:
 
       # 20 learner queries in the site's own search box: does the right page come first?
       - name: Search quality
-        run: python tools/search_eval.py site --check 0.60
+        run: python tools/search_eval.py site/dev --check 0.60
 
       # Bytes each page downloads on a phone, before and after scrolling; budgets in tools/site_budget.py.
       - name: Page-weight budget
-        run: python tools/site_budget.py site --profiles mobile --check --json site-budget.json
+        run: python tools/site_budget.py site --prefix dev/ --profiles mobile --check --json site-budget.json
 
-      # "Run in your browser (beta)": the notebooks that run under Pyodide, as a JupyterLite site under /lite/.
-      # Built after the checks above, so it is a separate path that never counts against the docs' page budget.
+      # Browser badges use absolute /lite/lab/ links, including from /v1/ and /dev/: keep this at the site root.
+      # This is one shared beta, not a separately pinned notebook app per docs version. Build it after the versioned
+      # site (which replaces site/) and the docs checks, so it stays outside the docs' page-weight budget.
       - name: Build the browser notebooks (JupyterLite)
         run: |
           pip install -e ".[lite]"
@@ -94,7 +101,7 @@ jobs:
           path: site
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
     needs: site
     runs-on: ubuntu-latest
     permissions:

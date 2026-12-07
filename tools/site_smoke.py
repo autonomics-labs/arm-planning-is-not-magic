@@ -14,15 +14,23 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
     - a widget's slider is less than 24 px tall (#93);
     - two navigation landmarks share a name, e.g. Material's unnamed code-block <nav>s (#92).
 
+On a versioned site (tools/versioned_site.py: versions.json at the root):
+  * the redirect stubs (/ and /latest/) are checked as redirects: each must land on a page that loads;
+  * the accessibility rules run on dev/ and on the version marked "latest" only. Older release folders are frozen
+    (built from their tag and never edited again), so a rule added later could never pass there. They still get every
+    other check: the page loads, no errors, no broken requests, and the widgets come alive.
+
 Exit code 0 means the site is healthy; the report lists each problem with its page.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
 from static_server import serve
+
+REDIRECT = "<title>Redirecting</title>"   # tools/versioned_site.py's redirect stubs
 
 # Every widget is checked wherever it appears; --expect-widgets also requires the #45 MVP set on some page.
 WIDGETS = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "edge-tunnel", "path-smoothing", "ur5-viewer",
@@ -91,8 +99,20 @@ CHECK_PAGE_A11Y = """
 """
 
 
+def frozen_versions(site_dir: Path) -> set:
+    """The release folders of a versioned site that are no longer maintained: all but dev/ and the "latest" one."""
+    listing = site_dir / "versions.json"
+    if not listing.is_file():
+        return set()                          # a single-version site: everything is current
+    return {v["version"] for v in json.loads(listing.read_text()) if v["version"] != "dev" and "latest" not in v["aliases"]}
+
+
 def check_site(site_dir: Path, expect_widgets: bool = False) -> list:
+    # Imported here, so frozen_versions() can be tested without a browser.
+    from playwright.sync_api import sync_playwright
+
     pages = sorted(site_dir.rglob("index.html"))
+    frozen = frozen_versions(site_dir)
     server, base = serve(site_dir)
     problems = []
     widgets_seen = {tag: 0 for tag in WIDGETS}
@@ -116,7 +136,15 @@ def check_site(site_dir: Path, expect_widgets: bool = False) -> list:
                 page.on("response", lambda r: r.status >= 400 and r.url.startswith(base)
                         and errors.append(f"HTTP {r.status}: {r.url}"))
                 page.goto(url, wait_until="networkidle")
-                errors += [f"a11y: {problem}" for problem in page.evaluate(CHECK_PAGE_A11Y)]
+                if REDIRECT in html.read_text(encoding="utf-8"):
+                    if page.url.split("#")[0].split("?")[0] == url:
+                        errors.append("redirect page did not redirect")
+                    problems += [f"{url}: {e}" for e in errors]   # the target's own errors were caught above
+                    page.close()
+                    continue
+                current = rel.split("/")[0] not in frozen
+                if current:
+                    errors += [f"a11y: {problem}" for problem in page.evaluate(CHECK_PAGE_A11Y)]
                 for tag in WIDGETS:
                     for i, widget in enumerate(page.evaluate(CHECK_WIDGET, tag)):
                         widgets_seen[tag] += 1
@@ -125,7 +153,7 @@ def check_site(site_dir: Path, expect_widgets: bool = False) -> list:
                         elif not widget["drawn"]:
                             errors.append(f"<{tag}> #{i} upgraded but drew nothing on its "
                                           f"{widget['canvases']} canvas(es)")
-                        if widget.get("shortSliders"):
+                        if current and widget.get("shortSliders"):
                             errors.append(f"a11y: <{tag}> #{i} has sliders {widget['shortSliders']} px tall (< 24)")
                 problems += [f"{url}: {e}" for e in errors]
                 page.close()

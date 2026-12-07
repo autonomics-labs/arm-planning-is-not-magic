@@ -110,7 +110,7 @@ def _kb(n: float) -> float:
     return round(n / 1024, 1)
 
 
-def measure(browser, url: str, base: str, profile: dict) -> dict:
+def measure(browser, url: str, base: str, profile: dict, prefix: str = "") -> dict:
     context = browser.new_context(**profile["context"])
     page = context.new_page()
     cdp = context.new_cdp_session(page)
@@ -136,7 +136,9 @@ def measure(browser, url: str, base: str, profile: dict) -> dict:
                 out["third_party"] += size
             elif req.resource_type == "script":
                 out["own_js"] += size
-                if req.url[len(base):].startswith(WIDGET_JS):
+                path = req.url[len(base):]
+                rel = path[len(prefix):] if prefix and path.startswith(prefix) else path
+                if rel.startswith(WIDGET_JS):
                     out["widget_js"] += size
             if own and THREE_D.search(req.url):
                 out["three_d"].append(req.url[len(base):])
@@ -197,12 +199,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("site_dir", type=Path, nargs="?", default=Path("site"))
     parser.add_argument("--pages", nargs="*", default=DEFAULT_PAGES, help="site paths, e.g. 03_ik_vs_planning/")
+    parser.add_argument("--prefix", default="", help="version folder inside site_dir, e.g. dev/ (default: root)")
     parser.add_argument("--profiles", nargs="*", default=["mobile", "desktop"], choices=list(PROFILES))
     parser.add_argument("--check", action="store_true", help="exit 1 if a page is over budget (mobile numbers)")
     parser.add_argument("--json", type=Path, help="write every measurement here")
     args = parser.parse_args()
 
-    pages = [p for p in args.pages if (args.site_dir / p / "index.html").is_file()]
+    prefix = args.prefix.strip("/") + "/" if args.prefix.strip("/") else ""
+    pages = [p for p in args.pages if (args.site_dir / f"{prefix}{p}" / "index.html").is_file()]
     server, base = serve(args.site_dir, gzip=True)
     results, problems = {}, []
     try:
@@ -210,7 +214,7 @@ def main() -> int:
             browser = pw.chromium.launch()
             for profile in args.profiles:
                 for page in pages:
-                    r = measure(browser, base + page, base, PROFILES[profile])
+                    r = measure(browser, base + prefix + page, base, PROFILES[profile], prefix=prefix)
                     results[f"{profile}:/{page}"] = r
                     if profile == "mobile" and args.check:
                         problems += check(page, r)

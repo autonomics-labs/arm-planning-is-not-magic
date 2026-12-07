@@ -80,6 +80,13 @@ def test_release_changelog_moves_unreleased_entries_into_a_new_section():
     assert out.startswith("# Changelog\n\nIntro.\n\n")
 
 
+def test_pin_notebook_installs_sets_and_updates_release_tag():
+    unpinned = '%pip install -q "arm-planning-is-not-magic @ git+https://github.com/autonomics-labs/arm-planning-is-not-magic.git"'
+    pinned = release.pin_notebook_installs(unpinned, "1.2.0")
+    assert pinned.endswith('arm-planning-is-not-magic.git@v1.2.0"')
+    assert release.pin_notebook_installs(pinned, "1.3.0").endswith('arm-planning-is-not-magic.git@v1.3.0"')
+
+
 def test_release_changelog_refuses_an_empty_unreleased_section():
     empty = "# Changelog\n\n## [Unreleased]\n\n\n## [0.6.2] - 2026-12-07\n\n- Old\n"
     with pytest.raises(ValueError, match="Unreleased"):
