@@ -47,11 +47,23 @@ A release is part of a pull request too: CI never pushes to `master`.
 If two PRs bump the version at the same time, the second gets a merge conflict on the version line. Rebase it and run
 `bump` again.
 
+## How to Add an Exercise
+
+Exercises live in `exercises/` (see its README). To add one for chapter NN:
+
+1. Add a function stub to `exercises/chNN_<topic>.py` with a docstring that explains the task and gives a hint,
+   ending in `raise NotImplementedError("TODO: implement <name>()")`. Register a new file in `CHAPTERS` in
+   `exercises/__init__.py`.
+2. Put the same function, solved, in `exercises/solutions/chNN_<topic>.py`.
+3. Add checks to `exercises/checks/test_chNN.py`. Load the module with `ex = load("NN")`, and give every assert
+   a message that tells the learner what to fix.
+4. Run `python -m exercises check NN --solutions`; CI runs the same command for every chapter.
+
 ## How to Add a New Planner
 
 1. Add one entry mapping a display name to the OMPL class in `PLANNERS` in `planners/ompl.py`.
 2. Optionally add tuning (`goal_bias`, `default_range`, `objective`) under the same name in `_PLANNER_TUNING`.
-3. That's it: `OMPLPlanner(state_space, "BIT*")` and `demos/03_compare_planners.py` pick it up automatically.
+3. That's it: `OMPLPlanner(state_space, "BIT*")` and `demos/05_compare_planners.py` pick it up automatically.
 
 ```python
 PLANNERS: Dict[str, Any] = {
@@ -63,7 +75,7 @@ PLANNERS: Dict[str, Any] = {
 ## How to Add a New Collision Shape
 
 Collision checking asks one question: *is a capsule axis (segment) closer to the shape than the capsule's
-radius?* (See `docs/03_collision_checking.md` §4.3.) A new **convex** shape only has to say how far points are:
+radius?* (See `docs/04_collision_checking.md` §4.3.) A new **convex** shape only has to say how far points are:
 
 1. Subclass `CollisionShape` and implement `distance_to_points(points)`: distance from each point
    (array `(..., 3)`) to the solid shape, `0` inside. That is enough. The default `segment_distances`
