@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- CI: a manual run of the Post-Merge (release) workflow now builds only from master, and each trigger checks out its commit explicitly. This closes CodeQL's two cache-poisoning alerts; automatic releases behave as before
+
 
 ## [1.1.0] - 2026-12-07
 

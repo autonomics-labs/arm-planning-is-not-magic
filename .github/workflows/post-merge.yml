@@ -10,7 +10,7 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [master]
-  workflow_dispatch:  # retry publishing the current master version
+  workflow_dispatch:  # retry publishing the current master version (runs only from master, see `build`'s if:)
 
 concurrency:
   group: post-merge
@@ -24,18 +24,25 @@ jobs:
   # (build, setuptools) with a read-only token; `release` runs no repo or PyPI code and is the only job that can write.
   build:
     name: build release files
+    # A manual run can write to master's Actions cache, so it may only build master itself: dispatching from another
+    # branch would run that branch's code with master's cache token (CodeQL actions/cache-poisoning).
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
-    env:
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
+      # Manual run: master as it is now (the default checkout).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'workflow_dispatch'
         with:
-          ref: ${{ env.SHA }}
+          persist-credentials: false
+      # After CI: the exact master commit CI just tested. workflow_run runs get only read access to master's cache.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'workflow_run'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
