@@ -59,6 +59,131 @@ Exercises live in `exercises/` (see its README). To add one for chapter NN:
    a message that tells the learner what to fix.
 4. Run `python -m exercises check NN --solutions`; CI runs the same command for every chapter.
 
+## How to add course content
+
+Short recipes. Copy an existing chapter, widget or question rather than starting from a blank page. Every number you
+write must come from running the code: run it, then paste.
+
+### A chapter
+
+1. **Files:** `docs/NN_<topic>.md` and, if there is hands-on code, `notebooks/NN_<topic>.ipynb`,
+   `demos/NN_<topic>.py` and an exercise (see above). The chapter number is the prefix everywhere.
+2. **Shape:** use this exact order, so the course reads as one book (chapter 01 is the reference):
+   - H1 and a one-line hook;
+   - `## At a glance`: 3 bullets that start with a verb (explain / compute / predict), plus a
+     `**Time:** … **Prerequisites:** …` line;
+   - numbered prose sections, `## 1. …`;
+   - figures with real alt text and an italic *What to notice:* caption;
+   - `## Run it`: a Colab badge for the notebook, and the exact, verified demo commands;
+   - a `> [!TIP]` **Break it** box;
+   - `## Check yourself` (`python -m exercises check NN`);
+   - `## Check your understanding`;
+   - `## Exercises`;
+   - `---` and `**Previous:** … · **Next:** …`.
+3. **Figures:** generate them, never draw them by hand. Add a `draw_NN_…` function to `tools/make_figures.py` and
+   register it in `FIGURES`. CI runs `python tools/make_figures.py --check`.
+4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
+   with outputs (`tests/test_notebooks.py` checks that).
+5. **Site:** add the page to `nav` in `mkdocs.yml`, or `mkdocs build --strict` fails. Update the Previous/Next links
+   of the neighbouring chapters and the README course map.
+6. **Check:** `mkdocs build --strict` (with the `site` extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with
+   `--headless`, and `pre-commit run --files <files>`.
+
+### A "Break it" experiment
+
+One change, a prediction, and a measured result, inside the chapter's tip box:
+
+```markdown
+> [!TIP]
+> **Break it.** One sentence of setup.
+>
+> 1. **Change:** `tp.GRID_STEP = 0.1` (a coarser TOPP-RA grid). **Predict:** do the limits still hold?
+>    **Then run:** the chapter's snippet. **You should see:** peak |acceleration| **7.06** against a limit of 3,
+>    because TOPP-RA enforces the limits only at its gridpoints.
+```
+
+- Change exactly one thing, and say what it is.
+- The command must be copy-pasteable and deterministic (seeded).
+- Run it **exactly as written** and paste the real number.
+- Explain *why* in one sentence: the point is the mental model, not the number.
+
+### A "Check your understanding" question
+
+Aim each question at one misconception, and give a short answer and the reason. Keep 3–5 per chapter, in the
+`## Check your understanding` section just before `## Exercises`:
+
+```markdown
+<details>
+<summary><strong>Does fitting a spline through the waypoints shorten the path?</strong></summary>
+
+**No, it makes it a little longer.** An interpolating spline passes through every waypoint, so it can't be shorter
+than the polyline (17.37 → 19.24 rad on demo 07's path).
+
+</details>
+```
+
+- Keep the blank lines around the answer, so the Markdown renders on GitHub and on the site.
+- Any number in the answer must come from code you ran.
+
+### An interactive widget
+
+Widgets live in `web/` (TypeScript, no framework; see [web/README.md](web/README.md)). Python stays the source of
+truth.
+
+1. **Core:** port the algorithm to `web/src/core/<name>.ts`, with no DOM access, so it can be tested in Node.
+2. **Fixtures from Python:** add a `build_<name>_fixture()` to `tools/export_fixtures.py`, register it in
+   `FIXTURES`, and run `python tools/export_fixtures.py` to write `web/fixtures/<name>.json`. Never hand-write golden
+   numbers. Test the core against the fixture with vitest in `web/src/__tests__/`. CI runs
+   `export_fixtures.py --check`, `npm --prefix web test` and `npm --prefix web run build`.
+3. **Widget:** a custom element in `web/src/widgets/<tag>.ts`:
+   - Shadow DOM with **no** `<slot>`, so the light-DOM fallback image disappears once the widget upgrades;
+   - configured only through `data-*` attributes (`data-preset`, …);
+   - cancels its `requestAnimationFrame` in `disconnectedCallback`;
+   - exports a `register…()` function.
+
+   Add the tag to `WIDGETS` in `web/src/loader.ts`, which loads each widget when it comes near the screen.
+4. **Accessibility checklist** (the pattern is in `web/src/widgets/page-theme.ts`, and the tests are in
+   `web/src/__tests__/widget-a11y.test.ts`):
+   - [ ] Every pointer action has a keyboard equivalent, with a visible "Keyboard:" hint. Interactive canvases get
+     `tabindex="0"`, `role="application"`, `aria-roledescription` and an `aria-label`; read-only ones get
+     `role="img"`.
+   - [ ] There is a visible focus ring: `:focus-visible` on buttons, inputs **and** canvases.
+   - [ ] Dark mode uses `followPageScheme(this, redraw)` with `:host([data-dark])`. Never use `:host-context`: only
+     Chromium supports it, and Safari and Firefox drop any rule that mentions it.
+   - [ ] Screen readers hear a result once things settle, through `Announcer`. Don't put `aria-live` on a readout that
+     changes every frame.
+   - [ ] Text contrast is at least 4.5:1 and strokes at least 3:1, in light and dark mode.
+   - [ ] `prefers-reduced-motion` is respected: nothing loops forever.
+   - [ ] On touch screens (`@media (pointer: coarse)`), canvases use `touch-action: pan-y` and sliders are at least
+     32 px tall (24 px elsewhere).
+   - [ ] Nothing overflows at 360 px.
+5. **Embed:** wrap the chapter's existing figure, so readers without JavaScript (and readers on github.com) still see
+   it:
+
+   ```html
+   <my-widget data-preset="chapterNN"><img src="figures/NN_name.png" alt="What the figure shows"></my-widget>
+   ```
+
+   Keep the contents inline: an `<img>`, `<em>` or a link, never `<p>` or `<div>`, or the fallback leaks onto the
+   site. Then add the tag to `WIDGET_TAGS` in `tools/mkdocs_hooks.py` and to `WIDGETS` in `tools/site_smoke.py`.
+6. **Check:**
+   ```bash
+   npm --prefix web test && npm --prefix web run build
+   mkdocs build --strict && python tools/site_smoke.py site --expect-widgets
+   ```
+
+### A good first issue
+
+A good first issue is one pull request's worth of work that someone new can finish without asking. Use the issues
+labelled `good first issue` (#68–#77) as templates:
+
+- **Context:** why it matters, with links to the chapter or code.
+- **What to do:** numbered steps.
+- **Files:** exact paths. Check them against `master` before you post.
+- **Acceptance criteria:** checkboxes a reviewer can verify.
+- **How to test:** copy-pasteable commands.
+- **Labels:** `good first issue` plus one area (`education`, `documentation`, `tests`, `enhancement` or `web-ui`).
+
 ## How to Add a New Planner
 
 1. Add one entry mapping a display name to the OMPL class in `PLANNERS` in `planners/ompl.py`.

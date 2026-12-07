@@ -1,6 +1,6 @@
 # Exercises: write the function, get instant feedback
 
-Every chapter from 01 to 09 has one small file to edit. Each function you write is a real piece of a motion
+Every chapter from 01 to 10 has one small file to edit. Each function you write is a real piece of a motion
 planner, and the checks tell you right away whether it works.
 
 | Chapter | Your file | You write |
@@ -14,6 +14,7 @@ planner, and the checks tell you right away whether it works.
 | 07 Path vs trajectory | `ch07_path_vs_trajectory.py` | `rest_to_rest_duration`: the bang-coast-bang time TOPP-RA computes |
 | 08 TOPP-RA | `ch08_toppra.py` | `slowest_speed_on_circle`: how curvature caps speed (checked against TOPP-RA) |
 | 09 Ruckig vs TOPP-RA | `ch09_ruckig_vs_toppra.py` | `jerk_limited_ramp_time`: what a jerk limit costs (checked against Ruckig) |
+| 10 Controllers and execution | `ch10_controllers_and_execution.py` | `control_torque` (PD + feedforward) and `delay_error` (what command latency costs) |
 
 ## How it works
 

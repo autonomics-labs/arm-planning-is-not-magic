@@ -1,0 +1,220 @@
+"""MkDocs hooks that turn the GitHub-first repo into the docs site without copying anything.
+
+The docs are written to read well on GitHub, so the site adapts them, not the other way round:
+
+1. Pages from outside docs/ are added at build time: README.md becomes the home page,
+   exercises/README.md the exercises page, and notebooks/*.ipynb are rendered by mkdocs-jupyter.
+2. Relative links are re-pointed. A link to a file that is part of the site becomes a site link
+   (`../notebooks/08_x.ipynb` -> the rendered notebook page). Any other repo file (`../core/...`,
+   `../demos/...`) becomes a link to that file on GitHub, so strict builds catch real typos.
+3. GitHub-only Markdown is translated: `> [!TIP]` alerts become Material admonitions, and
+   `<details>` blocks get `markdown="1"` so the Markdown inside them renders.
+
+Used by mkdocs.yml (`hooks: [tools/mkdocs_hooks.py]`).
+"""
+
+import json
+import posixpath
+import re
+from pathlib import Path
+
+from mkdocs.exceptions import PluginError
+from mkdocs.plugins import event_priority
+from mkdocs.structure.files import File
+from mkdocs.utils import get_relative_url
+
+REPO_URL = "https://github.com/autonomics-labs/arm-planning-is-not-magic"
+ROOT = Path(__file__).resolve().parents[1]
+
+# Repo files that become site pages: repo path -> path inside the site.
+EXTRA_PAGES = {"README.md": "index.md", "exercises/README.md": "exercises.md"}
+NOTEBOOK_DIR = "notebooks"
+
+_LINK = re.compile(r"(\]\(|\b(?:href|src)=\")([^)\"\s]+)")
+_ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
+_ADMONITION = {"NOTE": "note", "TIP": "tip", "IMPORTANT": "info", "WARNING": "warning", "CAUTION": "danger"}
+
+
+WIDGETS = "assets/widgets/widgets.js"
+
+# Every file the site loads from another server, pinned to one exact version, with the Subresource Integrity hash
+# of those bytes (checked against the npm tarball). If the CDN ever served something else, the browser would refuse
+# to run it. Changing a version in mkdocs.yml means updating its hash here: the build fails until you do.
+#   curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A
+THIRD_PARTY = {
+    "https://unpkg.com/katex@0.16.47/dist/katex.min.js":
+        "sha384-CwjPRVHTvLiMBFjEoij+QZViMV5rhTOIp7CJzl24JEqpRDA1sJFHVXXLURktbYYp",
+    "https://unpkg.com/katex@0.16.47/dist/contrib/auto-render.min.js":
+        "sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz",
+    "https://unpkg.com/katex@0.16.47/dist/katex.min.css":
+        "sha384-nH0MfJ44wi1dd7w6jinlyBgljjS8EJAh2JBoRad8a3VDw2K69vfaaqm4WnR+gXtA",
+}
+_THIRD_PARTY_TAG = re.compile(r'<(?:script|link)\b[^>]*\b(?:src|href)="(https?://[^"]+)"')
+
+
+def on_config(config):
+    """Only load the widgets bundle if it was built (the Pages workflow copies web/dist here).
+
+    Pages keep their static fallback figure otherwise, and local builds don't log a 404. Also refuse to build if a
+    third-party script or stylesheet has no integrity hash (THIRD_PARTY).
+    """
+    if not (Path(config["docs_dir"]) / WIDGETS).exists():
+        config["extra_javascript"] = [js for js in config["extra_javascript"] if str(js) != WIDGETS]
+    external = [str(f) for f in [*config["extra_javascript"], *config["extra_css"]] if "://" in str(f)]
+    unpinned = [url for url in external if url not in THIRD_PARTY]
+    if unpinned:
+        raise PluginError(f"No integrity hash for {', '.join(unpinned)}: add it to THIRD_PARTY in tools/mkdocs_hooks.py")
+    return config
+
+
+def on_post_page(output, page, config):
+    """Add integrity + crossorigin to every pinned third-party <script>/<link>, so the browser checks the bytes."""
+    def pin(match):
+        tag, url = match.group(0), match.group(1)
+        if url not in THIRD_PARTY:
+            return tag
+        return f'{tag} integrity="{THIRD_PARTY[url]}" crossorigin="anonymous"'
+    return _THIRD_PARTY_TAG.sub(pin, output)
+
+
+@event_priority(100)  # before mkdocs-jupyter, so it sees (and renders) the notebooks
+def on_files(files, config):
+    """Add the README, the exercises README and the notebooks as site pages."""
+    for repo_path, site_path in EXTRA_PAGES.items():
+        files.append(File.generated(config, site_path, abs_src_path=str(ROOT / repo_path)))
+    for notebook in sorted((ROOT / NOTEBOOK_DIR).glob("*.ipynb")):
+        files.append(File.generated(config, f"{NOTEBOOK_DIR}/{notebook.name}", abs_src_path=str(notebook)))
+    return files
+
+
+def _repo_path(page_src: str) -> str:
+    """Where a site page lives in the repo (README.md for index.md, docs/X for chapter X)."""
+    for repo_path, site_path in EXTRA_PAGES.items():
+        if page_src == site_path:
+            return repo_path
+    return page_src if page_src.startswith(f"{NOTEBOOK_DIR}/") else f"docs/{page_src}"
+
+
+def _site_target(repo_target: str):
+    """Site path for a repo file that is part of the site, else None."""
+    if repo_target in EXTRA_PAGES:
+        return EXTRA_PAGES[repo_target]
+    if repo_target.startswith("docs/"):
+        return repo_target[len("docs/"):]
+    if repo_target.startswith(f"{NOTEBOOK_DIR}/") and repo_target.endswith(".ipynb"):
+        return repo_target
+    return None
+
+
+def _rewrite(text: str, page_src: str, as_url, as_html_url=None) -> str:
+    """Re-point every relative link in `text`.
+
+    `as_url(site_path)` formats a Markdown link (MkDocs resolves it further). Raw HTML attributes
+    (`src="..."`, `href="..."`) are not touched by MkDocs, so `as_html_url` must return the final
+    URL relative to the rendered page; it defaults to `as_url`.
+    """
+    page_dir = posixpath.dirname(_repo_path(page_src))
+    as_html_url = as_html_url or as_url
+
+    def fix(match):
+        prefix, target = match.groups()
+        to_url = as_url if prefix == "](" else as_html_url
+        if re.match(r"^([a-z]+:|#|/)", target):
+            return match.group(0)  # absolute URL, anchor or site-absolute path: leave it
+        path, _, anchor = target.partition("#")
+        repo_target = posixpath.normpath(posixpath.join(page_dir, path))
+        site_target = _site_target(repo_target)
+        if site_target is not None:
+            new = to_url(site_target)
+        else:
+            kind = "tree" if (ROOT / repo_target).is_dir() else "blob"
+            new = f"{REPO_URL}/{kind}/master/{repo_target}"
+        return prefix + new + (f"#{anchor}" if anchor else "")
+
+    return _LINK.sub(fix, text)
+
+
+def _alerts_to_admonitions(markdown: str) -> str:
+    out, lines, i = [], markdown.split("\n"), 0
+    while i < len(lines):
+        match = _ALERT.match(lines[i])
+        if not match:
+            out.append(lines[i])
+            i += 1
+            continue
+        out.append(f"!!! {_ADMONITION[match.group(1)]} \"\"")
+        i += 1
+        while i < len(lines) and lines[i].startswith(">"):
+            body = lines[i][2:] if lines[i].startswith("> ") else lines[i][1:]
+            out.append(("    " + body) if body else "")
+            i += 1
+    return "\n".join(out)
+
+
+def _page_relative_url(files, page):
+    """Final URL of a site file, relative to the rendered page (for raw HTML)."""
+    def as_url(site_path):
+        target = files.get_file_from_path(site_path)
+        return get_relative_url(target.url, page.url) if target else site_path
+    return as_url
+
+
+def on_page_markdown(markdown, page, config, files):
+    page_src = page.file.src_uri
+    markdown = _rewrite(markdown, page_src,
+                        as_url=lambda site_path: posixpath.relpath(site_path, posixpath.dirname(page_src) or "."),
+                        as_html_url=_page_relative_url(files, page))
+    markdown = _alerts_to_admonitions(markdown)
+    return re.sub(r"<details>", '<details markdown="1">', markdown)
+
+
+_NO_ALT = 'alt="No description has been provided for this image"'
+_TITLE = re.compile(r"""(?:set_title|suptitle|plt\.title)\(\s*[rfbu]*(["'])(.+?)\1""")
+
+
+def _plot_alt_texts(notebook_path: str) -> list:
+    """One alt text per image output, in order: the plot's own title(s) from its cell's source."""
+    notebook = json.loads(Path(notebook_path).read_text(encoding="utf-8"))
+    alts = []
+    for cell in notebook.get("cells", []):
+        if cell.get("cell_type") != "code":
+            continue
+        source = "".join(cell.get("source", []))
+        titles = [re.sub(r"\{[^}]*\}", "…", t).strip() for _, t in _TITLE.findall(source)]
+        named = "; ".join(t for t in titles[:3] if t)
+        text = f"Plot: {named}" if named else "Plot produced by the code cell above"
+        for output in cell.get("outputs", []):
+            if "image/png" in output.get("data", {}):
+                alts.append(text)
+    return alts
+
+
+WIDGET_TAGS = "cspace-twin|planner-stepper|edge-tunnel|path-smoothing|toppra-phase-plane|ur5-viewer"
+_WIDGET_IMG = re.compile(rf"(<(?:{WIDGET_TAGS})\b[^>]*>\s*)<img(?![^>]*\bloading=)")
+_IMG = re.compile(r"<img(?![^>]*\bloading=)")
+
+
+def _lazy_images(html):
+    """Images load when the reader scrolls near them, except the page's first one (often what paints first).
+    A widget's fallback figure is always lazy: once the widget is live the figure is hidden, so it is never fetched."""
+    html = _WIDGET_IMG.sub(r'\1<img loading="lazy"', html)
+    first = _IMG.search(html)
+    if first is None:
+        return html
+    return html[: first.end()] + _IMG.sub('<img loading="lazy"', html[first.end():])
+
+
+def on_page_content(html, page, config, files):
+    """Make images lazy on every page. Notebooks are already HTML when they reach us: fix their links and plot alt
+    texts here too."""
+    html = _lazy_images(html)
+    if not page.file.src_uri.endswith(".ipynb"):
+        return html
+
+    # mkdocs-jupyter gives every plot the same placeholder alt text (WCAG 1.1.1); use the plot titles instead.
+    alts = iter(_plot_alt_texts(page.file.abs_src_path))
+    html = re.sub(re.escape(_NO_ALT),
+                  lambda _: 'alt="{}"'.format(next(alts, "Plot produced by the code cell above").replace('"', "&quot;")),
+                  html)
+
+    return _rewrite(html, page.file.src_uri, _page_relative_url(files, page))

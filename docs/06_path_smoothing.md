@@ -1,11 +1,11 @@
 # Path Smoothing (Why Raw Planner Output Is Not Enough)
 
 > Sampling-based planners find *a* path.
-> Path smoothing finds *a better* path — without ever leaving C_free.
+> Path smoothing turns it into *a better* one, checking every change for collisions on the way.
 
 ## At a glance
 
-- You will **explain** why RRT paths zig-zag, and how shortcutting removes the detours without leaving C_free.
+- You will **explain** why RRT paths zig-zag, and how shortcutting removes the detours, checking every new segment for collisions.
 - You will **predict** when a fitted curve fails its collision and joint-limit re-check and falls back to the polyline.
 - You will **compute** what smoothing buys in execution time, with `smooth_path` followed by TOPP-RA.
 - **Time:** ~20 min reading + ~15 min demo and exercises. **Prerequisites:** [05 Sampling-Based Planning](05_sampling_based_planning.md).
@@ -23,7 +23,7 @@ RRT grows a tree by:
 
 This step-size-driven extension creates two problems:
 
-**Voronoi bias** — the tree expands toward large unexplored regions, not toward a direct goal. Branches zig-zag as the tree fills space rather than driving straight toward the goal.
+**Random directions** — each extension heads toward a fresh random sample, so consecutive edges point in unrelated directions. (Voronoi bias is why the tree spreads into unexplored space, not why its branches bend.)
 
 **Unnecessary waypoints** — when RRT finally reaches the goal, the path is a sequence of fixed-step hops. Many intermediate nodes exist only because the step size forced them, not because they encode any meaningful geometry.
 
@@ -57,12 +57,14 @@ function is_collision_free_segment(q1, q2, collision_check):
     return True
 ```
 
-The key property: we only remove nodes when the straight-line segment in C-space is verified collision-free at the chosen resolution. **We never leave C_free.**
+The key property: we only remove nodes when the straight-line segment in C-space is verified collision-free at the chosen resolution (every `step_size` radians). **The result is as safe as that resolution:** a thin enough obstacle can still hide between two samples, as [chapter 04](04_collision_checking.md) showed.
 
-See the implementation in `core/path_smoothing.py` → `shortcut_smoothing()`. Its segment check, `_is_path_clear()`, tests the endpoints and then the midpoint first, so a blocked shortcut is usually rejected after a check or two.
+See the implementation in `core/path_smoothing.py` → `shortcut_smoothing()`. Its segment check, `_is_path_clear()`, tests the two endpoints and then the midpoint first, so a blocked shortcut is usually rejected after about three checks (on demo 07's scene: 3 checks for 95 of 96 rejected shortcuts).
 
-![Left: in the C-space of a 2-link arm, a 26-waypoint RRT zig-zag (8.11 rad), its 4-waypoint shortcut (5.73 rad) and the 100-point smooth_path curve (6.14 rad) threading between two C-obstacle bands. Right: heading change per step along each path; the raw RRT turns by up to about 130 degrees at its corners, the smoothed curve by under 10 degrees.](figures/06_path_smoothing.png)
-*What to notice: shortcutting removes most of the length, the curve removes the sharp turns, and both stay out of the shaded C-obstacles.*
+<path-smoothing data-preset="chapter06" data-shortcut-iterations="0">
+  <img src="figures/06_path_smoothing.png" alt="Left: in the C-space of a 2-link arm, a 26-waypoint RRT zig-zag (8.11 rad), its 4-waypoint shortcut (5.73 rad) and the 100-point smooth_path curve (6.14 rad) threading between two C-obstacle bands. Right: heading change per step along each path; the raw RRT turns by up to about 130 degrees at single corners, while the smoothed curve spreads its turning over many small steps (under 10 degrees each, about 169 degrees in total).">
+</path-smoothing>
+*What to notice: shortcutting removes most of the length; the curve then adds a little back (5.73 → 6.14 rad) and turns the sharp corners into gradual bends. It turns just as much in total, but never all at once. Both stay out of the shaded C-obstacles.*
 
 ---
 
@@ -83,30 +85,31 @@ Shortcutting reduces waypoint count; it does not remove the angular nature of th
 
 Spline fitting converts the piecewise-linear path into a **smooth curve** that passes through (or near) the waypoints.
 
-In `core/path_smoothing.py`, `spline_smoothing()` fits `scipy.interpolate` B-splines per joint axis: cubic when there are 4 or more waypoints, and quadratic for the common 3-waypoint shortcut, so even a single corner gets rounded. The output is a dense, smooth array of configurations (100 by default) that can be re-sampled at any resolution.
+In `core/path_smoothing.py`, `spline_smoothing()` fits `scipy.interpolate` B-splines per joint axis: cubic when there are 4 or more waypoints, and quadratic for the common 3-waypoint shortcut, so even a single corner gets rounded. The output is the spline sampled at `num_points` configurations (100 by default; ask for more with `num_points`).
 
 ### Why This Matters for Time Parameterization
 
 TOPP-RA computes trajectory timing from path derivatives:
 
 $$\dot{q} = q'(s)\,\dot{s}$$
+
 $$\ddot{q} = q''(s)\,\dot{s}^2 + q'(s)\,\ddot{s}$$
 
-If `q(s)` has sharp corners, `q'(s)` is discontinuous and `q''(s)` is undefined at those corners. The TOPP-RA solver degenerates: it either fails, produces artificially low speeds through corners, or outputs trajectories with extreme acceleration demands.
+If `q(s)` has sharp corners, `q'(s)` jumps at each corner and `q''(s)` is undefined there. To follow a sharp corner exactly, the path speed must drop to zero there: turning instantly at nonzero speed would need infinite acceleration. That is physics, not a solver failure, so TOPP-RA's answer is correct, but slow. This repo's wrapper rounds each corner by at most 0.01 rad, so the arm slows almost to a stop at every corner: the raw path in demo 07 drops to 0.1–0.3 rad/s at its corners, against a peak of 1.65 rad/s.
 
-A smooth spline gives TOPP-RA well-defined first and second derivatives everywhere, so it can compute genuinely time-optimal timing without fighting numerical ill-conditioning.
+A spline with wide, smooth bends has well-defined first and second derivatives everywhere, so TOPP-RA can keep the speed up through the bends and compute the time-optimal timing *for that curve* (up to its grid; see [chapter 08](08_toppra.md)).
 
-**Sharp corners → infinite theoretical acceleration demand → TOPP-RA forced to slow down or fail.**
+**Sharp corners → the arm must (nearly) stop at each one → slow trajectories. Wide bends → speed through them.**
 
 ---
 
-## 5. The Tradeoff: Smoother Paths Are Not Always Shorter
+## 5. The Tradeoff: Smoother Is Not Shorter
 
-Spline fitting pulls the path away from the waypoints. A spline through a tight set of RRT waypoints may:
+Spline fitting pulls the path away from the straight segments between the waypoints. A spline through a tight set of RRT waypoints will:
 
-* Cut corners and shorten the path (good)
+* Pass through every waypoint but bulge outward at each corner, so the curve is always a little **longer** than the polyline it interpolates. Shortcutting is what shortens the path; the spline only rounds it. (Demo 07's scene: the curve through the 8 raw waypoints is 19.24 rad against the polyline's 17.37 rad; after 3 shortcut passes, 15.75 rad against 13.17 rad.)
 * Overshoot into regions that were not checked for collisions (dangerous)
-* Create a longer arc when the original waypoints already formed a near-direct line (wasteful)
+* Add an arc where the waypoints were already nearly straight (wasteful)
 
 This is why `path_smoothing.py` includes `_fix_collisions()`: after spline fitting, every edge of the smoothed path is re-checked at `step_size` resolution, against the collision checker **and**, if you pass `joint_limits=robot.joint_limits()`, against the joint limits (a rounded corner can bulge past a limit just as easily as into an obstacle). If anything fails, the code falls back to the shortcut polyline, densely resampled, which was already valid.
 
@@ -116,13 +119,13 @@ Post-processing can create curves where a direct path existed. Smoothing is not 
 
 ## 6. Key Insight: Path Smoothing Never Replans
 
-Shortcutting and spline fitting operate **only within C_free**. Every shortcut segment is checked by `_is_path_clear()` before it is accepted, and the spline output is re-validated before use.
+Shortcutting and spline fitting only keep changes that pass the collision check at `step_size` resolution. Every shortcut segment is checked by `_is_path_clear()` before it is accepted, and the spline output is re-validated before use.
 
 This means:
 
 * Smoothing cannot find a path that the planner missed.
-* Smoothing cannot escape a local minimum in C_free.
-* Smoothing cannot fix a topologically wrong path (e.g., a path that goes around the wrong side of an obstacle cannot be smoothed into one that goes the right way).
+* Smoothing is a local improvement: it cannot escape a local minimum in C_free, and random shortcutting is not globally optimal.
+* Smoothing never searches for a new route. It *may* change which side of an obstacle the path takes, but only by chance, when a straight shortcut happens to be free. If the planner returned a poor route, re-plan (or plan with an optimizing planner such as RRT*); don't expect smoothing to find the better one.
 
 Path smoothing is geometry refinement. **It is not replanning.**
 
@@ -147,6 +150,11 @@ TOPP-RA times the curve as **one** curve (its default `mode="smooth"`), so the r
 
 ## Run it
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb)
+
+Notebook 06 runs the whole pipeline on the UR5: an RRT-Connect path, shortcut, then the collision-checked spline,
+with joint and end-effector plots before and after, and both polyline fallbacks (an obstacle and a joint limit).
+
 ```bash
 python demos/07_plan_and_time.py     # plan around a sphere, smooth, time: raw vs smoothed in one table
 python demos/00_start_here.py        # the same smooth_path step in 3D, in your browser (Meshcat)
@@ -163,7 +171,7 @@ smoothed           100   7.65 rad     6.10 s
 > [!TIP]
 > **Break it.** Demo 07 takes the number of shortcut passes as a flag, so you can starve the smoother.
 >
-> 1. **Change:** skip shortcutting entirely. **Predict:** what does a curve fitted through all 8 zig-zag waypoints look like, and will it pass the re-check? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 0` **You should see:** the smoothed row turn into `349` samples, `17.37 rad`, `16.02 s`. The curve through the zig-zag failed the collision and joint-limit re-check, so `smooth_path` fell back to the (densely resampled) raw polyline, and you gained nothing.
+> 1. **Change:** skip shortcutting entirely. **Predict:** what does a curve fitted through all 8 zig-zag waypoints look like, and will it pass the re-check? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 0` **You should see:** the smoothed row turn into `349` samples, `17.37 rad`, `16.02 s`. The curve through the zig-zag swung into the obstacle and failed the re-check, so `smooth_path` fell back to the (densely resampled) raw polyline, and you gained nothing.
 > 2. **Change:** allow only 3 shortcut passes. **Predict:** how close to the full result do you get? **Then run:** `python demos/07_plan_and_time.py --shortcut-iterations 3` **You should see:** `15.75 rad`, `11.32 s`. Try `--shortcut-iterations 10`: it already reaches the full `7.65 rad`, `6.10 s`. Returns diminish fast (Exercise 1 asks why).
 
 ## Check yourself
@@ -173,6 +181,43 @@ python -m exercises check 06      # write the greedy shortcut() yourself
 python -m exercises challenge     # "shortest-path": beat par on the UR5 scene
 ```
 
+## Further reading
+
+* R. Geraerts and M. H. Overmars, *Creating high-quality paths for motion planning*, IJRR 26(8), 2007. Shortcutting and other path-improvement techniques, compared on real planner output.
+* K. Hauser and V. Ng-Thow-Hing, *Fast smoothing of manipulator trajectories using optimal bounded-acceleration shortcuts*, ICRA 2010. The natural next step: shortcuts that respect velocity and acceleration limits.
+
+## Check your understanding
+
+Answer each question in your head first, then open it.
+
+<details>
+<summary><strong>Does fitting a spline through the waypoints shorten the path?</strong></summary>
+
+**No, it makes it a little longer.** An interpolating spline passes through every waypoint, so it can't be shorter than the polyline (demo 07's raw path: 17.37 → 19.24 rad). Shortcutting does all the shortening; the spline only rounds the corners.
+
+</details>
+
+<details>
+<summary><strong>If every waypoint is collision-free, is the spline collision-free?</strong></summary>
+
+**Not necessarily.** Between waypoints the spline can bulge into an obstacle. That's why `smooth_path` re-checks the curve and falls back to the polyline when it hits.
+
+</details>
+
+<details>
+<summary><strong>Can smoothing find a better route around an obstacle?</strong></summary>
+
+**No.** Smoothing never searches. It can switch to the other side of an obstacle only by chance, when a straight shortcut happens to be free. A poor route needs re-planning.
+
+</details>
+
+<details>
+<summary><strong>Why does the arm slow almost to a stop at a sharp corner?</strong></summary>
+
+**Physics, not a solver failure.** Following a corner exactly means changing direction instantly, which is only possible at zero speed. Round the corner (or shortcut it) to keep moving.
+
+</details>
+
 ## Exercises
 
 1. **Shortcutting convergence.** Run `shortcut_smoothing()` on a 20-waypoint path with `max_iterations=10` versus `max_iterations=500`. How does waypoint count change? Is there a point of diminishing returns? Why does it depend on the obstacle geometry rather than just the iteration count?
@@ -181,7 +226,7 @@ python -m exercises challenge     # "shortest-path": beat par on the UR5 scene
 
 3. **Acceleration demand at corners.** Take a path with a 90-degree turn in joint space at a single waypoint. Compute the path-parameter second derivative `q''(s)` analytically at that corner for a piecewise-linear parameterization. What does this imply for the acceleration constraint in TOPP-RA? Now apply spline smoothing and repeat. What changed?
 
-4. **Collision after spline.** Construct a scenario (by hand or in a test) where `spline_smoothing()` produces a path that passes through `C_obs`. Verify that `_fix_collisions()` detects it and falls back. Now explain: if the fallback linear path has the same waypoints as the pre-smoothing input, why might the fallback still be jagged?
+4. **Collision after spline.** Construct a scenario (by hand or in a test) where `spline_smoothing()` produces a path that passes through `C_obs`. Verify that `_fix_collisions()` detects it and falls back. Now explain: if the fallback polyline is built from the shortcut waypoints, why might it still be jagged?
 
 ---
 

@@ -17,22 +17,14 @@ This document provides a math-level walkthrough of **TOPP-RA (Time-Optimal Path 
 
 Given:
 
-* A geometric path :
-    ```math
-    (q(s),; s \in [0,1])
-    ```
-* Joint velocity limits:
-    ```math
-    (|\dot{q}*i| \le \dot{q}*{i,max})
-    ```
-* Joint acceleration limits:
-    ```math
-    (|\ddot{q}*i| \le \ddot{q}*{i,max})
-    ```
+* A geometric path $q(s)$, $s \in [0, L]$. In this repo $s$ is the distance travelled along the path, in radians of
+  joint motion, so $L$ is the path length.
+* Joint velocity limits $|\dot q_i| \le \dot q_{i,\max}$.
+* Joint acceleration limits $|\ddot q_i| \le \ddot q_{i,\max}$.
 
 Find:
 
-> The **fastest possible** timing law (s(t)) such that all constraints are respected.
+> The **fastest** timing law $s(t)$ along this path such that all constraints are respected.
 
 The geometry is fixed.
 Only **time** is optimized.
@@ -43,22 +35,11 @@ Only **time** is optimized.
 
 Recall:
 
-```math
-\dot{q} = q'(s) \dot{s}
-]
-```
+$$\dot q = q'(s)\,\dot s$$
 
-```math
-[
-\ddot{q} = q''(s) \dot{s}^2 + q'(s) \ddot{s}
-]
-```
+$$\ddot q = q''(s)\,\dot s^2 + q'(s)\,\ddot s$$
 
-Joint limits translate into constraints on:
-
-```math
-(\dot{s}) and (\ddot{s}).
-```
+Joint limits translate into constraints on the path speed $\dot s$ and the path acceleration $\ddot s$.
 
 This is the key reduction:
 
@@ -68,21 +49,13 @@ This is the key reduction:
 
 ## 3. Velocity Constraints → Upper Envelope
 
-From velocity limits:
+From the velocity limits:
 
-```math
-[
-|q'*i(s)| \dot{s} \le \dot{q}*{i,max}
-]
-```
+$$|q_i'(s)|\,\dot s \le \dot q_{i,\max}$$
 
 This yields:
 
-```math
-[
-\dot{s} \le \dot{s}_{max}(s)
-]
-```
+$$\dot s \le \dot s_{\max}(s)$$
 
 This defines a **velocity limit curve** along the path.
 
@@ -94,16 +67,16 @@ No timing may exceed it.
 
 Acceleration limits impose:
 
-```math
-[
-\ddot{s}*{min}(s, \dot{s}) \le \ddot{s} \le \ddot{s}*{max}(s, \dot{s})
-]
-```
+$$\ddot s_{\min}(s, \dot s) \le \ddot s \le \ddot s_{\max}(s, \dot s)$$
 
 These bounds depend on:
 
-* Path curvature
+* Path curvature (the $q''(s)\,\dot s^2$ term)
 * Current speed
+
+Above some speed the interval $[\ddot s_{\min}, \ddot s_{\max}]$ is empty: the curvature term alone already exceeds
+an acceleration limit. That speed, over all $s$, is the **maximum velocity curve** (Bobrow et al. 1985; Shin & McKay
+1985). On a bend it is lower than the velocity limit curve of section 3, and it is usually what binds.
 
 This makes naive forward integration unsafe.
 
@@ -119,108 +92,105 @@ A tempting idea:
 This fails because:
 
 * Future curvature matters
-* Local decisions can cause dead ends
+* Local decisions can cause dead ends: by the time you see the bend, it can be too late to brake for it
 
-TOPP-RA solves this globally.
+TOPP-RA avoids this by looking at the whole path once, backwards from the goal, before it moves.
 
 ---
 
-## 6. Reachability Analysis (Core Idea)
+## 6. Controllable Sets (Core Idea)
 
-TOPP-RA asks:
+TOPP-RA asks, at every gridpoint and working **backwards from the goal**:
 
-> From this state `((s, \dot{s}))`, can I still reach the goal *without violating constraints*?
+> *From which path speeds can I still stop in time, without violating any limit?*
 
-It computes:
+That range of speeds is the **controllable set** of that gridpoint. Then it drives **forward**, always as fast as
+allowed, but never leaving the controllable set of the next gridpoint. Looking ahead (backwards) once is what makes
+the greedy forward pass safe (Pham & Pham 2018).
 
-* Forward reachable sets
-* Backward reachable sets
-
-And intersects them.
-
-This guarantees feasibility.
+It does not compute forward reachable sets and intersect them: one backward pass and one forward pass are enough.
 
 ---
 
 ## 7. Discretization Along the Path
 
-The path is discretized into stages:
-
-```math
-[
-s_0, s_1, ..., s_N
-]
-```
+The path is discretized into stages $s_0, s_1, \dots, s_N$.
 
 At each stage, TOPP-RA computes:
 
-* Admissible velocity intervals
+* The interval of admissible path speeds (the controllable set)
 
-This turns the problem into a **sequence of convex constraints**.
+The limits are imposed **at these gridpoints only**. Section 12 shows what that means between them.
 
 ---
 
 ## 8. Why This Becomes Linear Programming
 
-Acceleration constraints can be written as:
+The joint acceleration $q''(s)\,\dot s^2 + q'(s)\,\ddot s$ is not linear in $(\dot s, \ddot s)$. TOPP-RA's trick is to
+change variables: with $x = \dot s^2$ and $u = \ddot s$, the joint acceleration $q''(s)\,x + q'(s)\,u$ is **linear** in
+$(u, x)$, and so is the step from one gridpoint to the next, $x_{i+1} = x_i + 2\,\Delta s\,u_i$. Every stage becomes a
+linear program in just two variables:
 
-```math
-[
-A_k \ddot{s}_k \le b_k
-]
-```
+$$a_k\,u + b_k\,x \le c_k$$
 
 This yields:
 
-* Small LPs at each stage
-* Solved efficiently
+* Small LPs at each stage: two variables, a few constraints per joint
+* Solved exactly and fast
 
-This is where **Seidel’s LP solver** fits.
+This is where **Seidel’s LP solver** fits ([appendix A2](A2_seidel_and_linear_programming.md)).
 
 ---
 
 ## 9. Algorithm Outline (High Level)
 
-1. Discretize path
-2. Compute velocity limits
-3. Forward pass (reachability)
-4. Backward pass (braking feasibility)
-5. Integrate (s(t))
+1. Discretize the path into gridpoints $s_0 \dots s_N$.
+2. At each gridpoint, write the joint limits as linear constraints on $(u, x)$.
+3. **Backward pass:** starting from the goal (ṡ = 0), compute the controllable set at every gridpoint: the path
+   speeds from which the robot can still stop in time. Two LPs per stage (the highest and the lowest such speed).
+4. **Forward pass:** from the start, greedily take the largest acceleration that keeps the next state inside the next
+   controllable set. One LP per stage.
+5. Integrate $\dot s(s)$ into $s(t)$.
 
 Result:
 
-* Time-optimal
-* Constraint-satisfying trajectory
+* Time-optimal on the grid
+* Limits respected at every gridpoint
 
 ---
 
 ## 10. What TOPP-RA Guarantees
 
-TOPP-RA produces:
-
-* Globally time-optimal timing
-* Guaranteed constraint satisfaction
+TOPP-RA produces the time-optimal timing **on its grid**: no timing that respects the limits at the same gridpoints
+is faster, and the result converges to the true optimum as the grid gets finer (Pham & Pham 2018). The limits hold
+exactly at the gridpoints. Between them, on tight curves, they can be exceeded slightly (section 12).
 
 It does **not**:
 
 * Change the path
 * Handle dynamic obstacles
-* Run cheaply online
+* Start from an arbitrary state: it can start moving (a non-zero ṡ at the start), but only along this fixed path, and
+  it has no say over the current acceleration
+* Bound jerk
 
 ---
 
-## 11. Why TOPP-RA Is Mostly Offline
+## 11. Where TOPP-RA Fits
 
 TOPP-RA:
 
-* Requires full path knowledge
-* Uses global reasoning
-* Is relatively heavy
+* Requires the whole path before it starts
+* Uses global reasoning: one backward and one forward pass over every gridpoint
+* Takes milliseconds: about 5–20 ms of solver time for this repo's 3-waypoint UR5 path at 507 stages, depending on
+  the machine
 
-Thus it is best suited for:
+That is fast enough to re-time a new path many times a second, but not inside a 1 kHz control loop. Ruckig
+([chapter 09](09_ruckig_vs_toppra.md)) takes microseconds and needs only the current and target states.
 
-* Offline planning
-* Precomputed trajectories
+Thus TOPP-RA is best suited for:
+
+* Timing a planned path once it is known
+* Precomputed trajectories, and re-timing whenever a new path arrives
 
 ---
 
@@ -257,16 +227,16 @@ The geometry is the same, but the timing is almost 6× faster. Forty stops are p
 
 One honest caveat, straight from section 7: TOPP-RA enforces the limits **at its gridpoints**, every `GRID_STEP = 0.005` rad of path here. Between gridpoints, on a tight curve, the acceleration can overshoot a little: about 6 % at a sharp corner. If a limit is truly hard, pass a slightly lower `a_max` (e.g. 95 %) or a finer grid. The third "Break it" experiment below makes the effect visible.
 
-![Left: the phase plane, path speed ṡ against arc length s for one 3-waypoint path. The smooth timing (1.95 s) and the stop-at-waypoints timing (2.00 s) both rise and fall along the acceleration limits; at the middle waypoint the stop version drops to zero while the smooth one dips only to about 0.3 rad/s. Right: the three joint velocities of the smooth timing over 1.95 s, all inside the ±2 rad/s limit lines.](figures/08_toppra_phase_profile.png)
+<toppra-phase-plane data-preset="chapter08"><img src="figures/08_toppra_phase_profile.png" alt="Left: the phase plane, path speed ṡ against arc length s for one 3-waypoint path. The smooth timing (1.95 s) and the stop-at-waypoints timing (2.00 s) both rise and fall along the acceleration limits; at the middle waypoint the stop version drops to zero while the smooth one dips only to about 0.3 rad/s. Right: the three joint velocities of the smooth timing over 1.95 s, all inside the ±2 rad/s limit lines."></toppra-phase-plane>
 *What to notice: the whole timing problem lives in this 2D (s, ṡ) plane. Each limit becomes a ceiling on ṡ, and the corner is where the ceiling dips. Here it is acceleration, not velocity, that binds.*
 
 ---
 
 ## 13. Takeaway
 
-> TOPP-RA is optimal because it looks **ahead**.
+> TOPP-RA is optimal because it looks **ahead**: one backward pass over the whole path before it moves.
 
-It treats time parameterization as a global feasibility problem, not a local control problem.
+It treats time parameterization as a global problem along a fixed path, not a local control problem.
 
 ---
 
@@ -274,9 +244,9 @@ It treats time parameterization as a global feasibility problem, not a local con
 
 TOPP-RA is mathematically elegant.
 
-But industry often prefers something else.
+But a robot controller that must react mid-motion, with bounded jerk, often needs something else.
 
-Why?
+What?
 
 ---
 
@@ -301,7 +271,7 @@ Ruckig                      2.61 s      1.69          5.3
 > [!TIP]
 > **Break it.** Find out which limit is really in charge.
 >
-> 1. **Change:** make acceleration nearly free. **Predict:** how long can the move possibly take if only `v_max = 1 rad/s` binds? (The largest single-joint travel on this path is 0.7 rad.) **Then run:** `python demos/09_toppra_vs_ruckig.py --a-max 1000` **You should see:** both TOPP-RA rows drop to `0.71 s`: purely velocity-limited, and stopping at `q_mid` now costs nothing. Ruckig stays at `2.61 s`, because its jerk limit is now what binds.
+> 1. **Change:** make acceleration nearly free. **Predict:** how long can the move possibly take if only `v_max = 1 rad/s` binds? (The largest single-joint travel on this path is 0.7 rad.) **Then run:** `python demos/09_toppra_vs_ruckig.py --a-max 1000` **You should see:** both TOPP-RA rows drop to `0.71 s`: purely velocity-limited, and stopping at `q_mid` now costs nothing. Ruckig stays at `2.61 s`: its jerk limit was already what bound it (its peak acceleration never reached `a_max = 2`, even before).
 > 2. **Change:** let the smooth mode cut a sharp 90° corner wider, using `max_deviation`. **Predict:** does a looser tolerance buy much, and what happens if it's very tight? **Then run:**
 >    ```bash
 >    python -c "import numpy as np; from parameterization import ToppraTimeParameterizer as T; c = np.array([[0., 0.], [1., 0.], [1., 1.]]); print([round(float(T(np.ones(2), np.ones(2), max_deviation=d).compute(c)[0][-1]), 2) for d in (0.001, 0.01, 0.1, 0.3)])"
@@ -319,6 +289,38 @@ Ruckig                      2.61 s      1.69          5.3
 python -m exercises check 08      # slowest_speed_on_circle(): curvature caps speed, checked against TOPP-RA
 python -m exercises challenge     # "fastest-trajectory": beat par within the limits
 ```
+
+## Check your understanding
+
+Answer each question in your head first, then open it.
+
+<details>
+<summary><strong>Is TOPP-RA's output globally time-optimal for the continuous path?</strong></summary>
+
+**It is time-optimal on its grid.** The limits are enforced exactly at the gridpoints and can be exceeded between them: about 6 % on sharp corners at the default grid (3.18 against a limit of 3). A finer grid gets closer (3.03 at 0.001) at about three times the solve time.
+
+</details>
+
+<details>
+<summary><strong>Why does TOPP-RA work backwards from the goal first?</strong></summary>
+
+**So the forward pass never arrives too fast to brake.** The backward pass computes, for each gridpoint, the speeds from which the goal can still be reached. The forward pass then accelerates as hard as it can while staying inside those sets.
+
+</details>
+
+<details>
+<summary><strong>Does TOPP-RA limit jerk?</strong></summary>
+
+**No.** Its acceleration is piecewise constant and can switch from +a_max to −a_max instantly, so jerk is unbounded. That's the gap Ruckig fills (chapter 09).
+
+</details>
+
+<details>
+<summary><strong>Does TOPP-RA change the path?</strong></summary>
+
+**No, only the timing along it.** The path q(s) is fixed; TOPP-RA chooses how fast to move along it. (This repo's wrapper rounds corners first in its default mode; see chapter 07.)
+
+</details>
 
 ## Exercises
 

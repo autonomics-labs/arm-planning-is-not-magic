@@ -5,6 +5,9 @@ services:
       dockerfile: docker/Dockerfile
     image: arm-planning-is-not-magic:latest
     container_name: arm-planning-dev
+    # A real init as PID 1 reaps orphaned processes (e.g. Meshcat's zmqserver), so `make test` behaves
+    # the same in a throwaway container (`run --rm`) as in a running one.
+    init: true
     volumes:
       # Mount the project directory for live development
       - ..:/workspace/arm-planning-is-not-magic

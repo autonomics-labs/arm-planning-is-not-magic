@@ -2,3 +2,13 @@
 **/__pycache__/*
 venv/
 .venv/
+
+# Docs site build output and the widgets bundle copied in by the Pages workflow
+site/
+docs/assets/widgets/
+.cache/mkdocs-jupyter/
+# Local tool output: coverage data, the setuptools build dir, Playwright MCP screenshots, Hypothesis cache
+.coverage
+build/
+.playwright-mcp/
+.hypothesis/

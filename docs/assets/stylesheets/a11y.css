@@ -1,0 +1,34 @@
+/* Accessibility fixes for the docs site (see .agent-coord/a11y-audit.md). */
+
+/* WCAG 1.4.1: links in running text must not rely on color alone. */
+.md-typeset a:not(.md-button):not(.headerlink):not(.md-annotation__index) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+
+/* WCAG 1.4.3: code-highlight tokens that sit just under 4.5:1 in Material's palettes. */
+[data-md-color-scheme="default"] .md-typeset .highlight .c1,
+[data-md-color-scheme="default"] .md-typeset .highlight .c,
+[data-md-color-scheme="default"] .md-typeset .highlight .ow { color: #6e6e6e; }
+[data-md-color-scheme="slate"] .md-typeset .highlight .mf,
+[data-md-color-scheme="slate"] .md-typeset .highlight .mi,
+[data-md-color-scheme="slate"] .md-typeset .highlight .m { color: #e76f62; }
+[data-md-color-scheme="slate"] .md-typeset .highlight .nb { color: #9787e3; }
+[data-md-color-scheme="slate"] .md-typeset a code { color: #6493ea; }
+.md-footer-meta .md-copyright { color: #828282; }
+
+/* Notebook pages (mkdocs-jupyter's Pygments palette). */
+[data-md-color-scheme="default"] .highlight-ipynb .mi,
+[data-md-color-scheme="default"] .highlight-ipynb .mf,
+[data-md-color-scheme="default"] .highlight-ipynb .k,
+[data-md-color-scheme="default"] .highlight-ipynb .kn { color: #008000; }
+[data-md-color-scheme="default"] .highlight-ipynb .ow { color: #a515ff; }
+[data-md-color-scheme="default"] .highlight-ipynb .c1,
+[data-md-color-scheme="default"] .highlight-ipynb .c { color: #3c7777; }
+[data-md-color-scheme="slate"] .highlight-ipynb .ow { color: #bf58ff; }
+[data-md-color-scheme="slate"] .highlight-ipynb .c1,
+[data-md-color-scheme="slate"] .highlight-ipynb .c { color: #4b9696; }
+
+/* Mobile (360 px): wide display math scrolls inside its own box instead of widening the page. */
+.md-typeset .katex-display { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }

@@ -24,6 +24,19 @@ updates:
       python:
         patterns: ["*"]
 
+  # The docs-site widgets (web/): three + urdf-loader ship to readers; vite/vitest/typescript are build and test only.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web-runtime:
+        dependency-type: production
+        patterns: ["*"]
+      web-tooling:
+        dependency-type: development
+        patterns: ["*"]
+
   - package-ecosystem: docker
     directory: /docker
     schedule:
