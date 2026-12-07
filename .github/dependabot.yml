@@ -29,7 +29,6 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # Ubuntu major upgrades change the system Python (26.04 ships 3.14, which has no OMPL
-      # wheel) and need Dockerfile changes, so they are done by hand.
+      # The base image is upgraded by hand, LTS to LTS: a new Ubuntu changes the system Python
+      # (26.04 ships 3.14, which has no OMPL wheel), and interim releases like 22.10 are short-lived.
       - dependency-name: ubuntu
-        update-types: ["version-update:semver-major"]
