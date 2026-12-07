@@ -52,7 +52,7 @@ class RuckigTimeParameterizer:
         self.j_max = j_max.copy()
         self.dof = v_max.shape[0]
 
-    def compute(self, path, dt=0.01):
+    def compute(self, path, dt=0.01, derivatives=False):
         """
         Time a polyline with zero velocity and acceleration at every waypoint.
 
@@ -60,10 +60,12 @@ class RuckigTimeParameterizer:
             path: finite array of shape (N, dof), N >= 1
             dt: finite, positive sample interval in seconds; waypoint times
                 may create shorter intervals
+            derivatives: also return Ruckig's own joint velocities and accelerations
 
         Returns:
             time_stamps: strictly increasing times (one zero for a stationary path)
             trajectory: numpy array (len(time_stamps), dof)
+            velocities, accelerations: arrays of the same shape, only if ``derivatives``
         """
         if not np.isfinite(dt) or dt <= 0:
             raise ValueError("dt must be finite and > 0")
@@ -75,6 +77,8 @@ class RuckigTimeParameterizer:
 
         time_parts = [np.array([0.])]
         position_parts = [waypoints[:1].copy()]
+        rate_parts = [np.zeros((1, 2))]  # progress velocity and acceleration: at rest
+        delta_parts = [np.zeros((1, self.dof))]
         offset = 0.0
         for start, end in zip(waypoints, waypoints[1:]):
             delta = end-start
@@ -83,7 +87,7 @@ class RuckigTimeParameterizer:
                 continue
             # Every joint moves along the same straight segment, so one 1-DOF Ruckig problem
             # (the progress along the segment) times them all: sample it, then map it back.
-            duration, times, progress = self._segment_samples(delta, moving, dt)
+            duration, times, progress, rates = self._segment_samples(delta, moving, dt, derivatives)
             if offset + duration == offset:
                 # Far too short for the clock to advance (a ~1e-40 rad move after seconds of
                 # motion): land the previous sample on this waypoint instead.
@@ -94,18 +98,28 @@ class RuckigTimeParameterizer:
             positions[-1] = end
             time_parts.append(offset + times)
             position_parts.append(positions)
+            if derivatives:
+                rate_parts.append(rates)
+                delta_parts.append(np.broadcast_to(delta, positions.shape))
             offset += duration
 
         time_stamps = np.concatenate(time_parts)
         if np.any(np.diff(time_stamps) <= 0):
             raise ValueError("dt is too small to represent increasing trajectory timestamps")
-        return time_stamps, np.vstack(position_parts)
+        if not derivatives:
+            return time_stamps, np.vstack(position_parts)
+        # The joints move together along each segment, so a joint's velocity and acceleration are
+        # the progress rates (fractions of the segment per second, per second^2) times its own move.
+        rates, deltas = np.vstack(rate_parts), np.vstack(delta_parts)
+        return time_stamps, np.vstack(position_parts), rates[:, :1] * deltas, rates[:, 1:] * deltas
 
-    def _segment_samples(self, delta, moving, dt):
+    def _segment_samples(self, delta, moving, dt, derivatives=False):
         """Time one straight segment from rest to rest.
 
-        Returns (duration, times, progress): sample times within the segment, ending at
-        `duration`, and the fraction of the segment covered at each one (ending at 1).
+        Returns (duration, times, progress, rates): sample times within the segment, ending at
+        `duration`, the fraction of the segment covered at each one (ending at 1), and that
+        fraction's first and second time derivatives (one row per time, two columns; None
+        unless ``derivatives``: reading them from Ruckig doubles the sampling cost).
 
         Progress is measured in radians, from 0 to the largest joint move, so joint i is at
         start + (p / span) * delta. That keeps Ruckig's limits at their real size even for a
@@ -141,7 +155,7 @@ class RuckigTimeParameterizer:
             duration = (32.0 * span / inp.max_jerk[0]) ** (1.0 / 3.0)
             if not duration > 0:  # it underflows for absurd limits, e.g. a 1e-300 rad move at a jerk of 1e300
                 raise RuntimeError("Ruckig returned a nonpositive or nonfinite segment duration")
-            return duration, np.array([duration]), np.array([1.0])
+            return duration, np.array([duration]), np.array([1.0]), np.zeros((1, 2))
         if not np.isfinite(duration) or duration < 0:
             raise RuntimeError("Ruckig returned a nonpositive or nonfinite segment duration")
         # Offline sampling is bounded by the calculated duration; it cannot hang on a
@@ -149,5 +163,9 @@ class RuckigTimeParameterizer:
         # sample that rounding put within a hair of it (no near-zero time steps).
         times = np.arange(dt, duration, dt)
         times = np.r_[times[times < duration - 1e-6 * dt], duration]
-        progress = np.array([segment.at_time(float(t))[0][0] for t in times]) / span
-        return duration, times, progress
+        if not derivatives:
+            progress = np.array([segment.at_time(float(t))[0][0] for t in times]) / span
+            return duration, times, progress, None
+        # at_time gives (position, velocity, acceleration) of the 1-DOF progress, in radians
+        states = np.array([[value[0] for value in segment.at_time(float(t))] for t in times]) / span
+        return duration, times, states[:, 0], states[:, 1:]
