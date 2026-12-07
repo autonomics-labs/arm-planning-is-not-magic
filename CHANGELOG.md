@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [0.7.0] - 2026-12-07
+
+- Replace mismatched OPW IK with exact UR-specific closed-form IK, verified singular/unreachable handling, and executed teaching examples (#33).
+- Derive robot geometry, limits and capsule radii from one URDF; simplify the model interface and reduce FK/collision-query allocations (#40).
+
+
 ## [0.6.2] - 2026-12-07
 
 - Rewrite README as a runnable learner front page: one-command install, deterministic first example, course map, demo/notebook tables with Colab badges, references and citation; remove false claims and the stale file tree (#50)
