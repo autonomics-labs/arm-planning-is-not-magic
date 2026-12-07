@@ -1,26 +1,12 @@
 """
-Tests for OMPL-based planners (planners/).
+Tests for OMPL-based planners (planners/ompl.py).
 
 All tests in this file require OMPL Python bindings and are marked with
-@pytest.mark.ompl.  If OMPL is not installed, they are automatically skipped
+@pytest.mark.ompl. If OMPL is not installed, they are automatically skipped
 (see conftest.py).
-
-Each planner wraps a different OMPL algorithm but shares the same interface:
-  planner.plan(q_start, q_goal, timeout) -> List[np.ndarray] | None
-
-A return value of None means the planner ran out of time or couldn't find a
-path.  For most planners in open space (NullCollisionManager), a 5-second
-budget is more than enough.
-
-Planner overview:
-  - RRT          — single tree, fast, non-optimal baseline
-  - RRTConnect   — bidirectional trees, faster than RRT in most cases
-  - RRTStar      — asymptotically optimal, slower but better paths
-  - PRM          — builds a roadmap first, good for repeated queries
-  - KPIECE1      — cell-based exploration, good for narrow passages
-  - EST          — Expansive Space Tree, alternative exploration strategy
-  - BiTRRT       — bidirectional Transition-based RRT
 """
+
+import inspect
 
 import numpy as np
 import pytest
@@ -28,6 +14,7 @@ import pytest
 from core.collision_manager import Box, NullCollisionManager, ShapeCollisionManager
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
+from planners import PLANNERS, OMPLPlanner, benchmark, compute_path_length
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -41,15 +28,10 @@ def open_space():
     return JointStateSpace(robot)
 
 
-# Common start and goal used across all planners
 Q_START = np.zeros(6)
 Q_GOAL = np.array([0.5, -0.5, 0.3, -0.7, 0.2, 0.0])
-TIMEOUT = 5.0  # seconds — generous budget for open-space planning
+TIMEOUT = 5.0
 
-
-# ---------------------------------------------------------------------------
-# Helper
-# ---------------------------------------------------------------------------
 
 def assert_valid_path(path, q_start, q_goal):
     """Assert that `path` is a non-empty list starting near q_start and ending near q_goal."""
@@ -60,125 +42,75 @@ def assert_valid_path(path, q_start, q_goal):
 
 
 # ---------------------------------------------------------------------------
-# RRT
+# Planner table & algorithm fidelity
 # ---------------------------------------------------------------------------
 
 @pytest.mark.ompl
-def test_rrt_finds_path(open_space):
-    """RRT must find a path in open space within 5 seconds.
-
-    RRT (Rapidly-exploring Random Tree) is the baseline single-tree planner.
-    In a collision-free space it should always succeed quickly.
-    """
-    from planners.ompl_rrt import OMPLRRTPlanner
-    planner = OMPLRRTPlanner(open_space)
+@pytest.mark.parametrize("algorithm", list(PLANNERS.keys()))
+def test_all_planners_find_path_and_match_ompl_class(open_space, algorithm):
+    """Every entry in PLANNERS must solve and wrap the matching OMPL class."""
+    planner = OMPLPlanner(open_space, algorithm=algorithm)
     path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
     assert_valid_path(path, Q_START, Q_GOAL)
+    assert type(planner._planner).__name__ == PLANNERS[algorithm].__name__
+
+
+@pytest.mark.ompl
+@pytest.mark.parametrize("bad_name", ["BiTRRT", "EST", "NonExistent"])
+def test_unknown_or_fake_planner_rejected(open_space, bad_name):
+    """Removed fake planners (BiTRRT, EST) and unknown names must raise ValueError."""
+    with pytest.raises(ValueError, match="Unknown planner"):
+        OMPLPlanner(open_space, algorithm=bad_name)
 
 
 # ---------------------------------------------------------------------------
-# RRTConnect
+# Reproducible seeding & benchmark helper
 # ---------------------------------------------------------------------------
 
 @pytest.mark.ompl
-def test_rrt_connect_finds_path(open_space):
-    """RRTConnect (bidirectional RRT) must find a path in open space.
+def test_same_seed_produces_identical_paths():
+    """Calling OMPLPlanner with the same seed in an obstacle scene is deterministic."""
+    robot = UR5RobotModel(use_opw=False)
+    obs = Box(np.array([0.25, 0.25, 0.45]), np.array([0.2, 0.2, 0.3]))
+    robot.set_collision_manager(ShapeCollisionManager(robot, [obs]))
+    space = JointStateSpace(robot)
 
-    RRTConnect grows two trees — one from start, one from goal — and connects
-    them.  It is typically faster than single-tree RRT.
-    """
-    from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
-    planner = OMPLRRTConnectPlanner(open_space)
-    path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
-    assert_valid_path(path, Q_START, Q_GOAL)
+    q0 = np.array([0.0, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
+    q1 = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
 
+    path_a = OMPLPlanner(space, algorithm="RRT", seed=42).plan(q0, q1, timeout=TIMEOUT)
+    path_b = OMPLPlanner(space, algorithm="RRT", seed=42).plan(q0, q1, timeout=TIMEOUT)
+    path_c = OMPLPlanner(space, algorithm="RRT", seed=7).plan(q0, q1, timeout=TIMEOUT)
 
-# ---------------------------------------------------------------------------
-# RRTStar
-# ---------------------------------------------------------------------------
+    assert_valid_path(path_a, q0, q1)
+    assert_valid_path(path_b, q0, q1)
+    assert_valid_path(path_c, q0, q1)
+    assert len(path_a) == len(path_b)
+    assert np.allclose(np.vstack(path_a), np.vstack(path_b))
+    assert not (len(path_a) == len(path_c) and np.allclose(np.vstack(path_a), np.vstack(path_c)))
+
 
 @pytest.mark.ompl
-def test_rrt_star_finds_path(open_space):
-    """RRTStar must find a path in open space.
+def test_benchmark_returns_seeded_summary_stats(open_space):
+    """benchmark() returns reproducible median/IQR and success_rate over multiple runs."""
+    res_1 = benchmark(
+        open_space, Q_START, Q_GOAL,
+        planners=["RRT", "RRT-Connect"],
+        n_runs=3, timeout=TIMEOUT, seed=10,
+    )
+    res_2 = benchmark(
+        open_space, Q_START, Q_GOAL,
+        planners=["RRT", "RRT-Connect"],
+        n_runs=3, timeout=TIMEOUT, seed=10,
+    )
 
-    RRTStar is asymptotically optimal: given infinite time it converges to the
-    shortest path.  In practice it finds a valid (not necessarily optimal) path
-    quickly and keeps improving.
-    """
-    from planners.ompl_rrt_star import OMPLRRTStarPlanner
-    planner = OMPLRRTStarPlanner(open_space)
-    path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
-    assert_valid_path(path, Q_START, Q_GOAL)
-
-
-# ---------------------------------------------------------------------------
-# PRM
-# ---------------------------------------------------------------------------
-
-@pytest.mark.ompl
-def test_prm_finds_path(open_space):
-    """PRM (Probabilistic Roadmap Method) must find a path in open space.
-
-    PRM first samples random valid configurations and connects nearby ones,
-    then queries the roadmap for start-to-goal paths.  It's most efficient
-    when the same environment is queried multiple times.
-    """
-    from planners.ompl_prm import OMPLPRMPlanner
-    planner = OMPLPRMPlanner(open_space)
-    path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
-    assert_valid_path(path, Q_START, Q_GOAL)
-
-
-# ---------------------------------------------------------------------------
-# KPIECE1
-# ---------------------------------------------------------------------------
-
-@pytest.mark.ompl
-def test_kpiece1_finds_path(open_space):
-    """KPIECE1 must find a path in open space.
-
-    KPIECE1 (Kinodynamic Planning by Interior-Exterior Cell Exploration) uses
-    a cell decomposition of the state space to guide exploration.  It can
-    handle narrow passages better than uniform-random sampling strategies.
-    """
-    from planners.ompl_kpiece1 import OMPLKPIECE1Planner
-    planner = OMPLKPIECE1Planner(open_space)
-    path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
-    assert_valid_path(path, Q_START, Q_GOAL)
-
-
-# ---------------------------------------------------------------------------
-# EST
-# ---------------------------------------------------------------------------
-
-@pytest.mark.ompl
-def test_est_finds_path(open_space):
-    """EST (Expansive Space Tree) must find a path in open space.
-
-    EST biases sampling toward less-explored regions.  It's a useful baseline
-    for comparing coverage-driven vs. goal-biased exploration.
-    """
-    from planners.ompl_est import OMPLESTPlanner
-    planner = OMPLESTPlanner(open_space)
-    path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
-    assert_valid_path(path, Q_START, Q_GOAL)
-
-
-# ---------------------------------------------------------------------------
-# BiTRRT
-# ---------------------------------------------------------------------------
-
-@pytest.mark.ompl
-def test_bitrrt_finds_path(open_space):
-    """BiTRRT (Bidirectional Transition-based RRT) must find a path in open space.
-
-    BiTRRT grows two trees and uses a transition test to accept new states,
-    which helps escape local minima in cost space.
-    """
-    from planners.ompl_bitrrt import OMPLBiTRRTPlanner
-    planner = OMPLBiTRRTPlanner(open_space)
-    path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
-    assert_valid_path(path, Q_START, Q_GOAL)
+    for alg in ("RRT", "RRT-Connect"):
+        assert res_1[alg]["success_rate"] == 1.0
+        assert res_1[alg]["n_runs"] == 3
+        assert res_1[alg]["time_median"] >= 0.0
+        assert res_1[alg]["time_iqr"] >= 0.0
+        assert res_1[alg]["length_median"] == pytest.approx(res_2[alg]["length_median"])
+        assert compute_path_length(res_1[alg]["path"]) > 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -188,18 +120,7 @@ def test_bitrrt_finds_path(open_space):
 @pytest.mark.ompl
 @pytest.mark.slow
 def test_rrt_returns_none_on_impossible(open_space):
-    """When start and goal are identical and blocked, plan() must not crash.
-
-    We wrap the zero configuration in a large box that blocks both start and
-    goal.  The planner should eventually give up and return None rather than
-    raising an exception.
-
-    Note: This test uses a longer timeout to give the planner a fair chance
-    to exhaust its budget before returning — it is marked @pytest.mark.slow.
-    """
-    from planners.ompl_rrt import OMPLRRTPlanner
-
-    # A box that fully encloses the zero configuration (origin area)
+    """When start and goal are identical and blocked, plan() must not crash."""
     blocking_box = Box(
         center=np.array([0.0, 0.0, 0.5]),
         size=np.array([2.0, 2.0, 2.0]),
@@ -207,19 +128,11 @@ def test_rrt_returns_none_on_impossible(open_space):
     robot = open_space.robot
     cm = ShapeCollisionManager(robot_model=robot, shapes=[blocking_box])
     robot.set_collision_manager(cm)
-
-    # Re-create state space with the updated (blocked) robot
     blocked_space = JointStateSpace(robot)
 
-    planner = OMPLRRTPlanner(blocked_space)
-
-    # Should not raise — may return None or an empty path if planning fails
-    try:
-        result = planner.plan(Q_START, Q_START, timeout=2.0)
-        # Either None (could not plan) or a trivial single-waypoint path is acceptable
-        assert result is None or len(result) >= 1
-    except Exception as e:
-        pytest.fail(f"planner.plan() raised an unexpected exception: {e}")
+    planner = OMPLPlanner(blocked_space, algorithm="RRT")
+    result = planner.plan(Q_START, Q_START, timeout=2.0)
+    assert result is None or len(result) >= 1
 
 
 # ---------------------------------------------------------------------------
@@ -229,28 +142,20 @@ def test_rrt_returns_none_on_impossible(open_space):
 @pytest.mark.ompl
 def test_plan_returns_list_not_dict():
     """plan() must return a list of configs, not a dict."""
-    import inspect
-
-    from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
-    sig = inspect.signature(OMPLRRTConnectPlanner.plan)
-    hints = sig.return_annotation
-    assert hints is not dict, "plan() must not return a dict"
+    sig = inspect.signature(OMPLPlanner.plan)
+    assert sig.return_annotation is not dict, "plan() must not return a dict"
 
 
 @pytest.mark.ompl
 def test_plan_return_value_is_list_or_none():
     """plan() return value is a list of arrays or None, never a dict."""
-    from core.robot_model import UR5RobotModel
-    from core.state_space import JointStateSpace
-    from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
     robot = UR5RobotModel(use_opw=False, collision_manager=None)
     ss = JointStateSpace(robot)
-    planner = OMPLRRTConnectPlanner(ss)
+    planner = OMPLPlanner(ss, algorithm="RRT-Connect")
     q0 = np.array([0.0, -1.57, 1.57, -1.57, -1.57, 0.0])
     q1 = np.array([1.57, -1.57, 1.57, -1.57, -1.57, 0.0])
     result = planner.plan(q0, q1, timeout=5.0)
-    assert result is None or isinstance(result, list), \
-        f"plan() returned {type(result)}, expected list or None"
+    assert result is None or isinstance(result, list)
     if result is not None:
         assert len(result) > 0
         assert isinstance(result[0], np.ndarray)
@@ -261,30 +166,22 @@ def test_all_planner_names_importable():
     """All names declared in planners/__init__.__all__ must actually import."""
     import planners
     for name in planners.__all__:
-        assert hasattr(planners, name), \
+        assert hasattr(planners, name), (
             f"planners.{name} declared in __all__ but not importable"
+        )
 
 
 @pytest.mark.ompl
 def test_plan_rejects_approximate_solution():
-    """plan() must return None when the planner cannot exactly reach the goal.
-
-    Optimizing planners (e.g. RRT*) return a best-so-far path that stops short
-    of the goal when they time out. plan() must reject these — a returned path
-    must always end at (or extremely close to) the requested goal config.
-    """
-    from core.robot_model import UR5RobotModel
-    from core.state_space import JointStateSpace
-    from planners.ompl_rrt_connect import OMPLRRTConnectPlanner
-
+    """plan() must return None when the planner cannot exactly reach the goal."""
     robot = UR5RobotModel(use_opw=False, collision_manager=None)
     ss = JointStateSpace(robot)
-    planner = OMPLRRTConnectPlanner(ss)
+    planner = OMPLPlanner(ss, algorithm="RRT-Connect")
     q0 = np.array([0.0, -1.57, 1.57, -1.57, -1.57, 0.0])
     q1 = np.array([1.57, -1.57, 1.57, -1.57, -1.57, 0.0])
 
     result = planner.plan(q0, q1, timeout=5.0)
     if result is not None:
-        # A non-None path must actually reach the goal — not an approximate stop.
-        assert np.allclose(result[-1], q1, atol=0.1), \
+        assert np.allclose(result[-1], q1, atol=0.1), (
             f"plan() returned a path ending at {result[-1]}, not the goal {q1}"
+        )
