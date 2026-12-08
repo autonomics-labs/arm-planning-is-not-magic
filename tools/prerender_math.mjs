@@ -9,7 +9,7 @@
 // the page arrives with its maths in place and needs none of KaTeX's JavaScript. Called by tools/site_post.py; it
 // exits 1 if any formula fails to render (the browser would have shown an error in red).
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +51,9 @@ function pages(dir) {
   });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Run as a script? Node gives this module's real path, with symlinks resolved, but argv[1] keeps the path as typed:
+// on macOS /tmp is a link to /private/tmp, so comparing the two as they are skipped the whole run (and exited 0).
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const site = process.argv[2];
   if (!site) {
     console.error("usage: node tools/prerender_math.mjs SITE_DIR");
