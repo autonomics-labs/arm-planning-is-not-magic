@@ -19,9 +19,8 @@ A useful report says:
   your OS and your Docker version;
 - the smallest submission or entry that shows it, and the exact command you ran.
 
-We aim to reply within a week. A fix ships as a patch release of the newest minor version
-([MAINTAINING.md, the support window](MAINTAINING.md#the-support-window)), and the release notes credit you if you
-want them to.
+We aim to reply within a week. A fix ships as a patch release of every minor version still in its
+[support window](MAINTAINING.md#the-support-window), and the release notes credit you if you want them to.
 
 ## In scope
 
@@ -51,5 +50,6 @@ want them to.
 
 ## Supported versions
 
-The newest minor release (now 1.5) gets security fixes, as patch releases. Older releases don't: upgrade within
-your support window.
+The newest minor release (now 1.5) gets security fixes, as patch releases. When the next minor release ships, the
+previous one keeps getting them for six months ([the support window](MAINTAINING.md#the-support-window)). Older
+releases don't: move to a supported one.
