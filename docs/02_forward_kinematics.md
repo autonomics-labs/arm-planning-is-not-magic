@@ -12,7 +12,9 @@
 - **Time:** ~25 min reading + ~20 min notebook. **Prerequisites:** [01 Configuration Space](01_configuration_space.md),
   plus matrix multiplication, the transpose and the cross product. To refresh them, see 3Blue1Brown's *Essence of
   linear algebra* lessons on [matrix multiplication](https://www.3blue1brown.com/lessons/matrix-multiplication), [inverse matrices](https://www.3blue1brown.com/lessons/inverse-matrices)
-  and [cross products](https://www.3blue1brown.com/lessons/cross-products). The [glossary](glossary.md) gives the transpose, the cross product, rank,
+  and [cross products](https://www.3blue1brown.com/lessons/cross-products). None of them covers the transpose: for it,
+  the short [Transpose](https://en.wikipedia.org/wiki/Transpose) article gives the definition and its rules. This chapter
+  uses it to write a column vector ([x, y, z]ᵀ), to undo a rotation (R⁻¹ = Rᵀ), and in J Jᵀ. The [glossary](glossary.md) gives the transpose, the cross product, rank,
   singular values and the condition number in one line each.
 
 In [Chapter 1](01_configuration_space.md), forward kinematics was a black box $f : \mathcal{C} \rightarrow \mathcal{W}$. Here we open that box, inspect the exact `robots/ur5/ur5.urdf` chain used throughout this repository, and differentiate it into the **geometric Jacobian** so we can measure manipulability and see why robot arms lose degrees of freedom at singularities.
