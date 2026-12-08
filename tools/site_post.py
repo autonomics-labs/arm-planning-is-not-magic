@@ -33,6 +33,7 @@ import shutil
 import struct
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -87,6 +88,45 @@ _MATH_ASSETS = {
 }
 
 
+class _ScriptAndLinkTags(HTMLParser):
+    """Where each <script>...</script> element and <link> tag is in a page, as [start, end) offsets with its
+    attributes, found by an HTML parser: tags in any case, attributes in either quotes or none, whitespace or
+    attributes in an end tag, and nothing inside a comment or a script's own text. A regular expression gets some of
+    those wrong (CodeQL py/bad-tag-filter); the page itself is only cut at these offsets, never re-serialised."""
+
+    def __init__(self, html: str):
+        super().__init__(convert_charrefs=False)
+        self.html = html
+        self.line_starts = [0] + [i + 1 for i, char in enumerate(html) if char == "\n"]
+        self.spans: list = []
+        self.script = None
+        self.feed(html)
+        self.close()
+
+    def _offset(self) -> int:
+        line, column = self.getpos()
+        return self.line_starts[line - 1] + column
+
+    def handle_starttag(self, tag, attrs):
+        start = self._offset()
+        end = start + len(self.get_starttag_text())
+        if tag == "link":
+            self.spans.append((start, end, dict(attrs)))
+        elif tag == "script":
+            self.script = (start, dict(attrs))
+
+    def handle_startendtag(self, tag, attrs):
+        if tag in ("link", "script"):
+            start = self._offset()
+            self.spans.append((start, start + len(self.get_starttag_text()), dict(attrs)))
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self.script is not None:
+            start, attrs = self.script
+            self.spans.append((start, self.html.index(">", self._offset()) + 1, attrs))
+            self.script = None
+
+
 def math_assets(html: str, prerendered: bool = False) -> str:
     """Avoid downloading and parsing the maths renderer on a page that has no maths, and its JavaScript on every page
     when the maths was rendered at build time (step 8)."""
@@ -95,15 +135,12 @@ def math_assets(html: str, prerendered: bool = False) -> str:
     if keep_css and keep_js:
         return html
 
-    def omit(match):
-        tag = match.group(0)
-        asset = re.search(r'\b(?:src|href)="([^"]+)"', tag)
-        if asset:
-            url = urlsplit(asset.group(1))
-            if not url.scheme and not url.netloc and any(url.path.endswith(path) for path in _MATH_ASSETS):
-                return tag if (keep_css if url.path.endswith(".css") else keep_js) else ""
-        return tag
-    return re.sub(r'<script\b[^>]*>.*?</script>|<link\b[^>]*>', omit, html, flags=re.DOTALL)
+    for start, end, attrs in sorted(_ScriptAndLinkTags(html).spans, reverse=True):   # from the end: offsets stay valid
+        url = urlsplit(attrs.get("src") or attrs.get("href") or "")
+        if not url.scheme and not url.netloc and any(url.path.endswith(path) for path in _MATH_ASSETS):
+            if not (keep_css if url.path.endswith(".css") else keep_js):
+                html = html[:start] + html[end:]
+    return html
 
 
 def lazy_images(html: str) -> str:
