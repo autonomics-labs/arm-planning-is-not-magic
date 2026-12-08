@@ -20,7 +20,8 @@ def _demo():
 
 
 def _arm(q):
-    """(gravity torque at the shoulder [N m], shoulder and base inertia [kg m^2]) at `q`, links as point masses."""
+    """(gravity torque at the shoulder [N m], shoulder and base inertia [kg m^2]) at `q`. Each link's inertia about an
+    axis is its own inertia tensor, rotated into the world, plus its mass at its centre (parallel-axis theorem)."""
     yourdfpy = pytest.importorskip("yourdfpy")
     urdf = yourdfpy.URDF.load(str(ROOT / "robots" / "ur5" / "ur5.urdf"))
     urdf.update_cfg(np.asarray(q, dtype=float))
@@ -36,13 +37,17 @@ def _arm(q):
         if link.name not in DISTAL + ("shoulder_link",):
             continue
         origin = link.inertial.origin if link.inertial.origin is not None else np.eye(4)
-        c, m = (urdf.get_transform(link.name) @ origin)[:3, 3], link.inertial.mass
+        frame, m = urdf.get_transform(link.name) @ origin, link.inertial.mass
+        c, own = frame[:3, 3], frame[:3, :3] @ np.asarray(link.inertial.inertia, dtype=float) @ frame[:3, :3].T
+
+        def about(point, axis):
+            r = c - point
+            return m * np.sum((r - np.dot(r, axis) * axis) ** 2) + axis @ own @ axis
+
         if link.name in DISTAL:
-            r = c - p_lift
-            torque += np.dot(np.cross(r, [0.0, 0.0, -9.81 * m]), a_lift)
-            lift += m * np.sum((r - np.dot(r, a_lift) * a_lift) ** 2)
-        rb = c - p_base
-        base += m * np.sum((rb - np.dot(rb, a_base) * a_base) ** 2)
+            torque += np.dot(np.cross(c - p_lift, [0.0, 0.0, -9.81 * m]), a_lift)
+            lift += about(p_lift, a_lift)
+        base += about(p_base, a_base)
     return abs(torque), lift, base
 
 

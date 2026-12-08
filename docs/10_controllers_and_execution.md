@@ -206,7 +206,7 @@ error of every joint over time (`--headless` skips the plot).
 >   gravity compensation g(q) before anything else.
 > - **Coupling, and an inertia that changes with the pose.** The arm's inertia matrix M(q) has off-diagonal terms,
 >   so accelerating one joint pushes on the others. Its diagonal changes with the configuration: the shoulder's
->   inertia is about 5× larger stretched out than folded, and the base's about 13×. A fixed inertia per joint is
+>   inertia is about 4× larger stretched out than folded, and the base's about 13×. A fixed inertia per joint is
 >   right in one pose only.
 >
 > So read this chapter's numbers as what each effect costs on an idealized arm. On a real arm, good tracking needs
