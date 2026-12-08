@@ -85,7 +85,8 @@ Before submitting a docs change, run the complete build:
 python tools/site_prep.py && zensical build --strict && python tools/site_post.py site
 ```
 
-Live preview omits the finishing step in `site_post.py`.
+Live preview omits the finishing step in `site_post.py`. With Node installed, that step also renders the maths
+(`tools/prerender_math.mjs`), so the pages need none of KaTeX's JavaScript; without Node, the browser renders it.
 
 ## Changelog and Releases
 
@@ -235,6 +236,8 @@ truth.
    - [ ] On touch screens (`@media (pointer: coarse)`), canvases use `touch-action: pan-y` and sliders are at least
      32 px tall (24 px elsewhere).
    - [ ] Nothing overflows at 360 px.
+   - [ ] Every slider has an `aria-valuetext` that says its value with a name and unit ("shoulder angle -0.55
+     radians"), kept up to date as it moves: a screen reader reads it instead of the bare number.
 5. **Embed:** wrap the chapter's existing figure, so readers without JavaScript (and readers on github.com) still see
    it:
 
@@ -244,6 +247,9 @@ truth.
 
    Keep the contents inline: an `<img>`, `<em>` or a link, never `<p>` or `<div>`, or the fallback leaks onto the
    site. Then add the tag to `WIDGET_TAGS` in `tools/site_post.py` and to `WIDGETS` in `tools/site_smoke.py`.
+   After the site builds with it, run `python tools/widget_heights.py site`: it measures the widget's height once it
+   is live, and `web/src/loader.ts` reserves that height while its code loads, so the page doesn't jump. Run it again
+   whenever a widget's layout changes; `tools/site_budget.py --check` fails on layout shift over 0.1.
 6. **Check:**
    ```bash
    npm --prefix web test && npm --prefix web run build

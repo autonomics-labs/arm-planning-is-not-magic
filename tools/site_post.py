@@ -18,6 +18,9 @@
 6. Pages without maths omit KaTeX's scripts and stylesheet. Instant navigation keeps them on every page, since
    it can replace the article without reloading the page's scripts.
 7. Local PNG figures reserve their space before downloading, including lazy notebook plots and gallery images.
+8. The maths is rendered here (tools/prerender_math.mjs, with Node and the same KaTeX), not in the reader's browser,
+   where it reflowed the text seconds after a phone loaded a maths-heavy chapter (layout shift 0.8 on chapter 02).
+   Then no page needs KaTeX's JavaScript, only its stylesheet. Without Node, the browser renders the maths as before.
 
 Used after `zensical build --strict`; the live `zensical serve` preview omits this finishing step.
 
@@ -26,7 +29,9 @@ Engine-independent on purpose (see tools/site_prep.py): it only reads and writes
 
 import posixpath
 import re
+import shutil
 import struct
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -82,9 +87,12 @@ _MATH_ASSETS = {
 }
 
 
-def math_assets(html: str) -> str:
-    """Avoid downloading and parsing the maths renderer on a page that has no maths."""
-    if "arithmatex" in html or "navigation.instant" in html:
+def math_assets(html: str, prerendered: bool = False) -> str:
+    """Avoid downloading and parsing the maths renderer on a page that has no maths, and its JavaScript on every page
+    when the maths was rendered at build time (step 8)."""
+    keep_css = "arithmatex" in html or "navigation.instant" in html
+    keep_js = keep_css and not prerendered
+    if keep_css and keep_js:
         return html
 
     def omit(match):
@@ -93,7 +101,7 @@ def math_assets(html: str) -> str:
         if asset:
             url = urlsplit(asset.group(1))
             if not url.scheme and not url.netloc and any(url.path.endswith(path) for path in _MATH_ASSETS):
-                return ""
+                return tag if (keep_css if url.path.endswith(".css") else keep_js) else ""
         return tag
     return re.sub(r'<script\b[^>]*>.*?</script>|<link\b[^>]*>', omit, html, flags=re.DOTALL)
 
@@ -172,13 +180,29 @@ def edit_links(html: str) -> str:
     return _EDIT_LINK.sub(repoint, html)
 
 
+def prerender_math(site: Path) -> bool:
+    """Step 8: render every page's maths with Node. True when done, so KaTeX's JavaScript can go; False without Node
+    (the browser renders it). A formula KaTeX can't render fails the build, as --strict does for a broken link."""
+    node = shutil.which("node")
+    if node is None:
+        print("site_post: no Node, so the maths is left for the browser to render (tools/prerender_math.mjs)")
+        return False
+    run = subprocess.run([node, str(Path(__file__).with_name("prerender_math.mjs")), str(site)],
+                         capture_output=True, text=True)
+    print(run.stdout.strip())
+    if run.returncode != 0:
+        raise SystemExit(f"site_post: maths that KaTeX can't render:\n{run.stderr.strip()}")
+    return True
+
+
 def finish(site: Path) -> int:
     """Apply every step to every page under `site`; return how many pages changed."""
+    prerendered = prerender_math(site)
     changed = 0
     for page in sorted(site.rglob("*.html")):
         html = page.read_text(encoding="utf-8")
         new = _ARTICLE.sub(lambda m: image_dimensions(gifs_to_videos(lazy_images(m.group(0)), page.parent), page.parent), html)
-        new = math_assets(new)
+        new = math_assets(new, prerendered)
         new = pin_third_party(new, page.relative_to(site).as_posix())
         new = quiet_decorations(new)
         new = edit_links(new)
