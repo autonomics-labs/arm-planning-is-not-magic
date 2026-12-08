@@ -146,7 +146,7 @@ The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#changelog-and-releases).
 1. **In the release PR:**
    - tick exactly one box (`patch`, `minor`, `major`);
    - run `python .github/scripts/release.py bump <patch|minor|major>`. It updates `pyproject.toml`, `CITATION.cff`,
-     the changelog section and the notebooks' install pins;
+     the changelog section, the notebooks' install pins and the instructor kit's release pins;
    - commit the changes. The `release-check` job fails if the box, the version, the changelog and the citation
      disagree.
 2. **Merge.** Nobody pushes to `master` or makes a tag by hand.

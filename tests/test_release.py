@@ -87,6 +87,16 @@ def test_pin_notebook_installs_sets_and_updates_release_tag():
     assert release.pin_notebook_installs(pinned, "1.3.0").endswith('arm-planning-is-not-magic.git@v1.3.0"')
 
 
+def test_the_instructor_kit_pins_classes_to_the_current_release():
+    """Its examples once pinned v1.3.0, which can't grade with a class seed (1.4.0 or later): the bump keeps them on
+    the release being made."""
+    version = release.read_version((ROOT / "pyproject.toml").read_text())
+    kit = (ROOT / "instructor" / "README.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"\bv\d+\.\d+\.\d+\b", kit)) == {f"v{version}"}
+    assert release.pin_release_examples("template v1.4.0 at course-at-v1.4.0", "1.4.1") == \
+        "template v1.4.1 at course-at-v1.4.1"
+
+
 def test_release_changelog_refuses_an_empty_unreleased_section():
     empty = "# Changelog\n\n## [Unreleased]\n\n\n## [0.6.2] - 2026-12-07\n\n- Old\n"
     with pytest.raises(ValueError, match="Unreleased"):

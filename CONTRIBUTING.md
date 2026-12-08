@@ -107,7 +107,8 @@ A release is part of a pull request too: CI never pushes to `master`.
 
    It sets the version in `pyproject.toml` and in `CITATION.cff` (with today's date as `date-released`), and moves
    the `[Unreleased]` entries into a new `## [X.Y.Z] - date` section. It also updates every notebook's Colab
-   install line to the new tag; those notebook diffs are expected even when your change is only to a demo.
+   install line to the new tag, and the release the instructor kit's examples pin a class to
+   (`instructor/README.md`); those diffs are expected even when your change is only to a demo.
 3. The `release-check` job fails if the box, the version and the changelog section disagree, or if `CITATION.cff`
    cites a different version than `pyproject.toml`.
 4. After the merge, when CI passes on `master`, the Post-Merge workflow creates the tag `vX.Y.Z` and a GitHub Release

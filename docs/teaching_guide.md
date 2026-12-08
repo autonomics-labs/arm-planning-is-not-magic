@@ -63,11 +63,17 @@ earlier chapters first:
 
 - **Interactive widgets** on the docs site, good for a projector or a lab warm-up:
     - a C-space twin of a 2-link arm (chapter 01);
+    - the Jacobian's velocity ellipse near a singularity (02);
     - the UR5 in 3D with its IK branches (02, 03);
     - edge checking that tunnels through a thin wall (04, 05);
     - an RRT / RRT-Connect / PRM stepper (05);
     - path smoothing with its collision fallback (06);
-    - a live TOPP-RA phase plane (08).
+    - one path scrubbed through time under three timings (07);
+    - a live TOPP-RA phase plane (08), and TOPP-RA's grid of LPs (appendix A2);
+    - Ruckig against TOPP-RA for any jerk limit (09);
+    - a tracking controller: feedforward, feedback and latency (10).
+- **Narrated videos** of under a minute, with captions and transcripts, one for each chapter and the capstone, on the
+  [course videos site](https://autonomics-labs.github.io/arm-planning-videos/). Each chapter's "Run it" links its clip.
 - **Quiz questions:** chapters 01–10 and A3 end with 3–6 "Check your understanding" questions with hidden answers,
   aimed at the usual misconceptions. Use them as warm-up or clicker questions.
 
@@ -232,7 +238,7 @@ remote lab server, forward the port in the printed URL (7000 unless it's taken),
 use `--headless`, the notebooks, or the docs-site widgets instead.
 
 **The docs site** (https://autonomics-labs.github.io/arm-planning-is-not-magic/) renders every chapter and notebook,
-and embeds interactive widgets in several chapters, with no install. It makes a good projector companion in lectures.
+and embeds an interactive widget in every chapter from 01 to 10, with no install. It makes a good projector companion in lectures.
 
 **Verify each machine (2 minutes):**
 
