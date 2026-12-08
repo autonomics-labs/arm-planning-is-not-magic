@@ -60,9 +60,10 @@ def main():
         return
 
     # 2. Smooth: shortcut + a curve re-checked against collisions and joint limits
-    np.random.seed(0)  # shortcutting picks random waypoint pairs
+    # Shortcutting picks random waypoint pairs: a seeded generator repeats the run. (RandomState(0) makes the picks
+    # the chapters' numbers were measured with; np.random.default_rng(0) is the modern choice for new code.)
     curve = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits(),
-                        shortcut_iterations=args.shortcut_iterations)
+                        shortcut_iterations=args.shortcut_iterations, rng=np.random.RandomState(0))
 
     # 3. Time both with TOPP-RA (v_max rad/s, 2 rad/s^2 per joint)
     toppra = ToppraTimeParameterizer(v_max=np.full(6, args.v_max), a_max=np.full(6, 2.0), mode=args.mode)

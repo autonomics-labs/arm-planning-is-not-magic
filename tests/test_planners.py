@@ -292,3 +292,14 @@ def test_seeded_ompl_paths_are_collision_free_at_the_course_edge_resolution():
 def test_ompl_edge_step_must_be_positive():
     with pytest.raises(ValueError, match="edge_step"):
         OMPLPlanner(JointStateSpace(UR5RobotModel()), "RRT-Connect", edge_step=0.0)
+
+
+def test_ompl_settings_are_read_back_from_ompl(open_space):
+    """OMPL's own defaults, as OMPL reports them after OMPLPlanner configured the planner."""
+    from planners.benchmark import planner_settings
+
+    rrt_star = planner_settings(open_space, "RRT*", "ompl", timeout=1.0)
+    assert rrt_star.startswith("range 1.00 rad, goal bias 0.2, rewiring by k-nearest")
+    assert "keeps shortening the path until its time limit" in rrt_star and rrt_star.endswith("1 s time limit")
+    connect = planner_settings(open_space, "RRT-Connect", "ompl")
+    assert connect.startswith("range ") and connect.endswith("edges checked every 0.05 rad")

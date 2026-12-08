@@ -13,7 +13,9 @@ This guide gets you from a fresh checkout to a robot arm planning around obstacl
 
 ## Prerequisites
 
-* Python 3.10–3.13 (OMPL has no wheels for 3.14 yet)
+* Python 3.10–3.13: the versions CI tests. On 3.14, which CI doesn't test, OMPL has no wheels yet, so
+  `pip install -e ".[all]"` installs everything else and the course uses its own NumPy planners (chapter 05's OMPL
+  comparisons and the README Quickstart, which call OMPL, need 3.10–3.13).
 * `pip` and Git
 * Linux (x86_64 or aarch64) or macOS 15+ (Apple Silicon or Intel). On Windows, see [Windows](#windows) below.
 

@@ -24,7 +24,7 @@ while your entry plans, however you reach it), the worst tracking error, and how
 Scored like the challenges (exercises/challenges.py): on 3 scene variants (seeds 1, 2, 3), each moving the cup along
 the board and its place along the table; the score is the median, and an entry that fails any variant is invalid.
 Seed 0 is the public scene the docs describe. NumPy's and Python's global random generators are seeded with the
-scene seed before your entry runs. The referee's own checks are not counted.
+scene seed before your entry runs; ``plan_free``'s shortcutting draws from ``scene.shortcuts``, seeded the same way. The referee's own checks are not counted.
 """
 
 import importlib
@@ -145,7 +145,7 @@ def plan_free(scene, q_a, q_b, holding, seed, cup_collides):
     path = ScratchPlanner(space, "RRT-Connect", seed=seed).plan(q_a, q_b, timeout=10.0)
     if path is None:
         raise RuntimeError(f"no path from {np.round(q_a, 2)} to {np.round(q_b, 2)}")
-    short = shortcut_smoothing(path, collision_check=hit, max_iterations=300)
+    short = shortcut_smoothing(path, collision_check=hit, max_iterations=300, rng=scene.shortcuts)
     return smooth_path(short, collision_check=hit, shortcut_iterations=0, joint_limits=scene.robot.joint_limits())
 
 
@@ -172,6 +172,13 @@ class Scene:
     lift: float = LIFT
     cup_radius: float = CUP_RADIUS
     cup_height: float = CUP_HEIGHT
+    # Where plan_free's shortcuts draw their random pairs. RandomState(seed) makes the picks the global generator,
+    # seeded with the scene seed, used to make: the par on docs/capstone.md.
+    shortcuts: object = field(default=None, repr=False)
+
+    def __post_init__(self):
+        if self.shortcuts is None:
+            self.shortcuts = np.random.RandomState(self.seed)
 
     @staticmethod
     def pose(p, R):

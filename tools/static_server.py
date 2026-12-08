@@ -1,4 +1,4 @@
-"""One local static file server for the site tools (site_smoke.py, site_budget.py, benchmarks/widget_perf.py).
+"""One local static file server for the site tools (site_smoke.py, site_budget.py).
 
     from static_server import serve
     server, base_url = serve(Path("site"))            # http://127.0.0.1:<free port>/

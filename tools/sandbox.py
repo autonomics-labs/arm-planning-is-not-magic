@@ -4,14 +4,14 @@
     python tools/sandbox.py --image arm-planning-is-not-magic:latest --ro /path/to/course:/course \\
         --rw /tmp/work:/work -- python3 /work/run.py
 
-Every tool that runs submitted code uses this one function (`run`): tools/validate_challenge.py for leaderboard
-entries, and the instructor kit's grading. The container gets:
+Everything that runs submitted code uses this one function (`run`): the instructor kit's grading, and a
+maintainer's by-hand re-score of a monthly challenge entry (MAINTAINING.md, section 2). The container gets:
 
 - no network (`--network none`): it can't send anything anywhere or fetch anything;
 - a read-only root file system and read-only mounts for the course and the submission: it can't change the course,
   the scorer or anything of yours. It can write only to in-memory, size-limited folders (/tmp, and `tmpfs`), plus any
-  `rw` host folder a caller mounts. The validator mounts none: a host folder the code can write is one it can fill,
-  or plant a symlink or FIFO in for the host to trip over, so results come back on stdout;
+  `rw` host folder a caller mounts. A challenge re-score mounts none: a host folder the code can write is one it can
+  fill, or plant a symlink or FIFO in for the host to trip over, so results come back on stdout;
 - no Linux capabilities, no privilege escalation, your user and group ids (files it writes are yours, not root's);
 - limits on memory (no swap on top), CPUs and processes (LIMITS), on the output kept (OUTPUT_LIMIT), and a wall-clock
   timeout. The container is removed whenever `run` doesn't return normally (timeout, Ctrl-C, an error).

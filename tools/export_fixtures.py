@@ -73,6 +73,10 @@ class Mulberry32:
         vals = [float(a + (b - a) * self.random()) for a, b in zip(lo.flat, hi.flat)]
         return np.array(vals, dtype=float).reshape(lo.shape)
 
+    def integers(self, low: int, high: int) -> int:
+        """One integer in ``[low, high)``, as ``core.path_smoothing`` asks a generator for its shortcut pairs."""
+        return int(low) + int(self.random() * (int(high) - int(low)))
+
 
 @contextmanager
 def _use_mulberry32_in_scratch():
@@ -83,23 +87,6 @@ def _use_mulberry32_in_scratch():
         yield
     finally:
         scratch.np.random.default_rng = original
-
-
-@contextmanager
-def _use_mulberry32_in_smoothing(seed: int):
-    """Drive ``core.path_smoothing.shortcut_smoothing`` randint calls with ``Mulberry32(seed)``."""
-    rng = Mulberry32(seed)
-    original_randint = path_smoothing.np.random.randint
-
-    def _randint(low: int, high: int) -> int:
-        span = int(high) - int(low)
-        return int(low) + int(rng.random() * span)
-
-    path_smoothing.np.random.randint = _randint
-    try:
-        yield rng
-    finally:
-        path_smoothing.np.random.randint = original_randint
 
 
 # ---------------------------------------------------------------------------
@@ -978,13 +965,14 @@ def _run_smoothing_case(
     is_invalid = path_smoothing._validity_check(counted_collision, robot.joint_limits())
 
     if shortcut_iterations > 0:
-        with _use_mulberry32_in_smoothing(shortcut_seed):
-            shortcut_path = path_smoothing.shortcut_smoothing(
-                raw_path,
-                is_invalid,
-                max_iterations=shortcut_iterations,
-                step_size=SMOOTH_STEP_SIZE,
-            )
+        # The shortcut pairs come from Mulberry32(seed), the generator the TypeScript port uses.
+        shortcut_path = path_smoothing.shortcut_smoothing(
+            raw_path,
+            is_invalid,
+            max_iterations=shortcut_iterations,
+            step_size=SMOOTH_STEP_SIZE,
+            rng=Mulberry32(shortcut_seed),
+        )
     else:
         shortcut_path = [np.array(q, dtype=float) for q in raw_path]
     shortcut_checks = checks[0]

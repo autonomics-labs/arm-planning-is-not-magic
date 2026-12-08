@@ -118,7 +118,9 @@ Grow a tree outward from the start:
 1. Sample a random configuration $q_{rand}$
 2. Find nearest tree node $q_{near}$
 3. Steer toward $q_{rand}$
-4. Add the new node if collision-free
+4. Add the new node if it and the edge to it are collision-free. The edge is checked at points every `edge_step`
+   rad (0.1 rad by default), so "free" means free at every point checked: a thin obstacle between two of them is
+   never seen ([chapter 04, section 8](04_collision_checking.md#8-resolution-interpolation-and-lies)).
 
 ### Visualization
 
@@ -221,7 +223,7 @@ PRM works best when:
 This repo pairs two planner implementations behind the same C-space API (`JointStateSpace`):
 
 * **From-scratch NumPy (`planners/scratch.py`):** readable implementations of `rrt`, `rrt_connect`, `rrt_star`, and `prm` built directly on `JointStateSpace.sample_uniform`, `distance`, `interpolate`, and `discretize`, with an optional `on_event(kind, data)` hook for visualization.
-* **OMPL (`planners/ompl.py`):** production C++ implementations (`RRT`, `RRT-Connect`, `RRT*`, `PRM`, `KPIECE1`, `BKPIECE1`) wrapped for speed comparison in `demos/05_compare_planners.py`. OMPL checks an edge only every *longest valid segment* (by default 1 % of the space's extent, about 0.3 rad here), so `OMPLPlanner` sets it to `edge_step=0.05` rad, the resolution the from-scratch planners' checks and `smooth_path` use: with the default, 1 to 5 of every 20 demo 00 paths passed through the slab.
+* **OMPL (`planners/ompl.py`):** production C++ implementations (`RRT`, `RRT-Connect`, `RRT*`, `PRM`, `KPIECE1`, `BKPIECE1`) wrapped for speed comparison in `demos/05_compare_planners.py`. OMPL checks an edge only every *longest valid segment* (by default 1 % of the space's extent, about 0.3 rad here), so `OMPLPlanner` sets it to `edge_step=0.05` rad, the resolution `smooth_path` re-checks at: with the default, 1 to 5 of every 20 demo 00 paths passed through the slab. The from-scratch planners check every 0.1 rad by default (`edge_step`), half as often, so the two backends' check counts and times are not like for like.
 
 OMPL provides:
 
@@ -290,6 +292,19 @@ python demos/05_compare_planners.py --backend both
 python demos/05_compare_planners.py --backend scratch
 python demos/05_planners_meshcat.py --execute
 ```
+
+### Reading a planner comparison
+
+A table that ranks planners holds for **one problem, one set of settings and the seeds it ran**, and for nothing more.
+A planner's step (OMPL calls it *range*), its goal bias, its iteration or time budget, RRT\*'s rewiring radius, and
+how finely it checks edges can each change the order. One seed is one random draw: the README's hero shows RRT\*
+fastest on seed 1, but over 30 seeds of the same problem it was fastest on only 7, and RRT-Connect on 12.
+
+So `demos/05_compare_planners.py` runs each planner on several seeds (`--runs`), reports the median and the spread,
+and prints under its table the settings each planner ran with. Read those before the ranking. On demo 05's problem,
+for example, OMPL's RRT\* keeps shortening its path until its time limit, while the from-scratch RRT\* stops 50
+iterations after its first path, and the from-scratch planners check edges half as often as OMPL's. A planner that
+"wins" a comparison wins it for those settings.
 
 **Why demo 05 plans in a ±π box.** Five UR5 joints may turn ±2π, so every arm pose appears at up to 2⁵ = 32 points of
 the URDF's joint box. A single tree spends most of its uniform samples on those wrapped-around copies: in demo 05's

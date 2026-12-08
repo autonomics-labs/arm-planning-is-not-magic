@@ -2,7 +2,7 @@
 
 ## Setup
 
-Use **Python 3.10–3.13** and Git; see [chapter 00](docs/00_setup.md) for platform requirements.
+Use **Python 3.10–3.13** (what CI tests) and Git; see [chapter 00](docs/00_setup.md) for platform requirements.
 On macOS, the system `python3` may be 3.9: use an installed supported Python (3.12 below), and install
 Command Line Tools with `xcode-select --install` if needed for TOPP-RA's source build. On macOS and ARM Linux,
 pip currently builds TOPP-RA 0.6.3; it is covered by CI while newer compatible wheels are unavailable.
@@ -123,6 +123,34 @@ no step run and the note "The job was not acquired by Runner of type hosted". Th
 when runners are free. Because the leg is a separate workflow, it can't keep `CI` from passing, so it can't stop
 Post-Merge from tagging a release.
 
+## What a change may touch
+
+The course is finished, and it stays maintainable by keeping each change small. **A new concept touches only the
+five places below: 2–8 files, in Python and Markdown.** Most touch 4: the code, its test, the chapter and the
+changelog. An exercise adds 3 (the stub, the solution and the check), and a notebook cell 1:
+
+| # | Place | When |
+|---|---|---|
+| 1 | The Python implementation (`core/`, `planners/`, `parameterization/`) **and its unit test** in `tests/` | always, unless the concept is prose only |
+| 2 | **One section of its chapter**: the text, the `Run it` command, a "Check your understanding" question | always |
+| 3 | **One exercise and its check** in `exercises/` | only for a skill to practise, not just to know |
+| 4 | A cell in the chapter's **existing** notebook, or a flag on an existing demo | optional |
+| 5 | One line in `CHANGELOG.md` | always |
+
+**It doesn't get** a new widget or TypeScript port (the widgets are frozen), golden fixtures, a notebook or demo of
+its own, a video, a site tool, a CI job or a new dependency. The browser notebooks, the instructor kit, the versioned
+docs and the videos are frozen too: fix them, don't grow them.
+
+If a concept really needs one of those, **open an issue first**. Say which learner it helps, with evidence, and what
+it costs: files, CI minutes, dependencies, and the places a later change will have to touch. The default answer is no.
+Replacing a tool with a simpler one is welcome when the old one goes in the same PR.
+
+Before you open the PR:
+- [ ] The change touches only the places above (or an issue agreed on more).
+- [ ] Every number in the text comes from running the code.
+- [ ] Nothing new to keep in step: no second list of something that already has one, no generated file without
+      its check.
+
 ## How to Add an Exercise
 
 Exercises live in `exercises/` (see its README). To add one for chapter NN:
@@ -161,8 +189,8 @@ write must come from running the code: run it, then paste.
    register it in `FIGURES`. CI runs `python tools/make_figures.py --check`.
 4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
    with outputs (`tests/test_notebooks.py` checks that).
-5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the 00–10 path
-   (chapter 11 and later, the capstone, appendices) goes in the `Optional` group and the README's "Optional" table, so
+5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the main path
+   (00–10 and 12: chapter 11, the capstone, appendices) goes in the `Optional` group and the README's "Optional" table, so
    the main path stays one sequence with one time estimate. Update the Previous/Next links
    of the neighbouring chapters and the README course map. Follow [Preview the docs](#preview-the-docs) for the
    initial preparation, live editing and complete build.
@@ -207,6 +235,9 @@ than the polyline (17.37 → 19.24 rad on demo 07's path).
 
 ### An interactive widget
 
+**The widgets are frozen:** every chapter from 01 to 10 has one, and a new one needs an issue first (see [What a
+change may touch](#what-a-change-may-touch)). This recipe is for fixing or reworking the ones there are.
+
 Widgets live in `web/` (TypeScript, no framework; see [web/README.md](web/README.md)). Python stays the source of
 truth.
 
@@ -221,7 +252,10 @@ truth.
    - cancels its `requestAnimationFrame` in `disconnectedCallback`;
    - exports a `register…()` function.
 
-   Add the tag to `WIDGETS` in `web/src/loader.ts`, which loads each widget when it comes near the screen.
+   Add one line to **`web/src/widgets.json`**, the one list of widgets: its tag and the name of that function. The
+   loader (each widget is fetched when it nears the screen), the eager module the tests use, the PDF export, the site
+   checks and the accessibility tests all read it; `tests/test_release_assets.py` checks it names exactly the widgets
+   `web/src` defines.
 4. **Accessibility checklist** (the pattern is in `web/src/widgets/page-theme.ts`, and the tests are in
    `web/src/__tests__/widget-a11y.test.ts`):
    - [ ] Every pointer action has a keyboard equivalent, with a visible "Keyboard:" hint. Interactive canvases get
@@ -247,8 +281,7 @@ truth.
    ```
 
    Keep the contents inline: an `<img>`, `<em>` or a link, never `<p>` or `<div>`, or the fallback leaks onto the
-   site. Then add the tag to `WIDGET_TAGS` in `tools/site_post.py` and to `WIDGETS` in `tools/site_smoke.py`.
-   After the site builds with it, run `python tools/widget_heights.py site`: it measures the widget's height once it
+   site. After the site builds with it, run `python tools/widget_heights.py site`: it measures the widget's height once it
    is live, and `web/src/loader.ts` reserves that height while its code loads, so the page doesn't jump. Run it again
    whenever a widget's layout changes; `tools/site_budget.py --check` fails on layout shift over 0.1.
 6. **Check:**
@@ -324,45 +357,16 @@ and replace every `<...>` before posting:
 
 ## Running the monthly challenge (maintainers)
 
-Entries are learners' code, so they never run on your machine directly.
-
-1. **Once:** build the course's image, `cd docker && docker compose build` (tagged `arm-planning-is-not-magic:latest`).
-2. **Open the thread** in Discussions → Show and tell. Draw the month's scoring seeds:
-
-   ```bash
-   python tools/validate_challenge.py --new-seeds    # prints seeds, salt and commitment
-   ```
-
-   Post only the **commitment** in the thread. Keep the seeds and the salt private (a password manager) until the
-   close. Entrants practise on the public seeds (1, 2, 3, the default of `python -m exercises challenge`) and post
-   that JSON with a link to their `my_challenges.py`. The JSON's `entry_sha256` pins the file they entered.
-3. **At the close, reveal and re-score.** Post the seeds and the salt in the thread. Then score each entry, from its
-   post and its `my_challenges.py`, on those seeds:
-
-   ```bash
-   SANDBOX_IMAGE=arm-planning-is-not-magic:latest python tools/validate_challenge.py comment.md \
-     --entry my_challenges.py --scoring-seeds S1 S2 S3 --salt SALT --commitment HEX --handle THEIR_HANDLE
-   ```
-
-   The validator refuses seeds that don't match the commitment. It scores the entry and par on the revealed seeds and
-   doesn't compare the practice scores in the JSON: they're on other seeds. An entry that fails a scoring seed is
-   disqualified from that challenge. Anyone can re-run the same command to check a result.
-
-   The entry runs in the sandbox (`tools/sandbox.py`): no network, a read-only copy of the course's tracked files
-   (not your `.env` or `.git`), writable space only in memory, and limits on memory, CPUs, processes, output and time.
-   Its result comes back on its output, so nothing it leaves on disk is read. Par runs there too, so both are scored
-   on the same (Linux) system. Without `SANDBOX_IMAGE` (or `--sandbox-image`) the validator refuses to run the entry; `--unsafe-host`
-   runs it on your machine instead, as you, so use it only for code you have read.
-4. **Rank only what is verified.** A report marks each challenge `verified` (a disqualified one is not). A
-   fewest-checks count is HELD when the entry touches the scorer or the collision checker: read that entry before it
-   ranks on fewest-checks.
+Entries are re-scored by hand, in the sandbox: the steps are in
+[MAINTAINING.md, section 2](MAINTAINING.md#2-every-month-the-challenge).
 
 ## How to Add a Robot (UR family)
 
 The course loads Universal Robots arms: `URDFRobotModel` reads a chain from `base_link` to `ee_link` of six revolute
 joints, in the UR5's link frames and joint names, which the closed-form IK (chapter 03) relies on. Any UR arm fits,
-e.g. a UR16e; an arm of another shape doesn't yet (a 7-DOF arm, or a desktop arm with its own link names). The UR3e
-and UR10e were added this way: copy one of them.
+e.g. a UR16e. The UR3e and UR10e were added this way: copy one of them.
+For another serial revolute arm, see [A5: Bring your own arm](docs/A5_bring_your_own_arm.md) and `OTHER_ARMS`: the
+SO-101 walkthrough uses a named tip, fitted capsules and numerical IK.
 
 1. **The URDF:** `robots/<name>/<name>.urdf`, from a copy of `robots/ur10e/ur10e.urdf` (or `ur3e`). Change the
    `<robot name>`, the joint origins to Universal Robots' DH values for your arm (`config/<name>/default_kinematics.yaml`
@@ -435,6 +439,23 @@ class Pole(CollisionShape):
 Do not test only the link end points (`check_point` at each joint): an obstacle touching the middle of a
 long link is missed that way.
 
+## Dependency versions
+
+The lower bounds in `pyproject.toml` (mirrored in `requirements.txt`) are the oldest versions CI already installs and
+tests, read from its logs; the comment above `dependencies` names the job each comes from. Don't lower one without
+running the tests on that version. When a CI job's oldest install moves up (for example when a library drops Python
+3.10), raise the bound to match.
+
+**No bound above what Google Colab preinstalls.** Each notebook's first cell installs the course on Colab, and if
+that upgrades or downgrades a package Colab already has, the learner must restart the runtime before anything works.
+Before raising a bound, compare it with `pip-freeze.txt` in [googlecolab/backend-info](https://github.com/googlecolab/backend-info).
+That is why matplotlib's bound is 3.10.0, Colab's version, below what the newer Pythons resolve.
+
+**CI tests the bounds as written.** Its Python 3.10 entry (`test (ubuntu-latest, 3.10)`) installs each runtime
+dependency at exactly its lower bound (`.github/scripts/minimums.py` turns `dependencies` into pip constraints); the
+other entries install the newest versions. So a PR that lowers or raises a bound is tested at the new bound, and
+every dependency needs a plain `>=` bound for the script to read.
+
 ## Code Style
 
 - Formatter/linter: [ruff](https://docs.astral.sh/ruff/)
@@ -466,7 +487,6 @@ chapters, appendices and notebook outputs, using the same local figures and KaTe
 static figures, answers expand, and page links point to the published site's `/latest/` pages. No PDF plugin or TeX install is needed.
 For a versioned build, pass `site/v1` and `--site-url https://autonomics-labs.github.io/arm-planning-is-not-magic/v1/`;
 `release_assets.py` does that itself: a release's PDF links to `/v<major>/`, a dev build's to `/dev/`.
-Each GitHub Release carries this PDF, the site as a zip to read offline and the lab handouts to print
-(`arm-planning-is-not-magic-<version>.pdf`, `-site.zip` and `-handouts.zip`, printed by `tools/teaching_materials.py`
-from the same commit). Post-Merge builds them with `python tools/release_assets.py site --version <version>`, from a site
+Each GitHub Release carries this PDF and the lab handouts to print (`arm-planning-is-not-magic-<version>.pdf` and
+`-handouts.zip`, printed by `tools/teaching_materials.py` from the same commit). Post-Merge builds them with `python tools/release_assets.py site --version <version>`, from a site
 prepared with `python tools/site_prep.py --ref v<version>`, and the Pages job builds them from `site/dev` on every PR.

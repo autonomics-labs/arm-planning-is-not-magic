@@ -1,5 +1,4 @@
-"""Write a release's downloads: the course as one PDF, the course site as a zip to read offline (#108), and the
-lab handouts to print (#144).
+"""Write a release's downloads: the course as one PDF (#108) and the lab handouts to print (#144).
 
     python tools/release_assets.py site --version 1.3.0 --out release-assets
 
@@ -7,12 +6,11 @@ lab handouts to print (#144).
 `site_post.py site`, so its GitHub and Colab links point at the release. It writes:
 
   arm-planning-is-not-magic-<version>.pdf        the whole course, printed by tools/site_pdf.py
-  arm-planning-is-not-magic-<version>-site.zip   the site in one folder, with OFFLINE.txt on how to open it
   arm-planning-is-not-magic-<version>-handouts.zip  lab01.pdf ... one A4 sheet per chapter, by tools/teaching_materials.py
 
 The PDF's links to the course site point at the release's own version folder (/v1/ for 1.x, /dev/ for dev), which
-stays online after later releases. In the zip, links between pages name their index.html, so the pages also open
-straight from disk. The zips are the same, byte for byte, for the same files: sorted entries, fixed times and permissions.
+stays online after later releases. The handouts zip is the same, byte for byte, for the same files: fixed times and
+permissions.
 The handouts are printed from this checkout's chapters, the ones the release tags. Each file must
 fall in its SIZE_MB range, or nothing is written and the release job stops, so a broken build can't publish an empty
 or a runaway download. Needs Playwright and Chromium for the PDFs, like site_pdf.py.
@@ -26,25 +24,11 @@ import zipfile
 from pathlib import Path
 
 NAME = "arm-planning-is-not-magic"
-SIZE_MB = {"pdf": (2, 50), "zip": (2, 100),      # measured for 1.3.0: PDF 6.6 MB, zip 6.9 MB
+SIZE_MB = {"pdf": (2, 50),                       # measured for 1.3.0: 6.6 MB
            "handouts": (0.2, 20)}                   # measured for 1.4.2: 0.9 MB (11 sheets)
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)                  # the earliest time a zip can hold: no build time leaks in
 VERSION = re.compile(r"\d+\.\d+\.\d+|dev")
 SITE_URL = "https://autonomics-labs.github.io/arm-planning-is-not-magic/"
-OFFLINE = """Arm Planning Is Not Magic {version}: the course website, to read offline.
-
-To read, open {folder}/index.html in your browser: the chapters, figures and math work from disk.
-Browsers don't run the interactive widgets or the search from pages opened as files; for those, serve this folder:
-
-    python3 -m http.server 8000 --directory {folder}
-
-and open http://localhost:8000/ in your browser. Everything the pages need is in the folder: the chapters,
-figures, math, widgets and search. Links to GitHub, to Colab and to the browser notebooks (/lite/) go online.
-
-The course online: https://autonomics-labs.github.io/arm-planning-is-not-magic/
-"""
-
-
 HANDOUTS = """Arm Planning Is Not Magic {version}: the lab handouts, to print.
 
 One A4 sheet per chapter (two pages: print double-sided):
@@ -60,35 +44,15 @@ teaching (MIT); please keep each sheet's footer line.
 """
 
 
-def file_names(version: str) -> tuple[str, str, str]:
-    """The PDF's, the site zip's and the handouts zip's file names for `version`, the same on every release."""
-    return f"{NAME}-{version}.pdf", f"{NAME}-{version}-site.zip", f"{NAME}-{version}-handouts.zip"
+def file_names(version: str) -> tuple[str, str]:
+    """The PDF's and the handouts zip's file names for `version`, the same on every release."""
+    return f"{NAME}-{version}.pdf", f"{NAME}-{version}-handouts.zip"
 
 
 def site_url(version: str) -> str:
     """Where the PDF's links to the site go: the release's own major version folder (/v1/ for 1.3.0), which keeps
     serving 1.x after 2.0 ships, or /dev/ for a dev build."""
     return SITE_URL + ("dev/" if version == "dev" else f"v{version.split('.')[0]}/")
-
-
-HREF = re.compile(r'href="([^"]*)"')
-
-
-def file_links(html: str) -> str:
-    """Point links to a folder (`./08_toppra/`, `./..`) at its index.html, which a browser opens from disk (file://),
-    where it would show a folder instead. Anchors and queries stay; absolute, root and file links are untouched."""
-    def to_file(match: re.Match) -> str:
-        path, tail = re.fullmatch(r"([^?#]*)(.*)", match.group(1)).groups()
-        if not path or re.match(r"[a-zA-Z][\w+.-]*:|/", path):
-            return match.group(0)
-        if path.endswith("/"):
-            path += "index.html"
-        elif path.rsplit("/", 1)[-1] in (".", ".."):
-            path += "/index.html"
-        else:
-            return match.group(0)
-        return f'href="{path}{tail}"'
-    return HREF.sub(to_file, html)
 
 
 def reproducible_zip(out: Path, folder: str, entries) -> None:
@@ -100,24 +64,6 @@ def reproducible_zip(out: Path, folder: str, entries) -> None:
             info.external_attr = 0o644 << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, data)
-
-
-def write_zip(site: Path, out: Path, version: str) -> None:
-    """Zip `site` under one top-level folder, with OFFLINE.txt, so the same site gives the same bytes."""
-    folder = f"{NAME}-{version}-site"
-    files = sorted(p for p in site.rglob("*") if p.is_file() and not p.is_symlink())
-    if not (site / "index.html").is_file():
-        raise ValueError(f"{site} has no index.html: build the site first")
-
-    def entries():
-        yield "OFFLINE.txt", OFFLINE.format(version=version, folder=folder).encode()
-        for path in files:
-            data = path.read_bytes()
-            if path.suffix == ".html":
-                data = file_links(data.decode("utf-8")).encode("utf-8")
-            yield path.relative_to(site).as_posix(), data
-
-    reproducible_zip(out, folder, entries())
 
 
 PDF_PAGE = re.compile(rb"/Type\s*/Page(?![a-zA-Z])")
@@ -164,16 +110,15 @@ def print_handouts(folder: Path) -> list:
 
 
 def build(site: Path, out: Path, version: str, pdf_export=print_pdf, handouts_export=print_handouts) -> dict:
-    """Write the three downloads into `out`; return {file name: size in MB}. `pdf_export(site, path, url)` writes the
+    """Write both downloads into `out`; return {file name: size in MB}. `pdf_export(site, path, url)` writes the
     course PDF, `handouts_export(folder)` prints the handout PDFs into `folder` and returns them."""
     if not VERSION.fullmatch(version):
         raise ValueError(f"version must look like 1.3.0 (or be 'dev'), not {version!r}")
-    names = dict(zip(("pdf", "zip", "handouts"), file_names(version)))
+    names = dict(zip(("pdf", "handouts"), file_names(version)))
     out.mkdir(parents=True, exist_ok=True)
     staged = {kind: out / f".{name}.partial" for kind, name in names.items()}
     try:
         pdf_export(site, staged["pdf"], site_url(version))
-        write_zip(site, staged["zip"], version)
         with tempfile.TemporaryDirectory() as tmp:
             write_handouts_zip(handouts_export(Path(tmp)), staged["handouts"], version)
         sizes = {names[kind]: check_size(staged[kind], kind) for kind in names}

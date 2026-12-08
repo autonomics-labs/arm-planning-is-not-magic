@@ -29,6 +29,7 @@ CHAPTERS = {
     "10": "ch10_controllers_and_execution",
     "11": "ch11_constrained_motion",  # optional chapter
     "A1": "a1_trajectory_optimization",  # optional appendix
+    "A5": "a5_bring_your_own_arm",  # optional appendix
 }
 
 

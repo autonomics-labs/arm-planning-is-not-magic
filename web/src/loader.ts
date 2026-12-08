@@ -6,24 +6,19 @@
  * shows its static fallback (the figure inside it). A page without widgets downloads nothing else, and only a
  * page with <ur5-viewer> ever fetches three.js and the UR5 meshes.
  *
- * `src/widgets.ts` is the eager "everything" module (all classes, all registered at once): the vitest suites
- * and the dev playground (index.html) use it. A new widget goes in both lists.
+ * `src/widgets.ts` is the eager "everything" module (all registered at once): the vitest suites and the dev
+ * playground (index.html) use it. Both read the one list of widgets, `src/widgets.json` (tag -> the function its
+ * module `src/widgets/<tag>.ts` exports to register it), and so do the site tools (tools/site_*.py).
  */
 
 import { HEIGHTS, WIDTHS } from "./widget-heights";
+import MANIFEST from "./widgets.json";
 
-const WIDGETS: Record<string, () => Promise<void>> = {
-  "cspace-twin": async () => (await import("./widgets/cspace-twin")).registerCSpaceTwin(),
-  "planner-stepper": async () => (await import("./widgets/planner-stepper")).registerPlannerStepper(),
-  "edge-tunnel": async () => (await import("./widgets/edge-tunnel")).registerEdgeTunnel(),
-  "path-smoothing": async () => (await import("./widgets/path-smoothing")).registerPathSmoothing(),
-  "toppra-phase-plane": async () => (await import("./widgets/toppra-phase-plane")).registerToppraPhasePlane(),
-  "ur5-viewer": async () => (await import("./widgets/ur5-viewer")).registerUr5Viewer(),
-  "jacobian-ellipse": async () => (await import("./widgets/jacobian-ellipse")).registerJacobianEllipse(),
-  "tracking-controller": async () => (await import("./widgets/tracking-controller")).registerTrackingController(),
-  "trajectory-scrubber": async () => (await import("./widgets/trajectory-scrubber")).registerTrajectoryScrubber(),
-  "ruckig-vs-toppra": async () => (await import("./widgets/ruckig-vs-toppra")).registerRuckigVsToppra(),
-};
+// Each widget's module is its own chunk, fetched only when one of its elements comes near the viewport.
+const MODULES = import.meta.glob<Record<string, () => void>>("./widgets/*.ts");
+const WIDGETS: Record<string, () => Promise<void>> = Object.fromEntries(
+  Object.entries(MANIFEST).map(([tag, register]) => [tag, async () => (await MODULES[`./widgets/${tag}.ts`]())[register]()]),
+);
 
 /**
  * How far below (or above) the viewport a widget starts loading. Generous, so the widget is usually live

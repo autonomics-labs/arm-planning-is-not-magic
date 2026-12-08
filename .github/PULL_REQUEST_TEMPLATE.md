@@ -21,6 +21,10 @@
 <!-- Add one bullet per change under `## [Unreleased]` in CHANGELOG.md, e.g.
      - Fix TOPP-RA stopping at every waypoint (#43) -->
 
+## Scope
+
+- [ ] A new concept touches only what [CONTRIBUTING: What a change may touch](https://github.com/autonomics-labs/arm-planning-is-not-magic/blob/master/CONTRIBUTING.md#what-a-change-may-touch) lists, or an issue agreed on more
+
 ## Testing
 
 <!-- How was this tested? Check all that apply -->

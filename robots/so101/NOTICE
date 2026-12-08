@@ -1,0 +1,32 @@
+The SO-101 model in this directory comes from TheRobotStudio's open-source SO-ARM100 project:
+
+  Repository: https://github.com/TheRobotStudio/SO-ARM100
+  Commit:     141aea7bcac2744d92998e30268c413202a56f96 (2026-11-20)
+  Paths:      Simulation/SO101/so101_new_calib.urdf -> so101.urdf
+              Simulation/SO101/assets/*.stl         -> assets/ (the 13 meshes that URDF uses, decimated)
+  License:    Apache-2.0, see LICENSE in this directory (copied from the same commit). The project ships no
+              NOTICE file; its LICENSE has no copyright line.
+
+Changes (Apache-2.0 section 4(b)):
+
+- so101.urdf has a header comment saying where it came from; its arm links' <collision> elements are capsule
+  cylinders (below) in place of the original mesh collisions; one trailing space is removed and a final newline
+  added. Kinematics, limits, inertials and visuals are unchanged.
+- The meshes are decimated, to keep the repository small: 322,564 triangles (16.2 MB) become 18,848 (0.94 MB). Method:
+  vertex clustering, done once with a numpy script. Each mesh's vertices are snapped to a 2.5 mm cubic grid (origin
+  at the mesh frame's origin); the vertices in one cell are replaced by the original vertex nearest their mean, so
+  every kept vertex is an upstream vertex; triangles with two corners in one cell are dropped and duplicates kept
+  once; binary STL with recomputed normals. The shipped surface is within 0.2 mm of the original at the median and
+  2.4 mm at worst (sampled), and has the same file names.
+
+The capsules were fitted against the FULL upstream meshes at the commit above, not the decimated ones:
+`python tools/fit_capsules.py <copy of so101.urdf> --tip gripper_frame_link --write`, with the copy next to an
+assets/ folder holding the upstream STL files. Result: 12 chain capsules, radii in mm from the base 72 72 62 62 55 55
+53 53 54 54 39 39, no housings; every one of 2,792,188 mesh points (vertices, face centres, edge midpoints) inside.
+tests/test_so101.py checks that the same capsules also enclose the decimated meshes shipped here, with zero misses.
+The fitter refuses to --write this so101.urdf: refitting the decimated meshes would give slightly smaller capsules
+than the real arm needs.
+
+Collision checking for planning uses the capsules in core/collision_manager.py, not the meshes, so the installed
+package carries the URDF, this notice and the licence only. This course is not affiliated with or endorsed by
+TheRobotStudio.

@@ -104,7 +104,7 @@ def test_make_figures_writes_what_the_hook_would_commit(tmp_path, monkeypatch):
 
 
 def test_media_tools_write_what_the_hook_would_commit(tmp_path):
-    """capture_readme_media (figures and screenshots) and make_social_preview, same promise."""
+    """capture_readme_media (figures and screenshots), same promise."""
     plt = pytest.importorskip("matplotlib.pyplot")
     capture = _load_tool("capture_readme_media")
     fig = plt.figure(figsize=(3, 2), dpi=80)
@@ -114,9 +114,5 @@ def test_media_tools_write_what_the_hook_would_commit(tmp_path):
     capture.save_png(Image.fromarray(np.asarray(Image.open(io.BytesIO(_plot_png())).convert("RGB"))),
                      tmp_path / "screenshot.png")
 
-    source = tmp_path / "source.png"
-    Image.new("RGB", (900, 700), (200, 210, 220)).save(source)
-    _load_tool("make_social_preview").make(source, 0, tmp_path / "social.png")
-
-    for name in ("terminal.png", "screenshot.png", "social.png"):
+    for name in ("terminal.png", "screenshot.png"):
         assert not _hook_would_rewrite(tmp_path / name), name

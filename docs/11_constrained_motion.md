@@ -3,7 +3,7 @@
 > "Move the tool in a straight line" and "don't tip the cup" are the two most common requests to a real arm planner.
 > Neither is a goal configuration, so nothing in chapters 05–09 can answer them as they stand.
 
-**This chapter is optional.** The course's main path ends with [chapter 10](10_controllers_and_execution.md); this one
+**This chapter is optional.** The course's main path ends with [chapter 12](12_production_robot.md); this one
 builds on chapters 03, 05 and 06 for readers who want the next step. It shows the two standard answers:
 - **IK at every step along a line**, which is what MoveIt's `computeCartesianPath` does;
 - **planning on a constraint surface**, with OMPL's projection and atlas state spaces.

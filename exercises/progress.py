@@ -145,5 +145,7 @@ def _progress() -> int:
     print()
     for line in challenge_lines():
         print(line)
-    print(f"\nNext: {'chapter ' + first_open + '  (python -m exercises check ' + first_open + ')' if first_open else 'the main path is done. Try the challenges, or an optional chapter.'}")
+    done = ("the main path's exercises are done. Finish with chapter 12 (reading only), then try the challenges, "
+            "or an optional chapter.")
+    print(f"\nNext: {'chapter ' + first_open + '  (python -m exercises check ' + first_open + ')' if first_open else done}")
     return 0

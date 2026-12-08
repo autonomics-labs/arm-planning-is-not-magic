@@ -70,10 +70,13 @@ Python remains the single source of truth. [`tools/export_fixtures.py`](../tools
 
 ## How to Add a Widget in 5 Steps
 
+The widgets are frozen (CONTRIBUTING.md, "What a change may touch"): a new one needs an issue first. These steps are for
+reworking one.
+
 1. **Add or reuse pure logic in `web/src/core/`:** Keep kinematics, collision, or planner logic framework- and DOM-free, exporting types cleanly from `web/src/core/index.ts`.
 2. **Export golden fixtures in Python (`tools/export_fixtures.py`):** Emit deterministic expected outputs into `web/fixtures/<topic>.json` and register it with `--check`.
 3. **Create the Web Component in `web/src/widgets/<widget-name>.ts`:** Extend `HTMLElement` (with an SSR-safe `typeof HTMLElement !== "undefined"` guard), attach Shadow DOM with no `<slot>`, configure via `observedAttributes` (`data-*`), support dark/light Material tokens and keyboard `aria-label`s, and export a `register<Name>()` helper.
-4. **Register & wire it:** Import and call `register<Name>()` in `web/src/widgets.ts` (next to the existing registrations), replace the matching placeholder slot in `web/index.html`, and add the element tag to `WIDGETS` in `tools/site_smoke.py`.
+4. **Register it once:** add `"<tag>": "register<Name>"` to `web/src/widgets.json`, the one list of widgets (the loader, `src/widgets.ts`, the site tools and the accessibility tests read it), and replace the matching placeholder slot in `web/index.html`.
 5. **Write Vitest + parity tests in `web/src/__tests__/`:** Verify core parity against `web/fixtures/*.json` and upgrade/interaction behavior under `@vitest-environment jsdom`, then run the checks below.
 
 ---

@@ -18,14 +18,14 @@ or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.co
   space → collision checking → sampling-based planners → path smoothing → time-optimal timing → execution.
 - **What's different:** you build each step from scratch in readable Python, run it and break it, then compare it
   with OMPL, the library MoveIt plans with (and, optionally, with MoveIt 2 itself). A live widget in every chapter from
-  01 to 10, exercises that check themselves, free and open source, with an offline copy (the site and a PDF) in
-  every release since 1.3.0.
+  01 to 10, exercises that check themselves, free and open source, with the course as a PDF in every release since
+  1.3.0.
 - **Can I try it now?** Yes: the link above opens chapter 01, whose widget is ready in under a second. The notebooks
   run in Colab or, with no account, in your browser (beta). The full install takes about a minute
   ([three ways in](#three-ways-in)).
 - **Is it for me?** Yes, if you use or want to use a planner like MoveIt and want to know what it does inside. You
   need Python and NumPy basics and vectors; chapter 02 adds matrix products, the transpose and the cross product, with
-  refreshers. No ROS, robot or GPU. Main path: chapters 00–10, about 6½ hours, then optional deeper material. It is
+  refreshers. No ROS, robot or GPU. Main path: chapters 00–10 and 12, about 7 hours, then optional deeper material. It is
   not a MoveIt replacement, a ROS tutorial or a production planner.
 
 <div align="center" markdown="1">
@@ -33,22 +33,32 @@ or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.co
 <a href="docs/assets/hero_still.png"><picture>
   <source srcset="docs/assets/hero_still.png" media="(prefers-reduced-motion: reduce)">
   <img src="docs/assets/hero.gif" width="800"
-       alt="Animation captured in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest; it plays at real speed along a green path, with the other three paths faint behind it.">
+       alt="Animation captured in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest on this seed at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest on seed 1; it plays at real speed along a green path, with the other three paths faint behind it.">
 </picture></a>
 
-<sub>Demo 00: four of the course's own planners solve the same problem, and the fastest, RRT*, plays last at real speed.</sub>
+<sub>Demo 00: four of the course's own planners solve the same problem. On this seed RRT* is the fastest, so it plays last
+at real speed, but <strong>only on this seed</strong>: over 30 seeds it was fastest on 7, and RRT-Connect on 12
+(see "What you're looking at").</sub>
 
 </div>
 
 <details>
 <summary>What you're looking at</summary>
 
-<sub>Demo 00's problem, captured from Meshcat: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>), same seed, each path smoothed and timed with TOPP-RA as the demo does.
-The fastest, RRT*, plays last at real speed; the others play at 5×. Another seed can rank them differently, and chapter 05 shows why.
+<sub>Demo 00's problem, captured from Meshcat: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>) on seed 1, each path smoothed and timed with TOPP-RA as the demo does.
+They run with their default settings: a 2.5 rad step, goal bias 0.2 (0.25 for RRT*), RRT* rewiring within 3.25 rad,
+at most 8,000 iterations for RRT, 5,000 for RRT-Connect and 40,000 for RRT*, and 150 samples for PRM.
+RRT* is the fastest <em>on this seed</em>, so it plays last at real speed; the others play at 5×.
+<strong>It is not the fastest in general.</strong> Over seeds 1–30 on the same problem, RRT* was fastest on 7,
+RRT-Connect on 12, RRT on 10 and PRM on 1, with medians of 5.8, 5.9, 6.1 and 6.8 s. RRT also found no path within its
+budget on 6 of the seeds (<code>python tools/capture_readme_media.py --hero-seeds 30</code>). Different settings would
+rank them differently again; <a href="docs/05_sampling_based_planning.md#reading-a-planner-comparison">chapter 05</a> says how to read a planner comparison.
 Click it for a still image; with "reduce motion" switched on, you only see the still.
 The arm is drawn with Universal Robots' own UR5 meshes, for display only; planning uses the simple capsule model of
-<a href="docs/04_collision_checking.md">chapter 04</a>, sized to enclose these meshes, so a planned path keeps the drawn arm
-clear of every obstacle.</sub>
+<a href="docs/04_collision_checking.md">chapter 04</a>, sized to enclose these meshes. A planned path keeps the drawn arm
+clear of every obstacle <em>at every configuration that was checked</em>: every 0.1 rad along the planner's edges and
+every 0.05 rad along the smoothed curve. Between two checks nothing is seen, which is how a thin enough obstacle can
+slip through (<a href="docs/04_collision_checking.md#8-resolution-interpolation-and-lies">chapter 04, section 8</a>).</sub>
 
 </details>
 
@@ -79,7 +89,8 @@ smoothing, time parameterization, and finally the controller that executes it) o
 with six joints (six degrees of freedom, "6-DOF"). Every chapter has a short explainer with real figures, a notebook or demo you can run, a
 "Break it" experiment where you change one thing and predict what happens, and exercises that check themselves.
 
-You need Python 3.10–3.13 for the install; the notebooks and widgets need only a browser.
+You need Python 3.10–3.13 for the install (the versions CI tests; on 3.14 it installs without the OMPL planners); the
+notebooks and widgets need only a browser.
 
 ## Quickstart (Linux & macOS 15+, about 1 minute)
 
@@ -88,7 +99,7 @@ Linux, install a C compiler (`build-essential`).
 
 ```bash
 git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git && cd arm-planning-is-not-magic
-python3 --version                  # needs 3.10–3.13 (stock macOS python3 is 3.9: brew install python@3.12)
+python3 --version                  # needs 3.10–3.13 (3.14: no OMPL) (stock macOS python3 is 3.9: brew install python@3.12)
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[all]"            # core + OMPL planners + Meshcat viewer (on macOS/ARM, toppra builds from source: needs a C compiler)
 python demos/00_start_here.py
@@ -134,8 +145,6 @@ from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPLPlanner
 
-np.random.seed(1)  # shortcutting is randomized; seed it for a repeatable run
-
 # 1. A UR5 and a sphere it must reach around
 robot = UR5RobotModel()
 robot.set_collision_manager(ShapeCollisionManager(robot, [Sphere(center=[0.5, 0.42, 0.45], radius=0.08)]))
@@ -149,7 +158,8 @@ raw = OMPLPlanner(space, "RRT-Connect", seed=1).plan(q_start, q_goal, timeout=2.
 # 3. Post-process: shortcut the zig-zag, then fit a smooth curve that is
 #    re-checked against collisions and joint limits
 in_collision = lambda q: not space.is_valid(q)
-short = shortcut_smoothing(raw, collision_check=in_collision, max_iterations=500)
+short = shortcut_smoothing(raw, collision_check=in_collision, max_iterations=500,
+                           rng=np.random.default_rng(1))  # random pairs: seeded, so the run repeats
 curve = smooth_path(short, collision_check=in_collision, shortcut_iterations=0,
                     joint_limits=robot.joint_limits())
 
@@ -169,8 +179,8 @@ With those seeds, on macOS arm64 with OMPL 2.0.1, you should see:
 ```text
                 waypoints    length  stop at each  one curve
 raw RRT-Connect       227 11.23 rad       55.88 s     7.95 s
-shortcut                3  3.66 rad        3.20 s     3.24 s
-smooth_path           100  3.76 rad       21.09 s     3.21 s
+shortcut                3  3.39 rad        3.03 s     3.07 s
+smooth_path           100  3.50 rad       20.40 s     3.03 s
 ```
 
 On another OS or CPU the same seeds can give a different raw path, and with it every number. The pattern stays the
@@ -179,8 +189,8 @@ same.
 Read the right-hand columns first. The same geometry takes **55.9 s** if the arm stops at each of the raw path's 227
 waypoints, but **8.0 s** if TOPP-RA times it as one smooth curve, which is the default. Waypoints are geometry, not
 places to stop. Shortcutting then removes the detours, leaving 3 waypoints. `smooth_path` rounds the remaining corner
-and re-checks the curve against obstacles and joint limits. Its 100 samples would mean 100 stops (21.1 s), but as one
-curve they take 3.2 s: **about 2.5× faster than the raw path timed the same way** (8.0 s), and more than 15× faster than
+and re-checks the curve against obstacles and joint limits. Its 100 samples would mean 100 stops (20.4 s), but as one
+curve they take 3.0 s: **about 2.6× faster than the raw path timed the same way** (8.0 s), and more than 15× faster than
 stopping at each raw waypoint. Change the seeds and the numbers change, because sampling
 planners are random. *Why* the raw path looks like that, how to smooth it without hitting anything, and why the arm
 needs time parameterization at all is what this repo teaches.
@@ -195,6 +205,7 @@ needs time parameterization at all is what this repo teaches.
 - [ ] Why raw planner paths are jagged, and how **shortcutting and collision-checked curves** fix them (ch. 06)
 - [ ] The difference between a **path** and a **trajectory**, and how **TOPP-RA** and **Ruckig** add time (ch. 07–09)
 - [ ] What happens after planning: **feedback, feedforward, latency, and why execution fails** (ch. 10)
+- [ ] Where each of these lives in a **production stack** (MoveIt 2, ros2_control, an industrial controller), and what differs there (ch. 12)
 
 ## The pipeline
 
@@ -213,7 +224,7 @@ Everything before the trajectory lives in **configuration space** (chapter 01): 
 ## Course map
 
 Read the chapters in order. Files that belong to a chapter start with its number: `docs/NN_*.md`, and where the
-chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 6½ hours. Times
+chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 7 hours. Times
 include running the notebook or demo. Click a chapter to read it. **Run** is the notebook (the badge opens it in Colab),
 **See it** the demos, and **Write** the function you implement in `exercises/chNN_*.py`.
 
@@ -230,10 +241,12 @@ include running the notebook or demo. Click a chapter to read it. **Run** is the
 | 08 | [TOPP-RA](docs/08_toppra.md) | ~50 min | [notebook](notebooks/08_timing_comparison.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb) | | [`slowest_speed_on_circle`](exercises/ch08_toppra.py) |
 | 09 | [Ruckig vs TOPP-RA](docs/09_ruckig_vs_toppra.md) | ~35 min | [notebook](notebooks/09_ruckig_vs_toppra.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/09_ruckig_vs_toppra.ipynb) | [09_toppra_vs_ruckig](demos/09_toppra_vs_ruckig.py) | [`jerk_limited_ramp_time`](exercises/ch09_ruckig_vs_toppra.py) |
 | 10 | [Controllers & execution](docs/10_controllers_and_execution.md) | ~25 min | [notebook](notebooks/10_controllers_and_execution.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/10_controllers_and_execution.ipynb) | [10_tracking_controller](demos/10_tracking_controller.py) | [`control_torque`](exercises/ch10_controllers_and_execution.py), [`delay_error`](exercises/ch10_controllers_and_execution.py) |
+| 12 | [From this course to a production robot](docs/12_production_robot.md) | ~30 min | | | |
 
 ### Optional: go further
 
-None of these is needed for the path above, and none is counted in its 6½ hours. Take them in any order, when a
+None of these is needed for the path above, and none is counted in its 7 hours. Chapter 11 sits between 10 and 12
+by number only: read it any time. Take them in any order, when a
 topic comes up in your own work.
 
 | # | Topic | Time | Run | See it | Write |
@@ -243,7 +256,7 @@ topic comes up in your own work.
 | A1 | [Appendix: trajectory optimization (CHOMP) & Ceres](docs/A1_ceres_and_trajectory_optimization.md) | ~50 min | | [A1_chomp_ur5](demos/A1_chomp_ur5.py) | [`obstacle_cost`](exercises/a1_trajectory_optimization.py) |
 | A2 | [Appendix: Seidel & linear programming](docs/A2_seidel_and_linear_programming.md) | ~20 min | | | |
 | A3 | [Appendix: nearest neighbours](docs/A3_nearest_neighbours.md) | ~25 min | | | |
-| A4 | [Appendix: from this course to MoveIt 2](docs/A4_moveit_bridge.md) (optional ROS 2 walkthrough) | ~15 min | | | |
+| A5 | [Bring your own arm: SO-101](docs/A5_bring_your_own_arm.md) | ~40 min | [Notebook](notebooks/A5_bring_your_own_arm.ipynb) | — | `check A5` |
 
 Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sentence and links the chapter that teaches it.
 
@@ -325,3 +338,5 @@ If you use this material in teaching or research, please cite it. GitHub's **Cit
 
 The UR5 meshes in `robots/ur5/meshes/` are © Universal Robots (BSD-3-Clause), copied unmodified from their
 official ROS 2 description; see [robots/ur5/meshes/NOTICE](robots/ur5/meshes/NOTICE).
+The SO-101 model in `robots/so101/` is from TheRobotStudio's SO-ARM100 project (Apache-2.0), with fitted collision
+capsules and decimated meshes; see [robots/so101/NOTICE](robots/so101/NOTICE).

@@ -7,6 +7,7 @@ Needs Playwright and Chromium (the same installation as site_smoke.py). Run site
 
 import argparse
 import html
+import json
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -21,9 +22,8 @@ FALLBACKS = {
     "jacobian-ellipse": "figures/02_fk_jacobian.png",
     "ur5-viewer": "figures/03_ik_branches.png",
 }
-# Every widget in web/src (tests/test_release_assets.py checks): each prints as its fallback figure.
-WIDGETS = ("cspace-twin,planner-stepper,edge-tunnel,path-smoothing,toppra-phase-plane,ur5-viewer,jacobian-ellipse,"
-           "tracking-controller,trajectory-scrubber,ruckig-vs-toppra")
+# Every widget, from the one list (web/src/widgets.json): each prints as its fallback figure.
+WIDGETS = ",".join(json.loads((ROOT / "web" / "src" / "widgets.json").read_text(encoding="utf-8")))
 PRINT_CSS = """
 @page { size: A4; margin: 16mm 14mm; }
 body { font-family: sans-serif; color: #111; background: white; }

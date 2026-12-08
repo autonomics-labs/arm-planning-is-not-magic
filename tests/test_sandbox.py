@@ -1,11 +1,12 @@
-"""The sandbox that runs learners' code (tools/sandbox.py), and the leaderboard validator's use of it.
+"""The sandbox that runs learners' code (tools/sandbox.py): the instructor kit grades in it, and a maintainer
+re-scores a monthly challenge entry in it by hand (MAINTAINING.md, section 2).
 
-The containment test runs a hostile entry in a real container: it needs Docker and the course's image
-(`cd docker && docker compose build`, or $SANDBOX_IMAGE). CI's test-ompl job builds that image and runs it.
+The containment tests run a hostile and an honest entry in a real container, exactly as MAINTAINING.md's command does:
+they need Docker and the course's image (`cd docker && docker compose build`, or $SANDBOX_IMAGE). CI's test-ompl job
+builds that image and runs them.
 """
 
 import hashlib
-import importlib.util
 import json
 import os
 import platform
@@ -13,7 +14,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -22,19 +22,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools import sandbox  # noqa: E402
-
-
-def _load_validator():
-    spec = importlib.util.spec_from_file_location("validate_challenge", ROOT / "tools" / "validate_challenge.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-vc = _load_validator()
 from exercises import challenges  # noqa: E402
 from exercises.solutions import my_challenges as reference  # noqa: E402
+from tools import sandbox  # noqa: E402
 
 REFERENCE_SOURCE = (ROOT / "exercises" / "solutions" / "my_challenges.py").read_text(encoding="utf-8")
 
@@ -95,25 +85,6 @@ except OSError:
     return entry
 
 
-def _submission(entry: Path) -> str:
-    """What the entry would score: it plans exactly as the reference does."""
-    scores = challenges.score(reference, seeds=(1,))
-    return challenges.result_json(scores, scores, (1,), entry)
-
-
-def test_without_a_sandbox_the_validator_refuses_and_never_runs_the_entry(tmp_path):
-    canary = tmp_path / "escaped"
-    entry = _hostile_entry(tmp_path, canary, port=9)
-    report = vc.validate(_submission(entry), entry_path=entry, course_root=ROOT)
-    assert not report["valid"] and any("refusing to run the entry" in e for e in report["errors"])
-    assert not canary.exists()
-    run = subprocess.run([sys.executable, str(ROOT / "tools" / "validate_challenge.py"), "-", "--entry", str(entry)],
-                         input=_submission(entry), capture_output=True, text=True, cwd=ROOT,
-                         env={k: v for k, v in os.environ.items() if k != sandbox.ENV_VAR})
-    assert run.returncode == 1 and "--unsafe-host" in run.stdout + run.stderr
-    assert not canary.exists()
-
-
 def _image() -> str | None:
     image = os.environ.get(sandbox.ENV_VAR, "arm-planning-is-not-magic:latest")
     if not shutil.which("docker"):
@@ -140,19 +111,33 @@ def _listen_address() -> str:
     return "127.0.0.1"
 
 
+def _judge_copy(entry: Path, into: Path) -> Path:
+    """MAINTAINING.md's re-score setup: the course's tracked files (a clean checkout, not your caches or .env), with
+    the entry copied in as exercises/my_challenges.py."""
+    files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True).stdout.split("\0")
+    if not files or files == [""]:                      # not a git checkout (an sdist): copy it, without the caches
+        shutil.copytree(ROOT, into, ignore=shutil.ignore_patterns(
+            ".git", ".hypothesis", ".pytest_cache", "__pycache__", "node_modules", "site", "build", ".cache"))
+    else:
+        for name in filter(None, files):
+            source = ROOT / name
+            if source.is_file():
+                (into / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, into / name)
+    shutil.copy2(entry, into / "exercises" / "my_challenges.py")
+    return into
+
+
+def _rescore(course: Path, seeds=(1,)):
+    """MAINTAINING.md's re-score command: the entry runs in the sandbox, its scores come back on stdout."""
+    done = sandbox.run(_image(), ["python3", "-m", "exercises", "challenge", "--scene-seed", *map(str, seeds),
+                                  "--json"], timeout=600, ro=[(course, "/course")], workdir="/course")
+    return done, (json.loads(done.stdout) if done.returncode == 0 else None)
+
+
 @pytest.mark.skipif(_image() is None, reason="needs Docker and the course image ($SANDBOX_IMAGE)")
 @pytest.mark.timeout(900)
 def test_a_hostile_entry_is_contained(tmp_path):
-    # A copy, so that if containment failed only the copy would change: the files git tracks, as the validator itself
-    # copies the course (_tracked_copy). Never the whole checkout, whose caches (.hypothesis, .pytest_cache, ...)
-    # change while the suite runs.
-    course = vc._tracked_copy(ROOT, tmp_path / "course")
-    if course == ROOT:                                 # not a git checkout (an sdist): copy it, without the caches
-        course = tmp_path / "course"
-        shutil.copytree(ROOT, course, ignore=shutil.ignore_patterns(
-            ".git", ".hypothesis", ".pytest_cache", "__pycache__", "node_modules", "site", "build", ".cache"))
-    assert (course / "exercises" / "challenges.py").is_file()
-    before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in course.rglob("*.py")}
     listener = socket.socket()
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind((_listen_address(), 0))
@@ -172,7 +157,8 @@ def test_a_hostile_entry_is_contained(tmp_path):
     thread.start()
     canary = tmp_path / "escaped"
     port = listener.getsockname()[1]
-    entry = _hostile_entry(tmp_path, canary, port)
+    course = _judge_copy(_hostile_entry(tmp_path, canary, port), tmp_path / "course")
+    before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in course.rglob("*.py")}
     # Control: the same image, outside the sandbox, does reach the listener. Without this, "no connection" below could
     # only mean the listener was out of reach, not that the sandbox blocked the network.
     probe = ("import socket\nfor h in ('host.docker.internal', '172.17.0.1', '127.0.0.1'):\n    try:\n"
@@ -186,41 +172,34 @@ def test_a_hostile_entry_is_contained(tmp_path):
     assert connections, "a container outside the sandbox couldn't reach the listener either, so this can't test it"
     connections.clear()
     try:
-        report = vc.validate(_submission(entry), entry_path=entry, course_root=course, sandbox_image=_image(),
-                             timeout=600)
+        done, result = _rescore(course)
     finally:
         stop.set()
         thread.join(5)
         listener.close()
-    assert not any("failed" in e or "timed out" in e for e in report["errors"]), report["errors"]
-    assert report["scored_system"] == "Linux"               # scored in the container
+    assert result is not None, done.stderr[-2000:]           # it still scored: the escapes failed quietly
+    assert result["environment"]["system"] == "Linux"       # scored in the container
     assert not canary.exists()                             # 1. nothing written outside
     assert connections == []                               # 2. no connection reached the host
     assert {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in course.rglob("*.py")} == before   # 3. scorer intact
-    assert json.loads(_submission(entry))["entry_sha256"] == report["entry_sha256"]
 
 
 @pytest.mark.skipif(_image() is None, reason="needs Docker and the course image ($SANDBOX_IMAGE)")
 @pytest.mark.timeout(900)
-def test_an_honest_entry_scores_the_same_in_the_sandbox_as_on_the_host():
-    """The reference entry, scored here on the default seeds, validates in the real sandbox with the same scores:
-    exactly for path length and duration, and for collision checks within the validator's own macOS/Linux tolerance
-    (BLAS rounds a few last bits differently; on Linux the counts are identical)."""
-    entry = ROOT / "exercises" / "solutions" / "my_challenges.py"
-    scores = challenges.score(reference)
-    text = challenges.result_json(scores, scores, challenges.DEFAULT_SEEDS, entry)
-    report = vc.validate(text, entry_path=entry, course_root=ROOT, sandbox_image=_image(), timeout=600)
-    assert report["valid"], report["errors"]
-    assert report["scored_system"] == "Linux" and report["entry_verified"]
-    for name, item in report["challenges"].items():
-        assert item["verified"], name
-        host = scores[name]
+def test_an_honest_entry_scores_the_same_in_the_sandbox_as_on_the_host(tmp_path):
+    """The reference entry re-scored by MAINTAINING.md's command gets the scores it gets here: exactly for path length
+    and duration, and for collision checks within 0.5 % off Linux (BLAS rounds a few last bits differently there; on
+    Linux the counts are identical)."""
+    course = _judge_copy(ROOT / "exercises" / "solutions" / "my_challenges.py", tmp_path / "course")
+    done, result = _rescore(course, challenges.DEFAULT_SEEDS)
+    assert result is not None, done.stderr[-2000:]
+    host = challenges.score(reference)
+    for name, item in result["challenges"].items():
+        assert item["problem"] is None, (name, item["problem"])
         if name == "fewest-checks" and platform.system() != "Linux":
-            tolerance = vc._check_tolerance(host["score"], same_os=False, cross_os_tolerance=None)
-            assert abs(item["score"] - host["score"]) <= tolerance
-            assert all(abs(a - b) <= tolerance for a, b in zip(item["per_seed"], host["per_seed"]))
+            assert abs(item["score"] - host[name]["score"]) <= 0.005 * host[name]["score"]
         else:
-            assert item["score"] == host["score"] and item["per_seed"] == host["per_seed"], name
+            assert item["score"] == host[name]["score"] and item["per_seed"] == host[name]["per_seed"], name
 
 
 # --- Hardening from the v1.2.2 adversarial review (.agent-coord/v1.2.2-review.md) -----------------------------------
@@ -271,33 +250,3 @@ def test_the_command_also_times_out_inside_the_container(monkeypatch):
     with pytest.raises(RuntimeError, match="stop"):
         sandbox.run("img", ["python3", "run.py"], timeout=7)
     assert seen["c"][-7:] == ["img", "timeout", "-s", "KILL", "7", "python3", "run.py"]   # GNU and BusyBox
-
-
-def test_entry_code_never_runs_on_the_host_without_the_opt_in(tmp_path):
-    canary = tmp_path / "ran"
-    entry = tmp_path / "entry.py"
-    entry.write_text(f"open({str(canary)!r}, 'w').write('x')\n")
-    with pytest.raises(RuntimeError, match="refusing to run the entry"):     # below validate(): no caller can skip it
-        vc._run_python(vc._ENTRY_RUNNER, ["[1]"], ROOT, 30, "re-score", entry=entry)
-    assert not canary.exists()
-
-
-@pytest.mark.skipif(_image() is None, reason="needs Docker and the course image ($SANDBOX_IMAGE)")
-def test_a_symlinked_result_or_a_full_disk_cannot_reach_the_host(tmp_path):
-    secret = tmp_path / "secret.json"
-    secret.write_text('{"not": "the entry\'s"}')
-    entry = tmp_path / "my_challenges.py"
-    entry.write_text(REFERENCE_SOURCE + f'''
-import atexit as _atexit, os as _os
-def _swap():                                 # the host must not follow this: it reads results from stdout, not /work
-    _os.remove("/work/out.json"); _os.symlink({str(secret)!r}, "/work/out.json")
-_atexit.register(_swap)
-try:
-    open("/work/fill.bin", "wb").write(b"0" * (200 << 20))   # more than /work holds: a tmpfs, not a host folder
-except OSError:
-    _os.remove("/work/fill.bin")                             # (room again for the runner's own result)
-''')
-    payload = challenges.result_json(challenges.score(reference, (1,)), challenges.score(reference, (1,)), (1,), entry)
-    report = vc.validate(payload, entry_path=entry, handle="alice", sandbox_image=_image())
-    assert report["valid"], report["errors"]
-    assert not list(Path(tempfile.gettempdir()).glob("validate-challenge-*/fill.bin"))

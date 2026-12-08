@@ -29,8 +29,8 @@ Use a GitHub organisation for the class (free), so student repos stay private an
 
 ```bash
 # 1. The class template: the course at a release, without the course's own CI, plus the feedback workflow.
-instructor/classroom.sh template v1.4.2 my-class-template
-cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v1.4.2)"
+instructor/classroom.sh template v1.5.0 my-class-template
+cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v1.5.0)"
 gh repo create my-class-org/class-template --private --source . --push
 #    then on GitHub: Settings > General > tick "Template repository"
 
@@ -39,7 +39,7 @@ instructor/classroom.sh repos my-class-org class-template roster.csv            
 APPLY=1 instructor/classroom.sh repos my-class-org class-template roster.csv    # does it
 ```
 
-Pin the whole term to one release (`v1.4.2` above), so the chapters, checks and par numbers can't change under your
+Pin the whole term to one release (`v1.5.0` above), so the chapters, checks and par numbers can't change under your
 students mid-term.
 
 ## 2. Students get feedback on every push
@@ -55,7 +55,7 @@ record of when work was pushed.
 ## 3. Grade at the deadline
 
 ```bash
-COURSE_REF=v1.4.2 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
+COURSE_REF=v1.5.0 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
   instructor/classroom.sh collect my-class-org roster.csv 2027-02-10T23:59:00+01:00 01,02 submissions/
 ```
 
@@ -73,8 +73,8 @@ writes `submissions/grades.csv` (import it into your LMS) and `submissions/grade
   deadline. Commit dates are set by the student's computer and can be backdated, so they are only used for a repo
   with no runs, and the log says so for that student.
 - **Student code is untrusted code, so `collect` grades in a sandbox.** It refuses to run without `SANDBOX_IMAGE`:
-  each student is graded in their own container from `tools/sandbox.py`, the same sandbox the challenge leaderboard
-  uses: no network, a read-only system, course and submission, one writable results folder, limits on memory, CPUs,
+  each student is graded in their own container from `tools/sandbox.py`, the same sandbox a monthly challenge
+  entry is re-scored in: no network, a read-only system, course and submission, one writable results folder, limits on memory, CPUs,
   processes and time (`GRADE_TIMEOUT`, default 3600 s). Build the course's image with
   `cd docker && docker compose build`; it is tagged `arm-planning-is-not-magic:latest`.
   `collect --unsafe-host …` grades on your machine instead. Use it only for code you trust: it runs as you, with your
@@ -118,7 +118,7 @@ of practice, not of understanding.
 To grade folders you already have (any LMS export works: one folder per student, each with an `exercises/` folder):
 
 ```bash
-python tools/grade_class.py --course path/to/course-at-v1.4.2 --chapters 05,06 --csv grades.csv submissions/*/
+python tools/grade_class.py --course path/to/course-at-v1.5.0 --chapters 05,06 --csv grades.csv submissions/*/
 ```
 
 ## 4. Slides

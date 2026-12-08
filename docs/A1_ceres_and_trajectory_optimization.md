@@ -14,7 +14,7 @@
 - **Decide** when to use which, and where a least-squares library like Ceres fits.
 - **Time:** ~30 min reading + ~20 min experiments. **Prerequisites:** [02 Forward Kinematics](02_forward_kinematics.md)
   (the Jacobian), [05 Sampling-Based Planning](05_sampling_based_planning.md), [06 Path Smoothing](06_path_smoothing.md),
-  [08 TOPP-RA](08_toppra.md). This appendix is optional: the main path ends with chapter 10.
+  [08 TOPP-RA](08_toppra.md). This appendix is optional: the main path ends with chapter 12.
 
 ---
 

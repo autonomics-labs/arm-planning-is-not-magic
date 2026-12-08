@@ -104,20 +104,76 @@ def _read_urdf(path):
     return root, tuple(chain)
 
 
-class URDFKinematics:
-    """A UR arm's joint chain (the UR5 by default), including the literal RPY precision stored in the URDF.
+@lru_cache(maxsize=16)
+def _read_chain(path, tip_link):
+    """Any serial chain of revolute joints, from the URDF's root link to ``tip_link`` (#157).
 
-    An optional URDF path selects another UR arm (robots/ur3e/, robots/ur10e/) or a teaching model with
-    changed link lengths or limits. It must retain the six-joint UR chain and link names.
-    Static XML records are cached per resolved path; configurations are not.
+    Fixed joints fold into the next revolute joint's origin, or into the tool transform after the last one, so the
+    chain is the revolute joints plus a final fixed "tool" record whose child is ``tip_link``. Branches off the chain
+    (a gripper's jaw) are not part of it. Returns ``(root, base_link, chain)``.
+    """
+    root = ET.parse(path).getroot()
+    links = [link.get('name') for link in root.findall('link')]
+    if tip_link not in links:
+        raise ValueError(f'{Path(path).name} has no link {tip_link!r}; its links are: {", ".join(links)}')
+    parent_joint = {joint.find('child').get('link'): joint for joint in root.findall('joint')}
+    path_joints, link = [], tip_link
+    while link in parent_joint:
+        path_joints.append(parent_joint[link])
+        link = parent_joint[link].find('parent').get('link')
+    base_link = link
+    chain, pending = [], np.eye(4)
+    for element in reversed(path_joints):
+        kind, name = element.get('type'), element.get('name')
+        transform = pending @ _origin(element.find('origin'))
+        if kind == 'fixed':
+            pending = transform
+            continue
+        if kind not in ('revolute', 'continuous'):
+            raise ValueError(f'Joint {name!r} is {kind}: only revolute, continuous and fixed joints are supported')
+        axis = _vector(element.find('axis'), 'xyz', '1 0 0')
+        if not np.isclose(np.linalg.norm(axis), 1):
+            raise ValueError('URDF joint axes must be unit vectors')
+        if kind == 'continuous':
+            lower, upper = -np.pi, np.pi
+        else:
+            limit = element.find('limit')
+            lower = float(limit.get('lower')) if limit is not None else np.nan
+            upper = float(limit.get('upper')) if limit is not None else np.nan
+            if not np.isfinite([lower, upper]).all() or lower >= upper:
+                raise ValueError(f'Joint {name!r}: revolute joints need finite ordered limits')
+        transform.setflags(write=False)
+        chain.append(Joint(name, element.find('child').get('link'), tuple(transform[:3, 3]), None, axis,
+                           lower, upper, transform))
+        pending = np.eye(4)
+    if not chain:
+        raise ValueError(f'No revolute joint between {base_link!r} and {tip_link!r}')
+    pending.setflags(write=False)
+    return root, base_link, tuple(chain) + (Joint('tool', tip_link, tuple(pending[:3, 3]), None, (0., 0., 0.),
+                                                  0., 0., pending),)
+
+
+class URDFKinematics:
+    """A robot arm's joint chain (the UR5 by default), including the literal RPY precision stored in the URDF.
+
+    Without ``tip_link``, the URDF must have the UR layout: six revolute joints from ``base_link`` to a fixed
+    ``ee_link`` (robots/ur5/, robots/ur3e/, robots/ur10e/, or a teaching copy with changed lengths or limits). With
+    ``tip_link``, it may be any serial chain of revolute joints from the URDF's root link to that link (the SO-101:
+    five joints to ``gripper_frame_link``, #157). Static XML records are cached per resolved path; configurations
+    are not.
     """
 
-    def __init__(self, urdf_path=None):
+    def __init__(self, urdf_path=None, tip_link=None):
         self.urdf_path = Path(urdf_path or DEFAULT_URDF_PATH).resolve()
-        _, chain = _read_urdf(self.urdf_path)
+        self.tip_link = tip_link
+        if tip_link is None:                                 # the UR layout
+            _, chain = _read_urdf(self.urdf_path)
+            base_link = 'base_link'
+        else:
+            _, base_link, chain = _read_chain(self.urdf_path, tip_link)
         self.joints = chain[:-1]
         self._tool = chain[-1]
-        self._frame_names = ['base_link', *(joint.child for joint in chain)]
+        self._frame_names = [base_link, *(joint.child for joint in chain)]
         self._identity = np.eye(4)
         self._origins = np.array([joint.origin for joint in self.joints])
         self._sine_terms = np.zeros_like(self._origins)
@@ -131,12 +187,23 @@ class URDFKinematics:
             origin_rotation = joint.origin[:3, :3]
             self._sine_terms[i, :3, :3] = origin_rotation @ cross
             self._cosine_terms[i, :3, :3] = origin_rotation @ (np.outer(joint.axis, joint.axis)-np.eye(3))
-        elbow_xyz = self.joints[2].xyz
-        self._upper_arm_end = np.array([elbow_xyz[0], 0, elbow_xyz[2], 1])
+        if tip_link is None:
+            elbow_xyz = self.joints[2].xyz
+            self._upper_arm_end = np.array([elbow_xyz[0], 0, elbow_xyz[2], 1])
+        else:
+            self._point_frames, self._point_offsets, self.capsule_links = _chain_point_plan(self._origins,
+                                                                                            self._tool.origin)
+
+    @property
+    def is_ur_layout(self):
+        """True for the UR joint chain, which the closed-form IK (URKinematics) solves exactly."""
+        return self.tip_link is None
 
     @property
     def robot_name(self):
         """The ``<robot name="...">`` of the URDF, e.g. 'ur5'."""
+        if self.tip_link is not None:
+            return _read_chain(self.urdf_path, self.tip_link)[0].get('name')
         return _read_urdf(self.urdf_path)[0].get('name')
 
     @property
@@ -169,6 +236,18 @@ class URDFKinematics:
     def forward_kinematics(self, q):
         return self._chain_transforms(q)[-1]
 
+    def jacobian(self, q, frames=None):
+        """The 6 x n geometric Jacobian at ``q``: rows are the tool's linear then angular velocity (world frame),
+        column i is joint i's axis z_i and z_i x (p_tool - p_i): chapter 02's construction, for any revolute chain."""
+        frames = self._chain_transforms(q) if frames is None else frames
+        tool = frames[-1, :3, 3]
+        J = np.empty((6, len(self.joints)))
+        for i, joint in enumerate(self.joints):
+            z = frames[i + 1, :3, :3] @ np.asarray(joint.axis)
+            J[:3, i] = np.cross(z, tool - frames[i + 1, :3, 3])
+            J[3:, i] = z
+        return J
+
     def link_positions(self, q):
         """Nine capsule points: base through EE, including the elbow connector.
 
@@ -180,6 +259,8 @@ class URDFKinematics:
     def _chain_points(self, frames):
         """The nine chain points from the chain's frames: the one place they are built, so the
         collision checker (capsule_segments) and everything else always agree."""
+        if self.tip_link is not None:                        # any other chain: the points _chain_point_plan chose
+            return np.einsum('kij,kj->ki', frames[self._point_frames], self._point_offsets)[:, :3]
         arm_end = frames[2] @ self._upper_arm_end
         # Insert the extra upper-arm end between upper_arm and forearm.
         return np.concatenate((frames[:3, :3, 3], arm_end[None, :3], frames[3:, :3, 3]))
@@ -193,6 +274,8 @@ class URDFKinematics:
         These are collision proxies, not visual mesh dimensions. Return a copy
         so one caller cannot change every robot's cached geometry.
         """
+        if self.tip_link is not None:
+            return _chain_capsule_radii(self.urdf_path, self.tip_link).copy()
         return _capsule_radii(self.urdf_path).copy()
 
     @property
@@ -233,6 +316,89 @@ class URDFKinematics:
         return links, ends.reshape(-1, 4, 2)
 
 
+MERGE_TOL = 1e-6   # [m] two chain points closer than this are one point
+
+
+def _chain_point_plan(origins, tool):
+    """Where a non-UR chain's capsule points sit: ``(frames, offsets, capsule_links)``.
+
+    One point at each joint frame's origin and at the tool's, as chapter 04's capsules run joint to joint. Where the
+    offset from one joint to the next has two or more components, an extra corner point goes in between, along the
+    longest component first: the general form of the UR's upper-arm end, which keeps a capsule along the link instead
+    of across the diagonal (more-robots prototype: it reproduces the UR5's capsules exactly). A joint origin on top of
+    the previous point is merged into it. ``capsule_links[k]`` is the frame capsule k is rigid in: a segment ending at
+    a joint's origin rides on the frame before that joint; one ending at a corner, on the corner's own frame.
+    """
+    offsets = [origin[:3, 3] for origin in origins] + [tool[:3, 3]]
+    points = [(0, np.zeros(3), False)]
+    for i, step in enumerate(offsets, start=1):      # frame i (the last is the tool), offset given in frame i-1
+        if np.linalg.norm(step) <= MERGE_TOL:
+            continue
+        big = int(np.argmax(np.abs(step)))
+        if np.linalg.norm(np.delete(step, big)) > MERGE_TOL:
+            corner = np.zeros(3)
+            corner[big] = step[big]
+            points.append((i - 1, corner, True))
+        points.append((i, np.zeros(3), False))
+    frames = np.array([frame for frame, _, _ in points], dtype=int)
+    local = np.array([np.append(offset, 1.0) for _, offset, _ in points])
+    links = tuple(frame if corner else frame - 1 for frame, _, corner in points[1:])
+    return frames, local, links
+
+
+def _primitive_radius(transform, geometry, start, end):
+    """The smallest radius around segment start-end that holds this URDF box, cylinder or sphere (placed by
+    ``transform``): the bounds #86 used for the UR, the tightest of a corner, sphere and axis bound."""
+    signs = np.array(list(product([-1, 1], repeat=3)))
+    cylinder, box, sphere = (geometry.find(kind) for kind in ['cylinder', 'box', 'sphere'])
+    center = transform[:3, 3]
+    if sphere is not None:
+        return _point_segment_distances(center, start, end) + float(sphere.get('radius'))
+    if box is not None:
+        half = np.asarray(_vector(box, 'size')) / 2
+    elif cylinder is not None:
+        half = np.array([float(cylinder.get('radius'))]*2 + [float(cylinder.get('length'))/2])
+    else:
+        raise ValueError('Capsule proxies support URDF boxes, cylinders and spheres')
+    corners = (signs*half) @ transform[:3, :3].T + center
+    radius = _point_segment_distances(corners, start, end).max()
+    if cylinder is not None:
+        sphere_bound = _point_segment_distances(center, start, end) + np.hypot(half[0], half[2])
+        axis_ends = center + np.array([-1, 1])[:, None]*half[2]*transform[:3, 2]
+        axis_bound = _point_segment_distances(axis_ends, start, end).max() + half[0]
+        radius = min(radius, sphere_bound, axis_bound)
+    return radius
+
+
+@lru_cache(maxsize=16)
+def _chain_capsule_radii(path, tip_link):
+    """A non-UR chain's capsule radii, from the cylinders tools/fit_capsules.py writes (one per link, plus housings):
+    each link's own capsule takes its link's primitives, and a corner's connector capsule is part of the same tube,
+    so it takes its link's radius (the UR's elbow connector instead takes its neighbours', connector_radius)."""
+    kinematics = URDFKinematics(path, tip_link)
+    root = _read_chain(path, tip_link)[0]
+    frames = kinematics._chain_transforms(np.zeros(len(kinematics.joints)))
+    points = kinematics._chain_points(frames)
+    links = kinematics.capsule_links
+    radii = np.zeros(len(links))
+    own = {}
+    for k, frame in enumerate(links):
+        own.setdefault(frame, k)
+    for frame, k in own.items():
+        name = kinematics._frame_names[frame]
+        for collision in root.findall(f"link[@name='{name}']/collision"):
+            if collision.get('name', '').startswith('housing') or collision.find('geometry/mesh') is not None:
+                continue
+            radius = _primitive_radius(frames[frame] @ _origin(collision.find('origin')), collision.find('geometry'),
+                                       points[k], points[k + 1])
+            radii[k] = max(radii[k], radius)
+    for k in range(len(links)):
+        if own[links[k]] != k:                       # a corner's connector: its link's tube
+            radii[k] = radii[own[links[k]]]
+    radii.setflags(write=False)
+    return radii
+
+
 def connector_radius(radii):
     """Radius of chain capsule 3, the virtual elbow connector. It has no URDF body of its own, so it takes the
     larger of its two neighbours' radii (capsule 2 on the upper arm, capsule 4 on the forearm)."""
@@ -256,39 +422,16 @@ def _capsule_radii(path):
     links = ['base_link', 'shoulder_link', 'upper_arm_link', None,
              'forearm_link', 'wrist_1_link', 'wrist_2_link', 'wrist_3_link']
     radii = np.zeros(8)
-    signs = np.array(list(product([-1, 1], repeat=3)))
     for i, name in enumerate(links):
         if name is None:
             continue
         for collision in root.findall(f"link[@name='{name}']/collision"):
             if collision.get('name', '').startswith('housing'):
                 continue                           # a separate capsule: see _housing_capsules
-            geometry = collision.find('geometry')
-            cylinder, box, sphere = (geometry.find(kind) for kind in ['cylinder', 'box', 'sphere'])
+            # A capsule is convex: containing all bounding-box corners encloses the entire primitive, in every
+            # joint configuration; a cylinder's bounding sphere or axis can give a tighter valid bound.
             transform = frames[name] @ _origin(collision.find('origin'))
-            center = transform[:3, 3]
-            start, end = points[i:i+2]
-            if sphere is not None:
-                radius = _point_segment_distances(center, start, end) + float(sphere.get('radius'))
-            else:
-                if box is not None:
-                    half = np.asarray(_vector(box, 'size')) / 2
-                elif cylinder is not None:
-                    half = np.array([float(cylinder.get('radius'))]*2 + [float(cylinder.get('length'))/2])
-                else:
-                    raise ValueError('Capsule proxies support URDF boxes, cylinders and spheres')
-                # A capsule is convex: containing all bounding-box corners
-                # encloses the entire primitive, in every joint configuration.
-                corners = (signs*half) @ transform[:3, :3].T + center
-                radius = _point_segment_distances(corners, start, end).max()
-                if cylinder is not None:
-                    # The cylinder's bounding sphere can give a tighter valid
-                    # bound than its box, especially for the shoulder body.
-                    sphere_bound = _point_segment_distances(center, start, end) + np.hypot(half[0], half[2])
-                    axis_ends = center + np.array([-1, 1])[:, None]*half[2]*transform[:3, 2]
-                    axis_bound = _point_segment_distances(axis_ends, start, end).max() + half[0]
-                    radius = min(radius, sphere_bound, axis_bound)
-            radii[i] = max(radii[i], radius)
+            radii[i] = max(radii[i], _primitive_radius(transform, collision.find('geometry'), *points[i:i+2]))
     radii[3] = connector_radius(radii)
     radii.setflags(write=False)
     return radii
@@ -298,7 +441,7 @@ def _capsule_radii(path):
 def _housing_capsules(path):
     """Collision cylinders named ``housing_*``, as capsules in their link's frame:
     ``(link, start, end, radius)`` with the segment along the cylinder's axis."""
-    root, _ = _read_urdf(path)
+    root = ET.parse(path).getroot()
     housings = []
     for link in root.findall('link'):
         for collision in link.findall('collision'):

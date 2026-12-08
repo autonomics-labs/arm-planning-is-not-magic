@@ -3,7 +3,7 @@ name: Post-Merge
 # Runs after CI passes on master. The merged PR already carries the version bump and
 # CHANGELOG section (see .github/scripts/release.py and the release-check workflow), so
 # this workflow only publishes: if the version in pyproject.toml has no tag yet, it builds the
-# sdist and wheel, the course as a PDF and the site as a zip to read offline, and creates the tag + GitHub Release
+# sdist and wheel, the course as a PDF and the lab handouts, and creates the tag + GitHub Release
 # with them on the merged commit.
 # It never pushes to master, so master can be protected by a ruleset.
 #
@@ -64,8 +64,8 @@ jobs:
           python -m build
           python .github/scripts/release.py notes "$VERSION" > release-notes.md
 
-      # The course to download (#108): arm-planning-is-not-magic-<version>.pdf and -site.zip, a site to read offline,
-      # and -handouts.zip, the lab handouts to print (#144).
+      # The course to download (#108): arm-planning-is-not-magic-<version>.pdf, and -handouts.zip, the lab handouts
+      # to print (#144). The site is built only to print the PDF from.
       # One build of this commit, its GitHub and Colab links pinned to the release tag. No cache is restored, so nothing
       # another workflow wrote can reach the release (see the note at the top). release_assets.py fails if a file's
       # size is out of range, and then no release is made: fix it, then "Re-run jobs".
@@ -73,7 +73,7 @@ jobs:
         if: steps.version.outputs.version
         with:
           node-version: "22"
-      - name: Build the course PDF and the offline site
+      - name: Build the course PDF and the handouts
         if: steps.version.outputs.version
         env:
           VERSION: ${{ steps.version.outputs.version }}

@@ -50,8 +50,8 @@ def compare(robot, checker):
 
     t0 = time.perf_counter()
     raw = ScratchPlanner(space, "RRT-Connect", seed=1).plan(start, goal, timeout=20.0)
-    np.random.seed(0)                                   # smooth_path's shortcuts are random
-    smoothed = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits())
+    smoothed = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits(),
+                           rng=np.random.RandomState(0))  # smooth_path's shortcuts are random
     t_sampling = time.perf_counter() - t0
     from_line = chomp(checker, start, goal)
     polished = chomp(checker, start, goal, initial=smoothed)
@@ -106,8 +106,8 @@ def sweep(n, robot, checker):
         t0 = time.perf_counter()
         sampled = ScratchPlanner(space, "RRT-Connect", seed=1).plan(a, b, timeout=20.0)
         if sampled is not None:
-            np.random.seed(0)
-            sampled = smooth_path(sampled, collision_check=robot.in_collision, joint_limits=robot.joint_limits())
+            sampled = smooth_path(sampled, collision_check=robot.in_collision, joint_limits=robot.joint_limits(),
+                                  rng=np.random.RandomState(0))
         t_rrt = time.perf_counter() - t0
         polished = chomp(checker, a, b, initial=sampled) if sampled is not None else None
         rows.append((result.collision_free, result.seconds, length_if(result.collision_free, result.path),

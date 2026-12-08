@@ -181,3 +181,42 @@ def test_edge_step_and_counter_attributes():
     assert path_coarse is not None and path_fine is not None
     assert p_fine.collision_checks > p_coarse.collision_checks
     assert compute_path_length(path_fine) > 0.0
+
+
+def test_a_planner_comparison_prints_the_settings_each_planner_ran_with(capsys):
+    """A ranking of planners only holds for the settings behind it, so every table that ranks them prints those."""
+    from planners import benchmark, print_comparison_table
+    from planners.benchmark import planner_settings
+
+    space = JointStateSpace(UR5RobotModel(collision_manager=NullCollisionManager()))
+    q0, q1 = np.zeros(6), np.full(6, 0.5)
+    assert planner_settings(space, "RRT", "scratch") == (
+        "step 2.50 rad, goal bias 0.2, at most 8000 iterations, edges checked every 0.1 rad")
+    assert planner_settings(space, "RRT*", "scratch", max_iters=40000, timeout=2.0) == (
+        "step 2.50 rad, goal bias 0.25, rewiring radius 3.25 rad, refines 50 iterations after its first path, "
+        "at most 40000 iterations, edges checked every 0.1 rad, 2 s time limit")
+    assert planner_settings(space, "PRM", "scratch").startswith("150 samples, 12 neighbours")
+    results = benchmark(space, q0, q1, planners=["RRT-Connect"], n_runs=1, timeout=2.0, seed=1, step_size=0.3,
+                        backend="scratch")
+    print_comparison_table(results)
+    out = capsys.readouterr().out
+    assert "Settings (a ranking holds for these" in out
+    assert "RRT-Connect: step 0.30 rad, at most 5000 iterations, edges checked every 0.1 rad, 2 s time limit" in out
+
+
+def test_the_hero_says_what_its_planners_ran_with_and_that_its_ranking_is_one_seeds():
+    """The README hero ranks four planners on one seed: its tool reports their settings and the seed-by-seed race."""
+    import importlib.util
+    from pathlib import Path
+
+    tool = Path(__file__).resolve().parents[1] / "tools" / "capture_readme_media.py"
+    spec = importlib.util.spec_from_file_location("capture_readme_media", tool)
+    capture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(capture)
+    space = JointStateSpace(UR5RobotModel(collision_manager=NullCollisionManager()))
+    settings = capture.hero_settings(space)
+    assert all(f"{name}: " in settings for name in capture.HERO_PLANNERS)
+    assert "at most 40000 iterations" in settings and "rewiring radius 3.25 rad" in settings
+    assert 'fastest on seed {HERO_SEED}' in tool.read_text(encoding="utf-8")     # the GIF's winner label
+    readme = (tool.parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "fastest <em>on this seed</em>" in readme and "--hero-seeds 30" in readme

@@ -1,0 +1,12 @@
+{
+  "cspace-twin": "registerCSpaceTwin",
+  "planner-stepper": "registerPlannerStepper",
+  "edge-tunnel": "registerEdgeTunnel",
+  "path-smoothing": "registerPathSmoothing",
+  "toppra-phase-plane": "registerToppraPhasePlane",
+  "ur5-viewer": "registerUr5Viewer",
+  "jacobian-ellipse": "registerJacobianEllipse",
+  "tracking-controller": "registerTrackingController",
+  "trajectory-scrubber": "registerTrajectoryScrubber",
+  "ruckig-vs-toppra": "registerRuckigVsToppra"
+}

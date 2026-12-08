@@ -197,3 +197,15 @@ def test_discretize_zero_distance_and_types(space, q1, q2):
     pts = space.discretize(q1, q2, 0.05)
     assert isinstance(pts, list) and len(pts) > 2
     assert pts[0].shape == (6,) and pts[-1].shape == (6,)
+
+
+def test_sample_uniform_draws_from_the_global_state_unless_given_a_generator(space):
+    """Without a generator it uses NumPy's global state, as always, so np.random.seed repeats it; with one, the
+    global state is neither read nor moved."""
+    np.random.seed(3)
+    first = space.sample_uniform()
+    np.random.seed(3)
+    assert np.array_equal(space.sample_uniform(), first)
+    state = np.random.get_state()[1].copy()
+    space.sample_uniform(np.random.default_rng(3))
+    assert np.array_equal(np.random.get_state()[1], state)

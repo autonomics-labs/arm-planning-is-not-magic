@@ -52,6 +52,11 @@ shortest-path        path length [rad]         12.10       9.48
 fastest-trajectory   duration [s]               5.90       2.25
 ```
 
+**Par** is one reference entry (`exercises/solutions/my_challenges.py`), scored the same way. Its planner is the
+from-scratch RRT-Connect with its default settings (seed 1, a 2.5 rad step, at most 5,000 iterations, edges checked every
+0.1 rad), followed by 10 shortcut passes. Its timing is TOPP-RA's default smooth mode. Par is what those settings give,
+not the best a planner can do: changing the step, the edge order or the shortcut budget moves both numbers.
+
 - **fewest-checks / shortest-path:** plan the UR5 around three obstacles. Every call into the course's collision
   checker during your entry counts as one check, whatever route it takes (`state_space.is_valid()`,
   `robot.in_collision()`, or a checker you build yourself). Every edge you return is re-verified every 0.02 rad, so a
@@ -64,21 +69,21 @@ fastest-trajectory   duration [s]               5.90       2.25
 - Your entries run on **3 scene variants** (seeds 1, 2, 3). Each variant moves the goal and nudges the obstacles, and
   the timing path changes with it. The score is the **median**; an entry that fails any variant is disqualified.
 - `--scene-seed 0` runs only the public demo 00 scene, for practice. Seeds 1, 2 and 3 are public too: practise on
-  them. A monthly leaderboard scores every entry on three other seeds that stay secret until the month closes. When
-  the thread opens, it publishes their SHA-256 commitment; at the close it reveals them, so anyone can check them. An
-  entry tuned to the seeds it practised on can't win.
+  them. A monthly challenge scores every entry on three new seeds, picked after the deadline, so an entry tuned to
+  the seeds it practised on can't win.
 - Scores are counts and lengths (checks, rad, seconds of *trajectory*), never how long your computer took.
 - Your paths and trajectories are re-checked outside your code, but your check count can only be measured while it
   runs. So an entry that does more with the collision checker or the scorer than call `robot.in_collision()` or
-  `state_space.is_valid()` is read by a maintainer before it ranks on fewest-checks (#94).
+  `state_space.is_valid()` doesn't rank on fewest-checks: a maintainer reads every entry (#94).
 - NumPy's global random generator and Python's `random` are seeded before each run. Use them, or seed your own, and
-  you get the same score every time.
+  you get the same score every time. `shortcut_smoothing` and `smooth_path` draw from that global generator too,
+  unless you give them one of their own (`rng=np.random.default_rng(0)`, or just `rng=0`).
 - On Linux, scores are bit-for-bit the same on every machine. On macOS, the BLAS library rounds a few last bits
-  differently, so a planning entry can differ by a few checks (the starter: 6316 vs 6320). Leaderboard scores come from the scoring machine
-  (Linux).
-- For the leaderboard, a maintainer runs your entry in a sandbox: a Docker container with no network, a read-only
-  copy of the course and limits on memory, CPUs and time (`tools/validate_challenge.py`, `tools/sandbox.py`). Code
-  that tries to reach the network, write outside its folder or edit the scorer simply fails there.
+  differently, so a planning entry can differ by a few checks (the starter: 6316 vs 6320). A month's scores come
+  from the maintainer's re-score (Linux).
+- For the monthly challenge, a maintainer reads your entry, then re-scores it by hand in a sandbox: a Docker
+  container with no network, a read-only copy of the course and limits on memory, CPUs and time (`tools/sandbox.py`).
+  Code that tries to reach the network, write outside its folder or edit the scorer simply fails there.
 
 "Par" is the repo's own reference entry (`solutions/my_challenges.py`). The rules live in
 [`challenges.py`](challenges.py).

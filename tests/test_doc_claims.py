@@ -26,6 +26,11 @@ def test_toppra_optimality_is_stated_with_the_theorems_conditions():
     assert "TOPP-RA produces the time-optimal timing **on its grid**" not in flat(doc("08_toppra.md"))
     glossary = doc("glossary.md")
     assert re.search(r"^\| \*\*Zero-inertia point\*\* \|.*\| \[08 TOPP-RA\]\(08_toppra\.md\) \|$", glossary, re.M)
+    # The short mentions keep the caveat too (Theorem 3): the chapter's Result bullet and the glossary's TOPP-RA row.
+    result = flat(doc("08_toppra.md").split("Result:")[1].split("---")[0])
+    assert "Time-optimal, or within O(Δ) of it where a joint turns around" in result
+    row = next(line for line in glossary.splitlines() if line.startswith("| **TOPP-RA** |"))
+    assert "optimal, or within O(Δ) where a joint turns around, on a fine enough grid" in row
 
 
 # --- #149: appendix A1 says its CHOMP objective is simpler than the paper's ------------------------------------------
@@ -37,10 +42,10 @@ def test_a1_says_its_chomp_is_simplified_and_what_the_paper_adds():
     assert "Ratliff et al. 2009, Eq. 4" in cost
 
 
-# --- #150: A4 scopes "no continuous checking" to MoveIt's default pipeline (Bullet offers CCD) ------------------------
+# --- #150: chapter 12 (once A4) scopes "no continuous checking" to MoveIt's default pipeline (Bullet offers CCD) ------------------------
 
 def test_a4_scopes_no_continuous_checking_to_moveits_default_pipeline():
-    text = flat(doc("A4_moveit_bridge.md"))
+    text = flat(doc("12_production_robot.md"))                     # A4's material moved into chapter 12
     assert "MoveIt has no continuous checking" not in text
     assert "in MoveIt or in this course" not in text
     assert "MoveIt's default OMPL + FCL pipeline has no continuous checking either" in text
@@ -141,6 +146,21 @@ def test_chapters_07_to_09_use_plain_words_for_the_active_limit():
                      doc("glossary.md"), re.M)
 
 
+
+def test_the_chapters_companions_use_the_same_plain_words():
+    """Notebooks 07-09 (their text, plot titles and legends) and the figures drawn for chapters 07-09."""
+    import json
+
+    for name in ("07_path_vs_trajectory", "08_timing_comparison", "09_ruckig_vs_toppra"):
+        cells = json.loads((ROOT / "notebooks" / f"{name}.ipynb").read_text(encoding="utf-8"))["cells"]
+        text = flat(" ".join("".join(cell["source"]) for cell in cells))
+        found = [idiom for idiom in IDIOMS if re.search(idiom, text)]
+        assert not found, f"notebook {name}: {found}"
+    figures = (ROOT / "tools" / "make_figures.py").read_text(encoding="utf-8")
+    titles = " ".join(re.findall(r"""set_title\(\s*f?["'](.*?)["']""", figures))
+    assert not [idiom for idiom in IDIOMS if re.search(idiom, titles)]
+
+
 # --- #155: chapter 02 states the linear algebra it uses, and the glossary defines it ---------------------------------
 
 LINEAR_ALGEBRA = ("Condition number", "Cross product (a × b)", "Rank", "Singular values (SVD)", "Transpose (Aᵀ)")
@@ -151,6 +171,7 @@ def test_chapter_02_states_its_linear_algebra_and_the_glossary_defines_it():
     assert "plus matrix multiplication, the transpose and the cross product" in glance
     for lesson in ("matrix-multiplication", "inverse-matrices", "cross-products"):
         assert f"(https://www.3blue1brown.com/lessons/{lesson})" in glance
+    assert "(https://en.wikipedia.org/wiki/Transpose)" in glance              # the lessons above don't cover it
     assert "**Time:** ~25 min reading + ~20 min notebook." in glance          # the main path's time is unchanged
     glossary = doc("glossary.md")
     for term in LINEAR_ALGEBRA:
@@ -160,3 +181,72 @@ def test_chapter_02_states_its_linear_algebra_and_the_glossary_defines_it():
     who = readme.split("**Is it for me?**")[1].split("<div")[0]                  # the answer on the first screen
     assert "Python and NumPy basics and vectors" in who
     assert "chapter 02 adds matrix products, the transpose and the cross product" in who
+
+
+# --- Chapter 07's table: what TOPP-RA's max_deviation can move the tool by ----------------------------------------
+
+def test_chapter_07_bounds_toppras_deviation_with_the_ur5s_largest_position_gain():
+    """max_deviation bounds the joint-space norm of the deviation, so the tool can move up to σ_max(J_v) times it."""
+    import numpy as np
+    from scipy.optimize import minimize
+
+    from core.robot_model import UR5RobotModel
+
+    robot = UR5RobotModel()
+    lower, upper = robot.joint_limits()
+
+    def gain(q, h=1e-6):
+        p = robot.fk(q)[:3, 3]
+        jv = np.column_stack([(robot.fk(q + h * e)[:3, 3] - p) / h for e in np.eye(6)])
+        return np.linalg.svd(jv, compute_uv=False)[0]
+
+    qs = np.random.default_rng(0).uniform(lower, upper, size=(2000, 6))
+    start = max(qs, key=gain)
+    best = -minimize(lambda q: -gain(q), start, bounds=list(zip(lower, upper))).fun
+    row = flat(doc("07_path_vs_trajectory.md")).split('| TOPP-RA, `mode="smooth"`')[1].split("\n")[0]
+    assert f"at most about {best * 10:.0f} mm (the UR5's largest position gain is about {best:.2f} m per rad" in row
+
+
+# --- Chapter 12: the production stack, checked against the course's own code --------------------------------------
+
+def test_chapter_12_names_the_adapters_the_exporter_writes_in_their_order():
+    """The adapters chapter 12 traces are MoveIt 2's defaults, plus Ruckig after TOTG: tools/moveit_export.py writes
+    the same list into ompl_planning.yaml, so the chapter and the exported files can't drift apart."""
+    exporter = (ROOT / "tools" / "moveit_export.py").read_text(encoding="utf-8")
+    exported = re.findall(r"default_planning_(?:request|response)_adapters/(\w+)", exporter)
+    trace = doc("12_production_robot.md").split("## 2. Demo 00's Plan")[1].split("\n## ")[0]
+    named = [name for name in re.findall(r"`(\w+)`", trace) if name in exported]
+    assert named == exported
+    assert exported.index("AddRuckigTrajectorySmoothing") == exported.index("AddTimeOptimalParameterization") + 1
+
+
+def test_chapter_12s_controller_input_is_what_the_course_writes(tmp_path):
+    import json
+
+    import numpy as np
+
+    from parameterization.trajectory_export import save_joint_trajectory
+
+    t, q = np.array([0.0, 0.5]), np.zeros((2, 2))
+    save_joint_trajectory(tmp_path / "plan.json", t, q, q, q, joint_names=["a", "b"])
+    message = json.loads((tmp_path / "plan.json").read_text())
+    trace = flat(doc("12_production_robot.md"))
+    for field in ("joint_names", "points"):
+        assert field in message and f"`{field}`" in trace
+    for field in ("positions", "velocities", "accelerations", "time_from_start"):
+        assert field in message["points"][0] and f"`{field}`" in trace
+
+
+def test_the_main_path_is_00_to_10_and_12_and_its_time_adds_up():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    minutes = {int(n): int(m) for n, m in re.findall(r"^\| (\d\d) \| [^|]*\| ~(\d+) min", readme, re.M)}
+    main = sorted(n for n in minutes if n != 11)
+    assert main == [*range(11), 12]
+    total = sum(minutes[n] for n in main)
+    assert abs(total - 7 * 60) <= 15, total                         # "about 7 hours"
+    assert "Main path: chapters 00–10 and 12, about 7 hours" in readme and "The whole path takes about 7 hours" in readme
+    assert "about 7 hours for chapters 00–10 and 12" in flat(doc("teaching_guide.md"))
+    nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    assert re.search(r"10_controllers_and_execution\.md\n\s+- 12 [^\n]*: 12_production_robot\.md\n", nav)
+    assert "A4_moveit_bridge.md" not in nav                          # its page stays only so old links work
+    assert "(12_production_robot.md)" in doc("A4_moveit_bridge.md")

@@ -463,9 +463,9 @@ def draw_06_path_smoothing(out_path: Path) -> None:
     raw, _ = rrt(space, q_start, q_goal, step_size=0.35, edge_step=0.05, goal_bias=0.05, seed=7)
     assert raw is not None
 
-    np.random.seed(42)
-    short = shortcut_smoothing(raw, robot.in_collision, max_iterations=80, step_size=0.05)
-    np.random.seed(42)
+    # RandomState(n): the picks np.random.seed(n) gave, which the committed figures were drawn with.
+    short = shortcut_smoothing(raw, robot.in_collision, max_iterations=80, step_size=0.05,
+                               rng=np.random.RandomState(42))
     smooth = smooth_path(
         raw,
         collision_check=robot.in_collision,
@@ -473,6 +473,7 @@ def draw_06_path_smoothing(out_path: Path) -> None:
         spline_points=100,
         step_size=0.05,
         joint_limits=robot.joint_limits(),
+        rng=np.random.RandomState(42),
     )
 
     def plen(p):
@@ -536,8 +537,8 @@ def _ur5_smoothed_path() -> Tuple[UR5RobotModel, List[np.ndarray]]:
     q_goal = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
     raw, _ = rrt_connect(space, q_start, q_goal, seed=7, timeout=5.0)
     assert raw is not None
-    np.random.seed(42)
-    smoothed = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=80, joint_limits=robot.joint_limits())
+    smoothed = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=80, joint_limits=robot.joint_limits(),
+                           rng=np.random.RandomState(42))
     return robot, smoothed
 
 
@@ -615,7 +616,7 @@ def draw_08_toppra_phase(out_path: Path) -> None:
     ax_vel.axhline(-v_max[0], color="black", ls="--", lw=1.2)
     ax_vel.set_xlabel("Time [s]")
     ax_vel.set_ylabel("Joint velocity [rad/s]")
-    ax_vel.set_title("Joint velocities stay under v_max: acceleration, not velocity, is what binds")
+    ax_vel.set_title("Joint velocities stay under v_max: acceleration, not velocity, is the active limit")
     ax_vel.legend(fontsize=8, ncol=2)
     ax_vel.grid(alpha=0.25)
 
@@ -773,8 +774,8 @@ def draw_A1_chomp(out_path: Path) -> None:
     body = ObstacleCost(checker).body
     start, goal = demo00.Q_START, demo00.Q_GOAL
     raw, _ = rrt_connect(JointStateSpace(robot), start, goal, seed=1)
-    np.random.seed(0)
-    smoothed = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits())
+    smoothed = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits(),
+                           rng=np.random.RandomState(0))
     from_line, polished = chomp(checker, start, goal), chomp(checker, start, goal, initial=smoothed)
 
     def clearance_cm(path):

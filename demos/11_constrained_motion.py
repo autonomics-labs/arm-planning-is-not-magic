@@ -108,8 +108,8 @@ def carry_the_tray():
         return max(abs(robot.fk(q)[2, 3] - HEIGHT) for q in dense(p)) * 1000
 
     print(f"   OMPL atlas: {len(path)} states in {seconds:.1f} s; height error at most {height_error(path):.2f} mm")
-    np.random.seed(1)                                       # shortcutting picks random pairs of states
-    short = shortcut_smoothing(list(path), collision_check=lambda q: not space.is_valid(q), max_iterations=200)
+    short = shortcut_smoothing(list(path), collision_check=lambda q: not space.is_valid(q), max_iterations=200,
+                               rng=np.random.RandomState(1))  # shortcutting picks random pairs of states
     print(f"   after chapter 06's shortcut: {len(short)} states, height error {height_error(short):.0f} mm. "
           "The shortcut checks collisions, not the constraint (exercise 11 fixes it).")
 

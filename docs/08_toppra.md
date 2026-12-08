@@ -152,7 +152,8 @@ This is where **Seidel’s LP solver** fits ([appendix A2](A2_seidel_and_linear_
 
 Result:
 
-* Time-optimal on the grid, when the grid is fine enough (section 10)
+* Time-optimal, or within O(Δ) of it where a joint turns around (a zero-inertia point), on a fine enough grid
+  (section 10)
 * Limits respected at every gridpoint
 
 ---
@@ -199,7 +200,7 @@ Thus TOPP-RA is best suited for:
 
 A planner hands you waypoints, not a curve. `ToppraTimeParameterizer` can time them in two ways (`mode=`):
 
-* **`"smooth"` (the default).** The waypoints are treated as samples of **one** curve, a cubic spline `q(s)`, and TOPP-RA times the whole thing in a single solve. The robot keeps moving through the waypoints. It slows down only where the path bends, because the `q''(s)·ṡ²` term in section 2 grows with curvature. The spline must not wander away from the path the collision checker approved, so wherever it strays more than `max_deviation` (0.01 rad) from the straight line between two waypoints, an extra waypoint is added there and the spline is refitted. A smooth input passes unchanged. A sharp corner becomes a tight curve that the robot takes slowly.
+* **`"smooth"` (the default).** The waypoints are treated as samples of **one** curve, a cubic spline `q(s)`, and TOPP-RA times the whole thing in a single solve. The robot keeps moving through the waypoints. It slows down only where the path bends, because the `q''(s)·ṡ²` term in section 2 grows with curvature. The spline must not wander away from the path the collision checker approved, so wherever it strays more than `max_deviation` (0.01 rad) from the straight line between two waypoints, an extra waypoint is added there and the spline is refitted. A smooth input passes unchanged. A sharp corner becomes a tight curve that the robot takes slowly. That deviation, up to 0.01 rad, is **not** collision-checked again: [chapter 07's table](07_path_vs_trajectory.md#where-the-geometry-can-still-change-after-the-collision-check) lists every step that can move the arm off the checked path, and which ones are re-checked.
 * **`"stop_at_waypoints"` (explicit fallback).** Every straight segment is timed on its own, from rest to rest. The robot follows the polyline *exactly*, which is why it is the safe choice when corners must not be cut by even a milliradian. It is also slow: every waypoint costs a full deceleration and acceleration.
 
 Here is the same geometry timed both ways:

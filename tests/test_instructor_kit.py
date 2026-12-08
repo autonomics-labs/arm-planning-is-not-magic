@@ -459,7 +459,9 @@ def test_every_chapter_parses_into_a_deck_and_a_handout_without_answers(page):
     deck = materials.deck(page)
     assert deck.count("## Predict first:") == len(chapter["experiments"])
     assert deck.count("<!-- _class: quiz -->") == len(chapter["quiz"])
-    assert f"python -m exercises check {chapter['nn']}" in deck
+    # Only a chapter with an exercise file sends students to its checker (chapter 12 is reading only).
+    assert (f"python -m exercises check {chapter['nn']}" in deck) == materials.has_checks(chapter["nn"])
+    assert materials.has_checks(chapter["nn"]) == (chapter["nn"] != "12")
 
     handout = materials.handout(page)
     assert handout.count("<div class=q>") == len(chapter["quiz"])

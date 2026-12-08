@@ -400,13 +400,28 @@ class ShapeCollisionManager(CollisionManager):
         home = np.asarray(robot_model.link_positions(np.zeros(robot_model.dof())), dtype=float)
         lengths = np.linalg.norm(np.diff(home, axis=0), axis=1)
         self._self_pairs = self_collision_pairs(lengths, self.link_radii)
+        if not getattr(getattr(robot_model, "kinematics", None), "is_ur_layout", True):
+            # Another chain (#157) has a corner connector on most links, so capsule indices don't say which links
+            # meet. Skip the pairs MoveIt's Setup Assistant disables as "Adjacent" (on the same or neighbouring links:
+            # they share a joint) and as "Default" (overlapping in the zero pose: on the SO-101, capsules either side
+            # of its short shoulder and wrist brackets, which overlap in every pose; tests/test_so101.py samples it).
+            # The UR keeps the rule above, unchanged.
+            links, radii = robot_model.CAPSULE_LINKS, self.link_radii
+            starts, ends = robot_model.capsule_segments(np.zeros(robot_model.dof()))
+            self._self_pairs = np.array(
+                [(i, j) for i, j in self._self_pairs.tolist() if abs(links[i] - links[j]) >= 2
+                 and segment_segment_distance(starts[i], ends[i], starts[j], ends[j]) > radii[i] + radii[j]],
+                dtype=int).reshape(-1, 2)
         self._self_pairs_list = self._self_pairs.tolist()      # Python ints: fast to loop over
 
         # Joint housings (#86). A housing sits on a joint, so it touches the capsules of its own
         # link and of the next link by design: check it only against links 2 or more joints away.
         n = len(lengths)
         self._housing_radii, self._housing_pairs = np.zeros(0), []
-        self._floor_capsules = list(range(2, n))
+        # The base and the shoulder (links 0 and 1) never move up or down. The UR's are capsules 0 and 1; another
+        # chain names its own (CAPSULE_LINKS: which link each capsule rides on).
+        chain_links = getattr(robot_model, "CAPSULE_LINKS", range(n))
+        self._floor_capsules = [k for k in range(n) if chain_links[k] >= 2]
         if hasattr(robot_model, "capsule_segments"):
             housing_links, self._housing_radii = robot_model.housings
             links = list(robot_model.CAPSULE_LINKS) + list(housing_links)

@@ -14,6 +14,7 @@ Run from the repo root:
 
     python tools/capture_readme_media.py              # everything -> docs/assets/
     python tools/capture_readme_media.py --only hero  # one item: hero, planners, terminal, controller
+    python tools/capture_readme_media.py --hero-seeds 30   # no capture: the hero's race on seeds 1-30, summarized
 
 What it writes to docs/assets/:
 
@@ -135,31 +136,83 @@ RUN_COLORS = [(0, 114, 178), (204, 121, 167), (86, 180, 233)]
 WINNER_COLOR = (0, 158, 115)
 
 
-def plan_hero(demo):
-    """[{name, path, t, trajectory, length, duration}] for HERO_PLANNERS on demo 00's problem, slowest first, so the
-    fastest (the winner) comes last. Length is the smoothed path's length in joint space [rad]; duration is TOPP-RA's."""
-    from core.path_smoothing import smooth_path
+def _hero_problem(demo):
+    """Demo 00's robot, scene and configuration space."""
     from core.robot_model import UR5RobotModel
     from core.state_space import JointStateSpace
-    from parameterization.toppra_parameterization import ToppraTimeParameterizer
-    from planners import ScratchPlanner, compute_path_length
 
     robot = UR5RobotModel(collision_manager=None)
     demo.SCENE.apply_collision(robot)
-    space = JointStateSpace(robot)
+    return robot, JointStateSpace(robot)
+
+
+def _hero_run(demo, robot, space, name, seed):
+    """One planner on demo 00's problem with its own defaults (planners/scratch.py, plus HERO_MAX_ITERS), smoothed
+    and timed as the demo does: {name, path, t, trajectory, length, duration}, or None if it found no path. Length
+    is the smoothed path's length in joint space [rad]; duration is TOPP-RA's."""
+    from core.path_smoothing import smooth_path
+    from parameterization.toppra_parameterization import ToppraTimeParameterizer
+    from planners import ScratchPlanner, compute_path_length
+
+    raw = ScratchPlanner(space, name, seed=seed, max_iters=HERO_MAX_ITERS.get(name)).plan(
+        demo.Q_START, demo.Q_GOAL, timeout=120.0)
+    if raw is None:
+        return None
+    path = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=150,
+                       joint_limits=robot.joint_limits(),
+                       rng=np.random.RandomState(0))             # the picks the published hero was made with
+    t, trajectory = ToppraTimeParameterizer(demo.UR5_VEL_LIMITS, demo.UR5_ACC_LIMITS, n_samples=400).compute(path)
+    return dict(name=name, path=path, t=t, trajectory=trajectory, length=compute_path_length(path),
+                duration=float(t[-1]))
+
+
+def hero_settings(space) -> str:
+    """The settings the hero's planners ran with, read from the planners themselves."""
+    from planners.benchmark import planner_settings
+
+    return "; ".join(f"{name}: {planner_settings(space, name, 'scratch', max_iters=HERO_MAX_ITERS.get(name))}"
+                     for name in HERO_PLANNERS)
+
+
+def hero_seeds(demo, seeds):
+    """The hero's race on many seeds. Which planner is fastest on one seed is a property of that seed: this is the
+    summary the README's caption gives next to the seed-1 animation. About 10 s per seed."""
+    import statistics
+
+    robot, space = _hero_problem(demo)
+    print(f"Demo 00's problem, as the hero runs it: {hero_settings(space)}.")
+    print(f"{'seed':>4}  " + "  ".join(f"{name:>11}" for name in HERO_PLANNERS) + "  fastest")
+    fastest = {name: 0 for name in HERO_PLANNERS}
+    durations = {name: [] for name in HERO_PLANNERS}
+    failed = {name: 0 for name in HERO_PLANNERS}
+    for seed in seeds:
+        runs = {name: _hero_run(demo, robot, space, name, seed) for name in HERO_PLANNERS}
+        solved = {name: run["duration"] for name, run in runs.items() if run is not None}
+        winner = min(solved, key=solved.get)
+        fastest[winner] += 1
+        for name, run in runs.items():
+            if run is None:
+                failed[name] += 1
+            else:
+                durations[name].append(run["duration"])
+        print(f"{seed:>4}  " + "  ".join(f"{solved[name]:>9.2f} s" if name in solved else f"{'no path':>11}"
+                                         for name in HERO_PLANNERS) + f"  {winner}")
+    print(f"Over {len(seeds)} seeds:")
+    for name in HERO_PLANNERS:
+        print(f"  {name:12s} fastest on {fastest[name]:2d}; median {statistics.median(durations[name]):.2f} s"
+              + (f"; no path on {failed[name]}" if failed[name] else ""))
+
+
+def plan_hero(demo):
+    """[{name, path, t, trajectory, length, duration}] for HERO_PLANNERS on demo 00's problem with HERO_SEED, slowest
+    first, so the fastest on this seed (the winner) comes last."""
+    robot, space = _hero_problem(demo)
     runs = []
     for name in HERO_PLANNERS:
-        raw = ScratchPlanner(space, name, seed=HERO_SEED, max_iters=HERO_MAX_ITERS.get(name)).plan(
-            demo.Q_START, demo.Q_GOAL, timeout=120.0)
-        if raw is None:
+        run = _hero_run(demo, robot, space, name, HERO_SEED)
+        if run is None:
             raise RuntimeError(f"hero: {name} found no path with seed {HERO_SEED}")
-        np.random.seed(0)                                          # shortcutting is randomized
-        path = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=150,
-                           joint_limits=robot.joint_limits())
-        t, trajectory = ToppraTimeParameterizer(demo.UR5_VEL_LIMITS, demo.UR5_ACC_LIMITS,
-                                                n_samples=400).compute(path)
-        runs.append(dict(name=name, path=path, t=t, trajectory=trajectory,
-                         length=compute_path_length(path), duration=float(t[-1])))
+        runs.append(run)
     runs.sort(key=lambda run: -run["duration"])
     for run, color in zip(runs, RUN_COLORS + [WINNER_COLOR]):
         run["color"] = color
@@ -225,7 +278,7 @@ def _hero_overlay(image, runs, shown, active, winner=False):
     big, mid, small = _hero_font(26, bold=True), _hero_font(19), _hero_font(15)
     if active is not None:
         run = runs[active]
-        title = f"{run['name']}: fastest" if winner else run["name"]
+        title = f"{run['name']}: fastest on seed {HERO_SEED}" if winner else run["name"]
         speed = "real speed" if winner else f"{PREVIEW_SPEED}× speed"
         numbers = f"{run['length']:.2f} rad path, {run['duration']:.2f} s"
         width = 28 + max(draw.textlength(title, font=big), draw.textlength(numbers, font=mid)) + 16
@@ -328,7 +381,7 @@ def capture_hero(playwright):
     palette.putpalette(palette.getpalette()[:(256 - 8) * 3] + exact)   # 4 paths, 2 inks, white, the goal
     gif = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in images]
     # Two stills of the winner past halfway, every path drawn: with the labels (the README's click target, its
-    # reduced-motion fallback and the site video's poster) and without (chapter 02's viewer fallback, the social card).
+    # reduced-motion fallback and the site video's poster) and without (chapter 02's viewer fallback).
     # Both in the GIF's palette: they look exactly like its frames, at a quarter of the bytes of full color (the home
     # page has a weight budget, tools/site_budget.py).
     winner_frames = [k for k, (_, labels) in enumerate(frames) if labels.get("winner")]
@@ -376,12 +429,12 @@ def capture_planners(playwright):
     q_goal = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
     names = ["RRT-Connect", "RRT*", "KPIECE1", "BKPIECE1"] if OMPL_AVAILABLE else ["RRT-Connect", "RRT*", "PRM"]
     limits = robot.joint_limits()
-    np.random.seed(0)
+    shortcuts = np.random.RandomState(0)   # one generator for every planner, as the published capture had
     results = benchmark(
         space, q_start, q_goal, planners=names, n_runs=1, timeout=5.0, seed=1, step_size=None,
         planner_kwargs={n: {"timeout": 4.0 if n in ("RRT", "RRT*") else 5.0} for n in names},
         postprocess=lambda p: smooth_path(p, collision_check=robot.in_collision, shortcut_iterations=200,
-                                          joint_limits=limits),
+                                          joint_limits=limits, rng=shortcuts),
         parameterizer=ToppraTimeParameterizer(np.full(6, 2.0), np.full(6, 1.5)),
         backend="ompl" if OMPL_AVAILABLE else "scratch",
     )
@@ -533,7 +586,12 @@ PLANNERS_CROP = (250, 20, 1050, 487)
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--only", choices=["hero", "planners", "terminal", "controller"])
+    parser.add_argument("--hero-seeds", type=int, metavar="N",
+                        help="capture nothing: race the hero's planners on seeds 1..N and print who is fastest")
     args = parser.parse_args()
+    if args.hero_seeds:
+        hero_seeds(load_demo("00_start_here"), range(1, args.hero_seeds + 1))
+        return
     OUT.mkdir(parents=True, exist_ok=True)
 
     if args.only in (None, "terminal"):

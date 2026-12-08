@@ -12,8 +12,10 @@ def plan(state_space, q_start, q_goal):
     path = ScratchPlanner(state_space, "RRT-Connect", seed=1).plan(q_start, q_goal, timeout=30.0)
     if path is None:
         return None
-    np.random.seed(0)  # shortcut_smoothing picks random pairs; seed it for a repeatable score
-    return shortcut_smoothing(path, lambda q: not state_space.is_valid(q), max_iterations=10)
+    # shortcut_smoothing picks random pairs: give it a seeded generator for a repeatable score (RandomState(0) makes
+    # the picks par was measured with; np.random.default_rng(0) works just as well in your own entry).
+    return shortcut_smoothing(path, lambda q: not state_space.is_valid(q), max_iterations=10,
+                              rng=np.random.RandomState(0))
 
 
 def time_path(path, v_max, a_max):

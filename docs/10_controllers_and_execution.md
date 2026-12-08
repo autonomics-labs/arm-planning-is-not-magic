@@ -110,7 +110,8 @@ This is why:
 * Reduces error proactively
 
 Good execution requires both. In this repo's controller demo (below), feedforward cuts the tracking error from
-0.56° to 0.03° on the same trajectory.
+0.56° to 0.03° on the same trajectory, in a simulation of one joint at a time with no gravity (the box below says what
+that leaves out).
 
 ---
 
@@ -194,14 +195,28 @@ friction, driven at 1 kHz by PD feedback plus feedforward. The controller's iner
 because a real robot never matches its model. It prints the worst tracking error against the plan and plots the
 error of every joint over time (`--headless` skips the plot).
 
+> [!WARNING]
+> **What this simulation leaves out, and what changes on a real arm.** Each joint here is a motor driving one fixed
+> inertia, on its own. A real UR5 differs in two ways that matter more than anything the Break-its below change:
+>
+> - **Gravity.** The shoulder holds the arm up all the time: about 15 N·m at this demo's first waypoint, 29 N·m at
+>   its second, and 52 N·m with the arm stretched out level (from the URDF's link masses). With this demo's shoulder
+>   gain (Kp ≈ 730 N·m/rad), a controller with no gravity model sags until its error times Kp matches that torque:
+>   about 1.2–2.3° along this demo's path and 4.1° stretched out, against the 0.03° below. Real controllers add
+>   gravity compensation g(q) before anything else.
+> - **Coupling, and an inertia that changes with the pose.** The arm's inertia matrix M(q) has off-diagonal terms,
+>   so accelerating one joint pushes on the others. Its diagonal changes with the configuration: the shoulder's
+>   inertia is about 4× larger stretched out than folded, and the base's about 13×. A fixed inertia per joint is
+>   right in one pose only.
+>
+> So read this chapter's numbers as what each effect costs on an idealized arm. On a real arm, good tracking needs
+> a dynamics model identified on the hardware: gravity compensation at least, or computed torque with the full M(q),
+> C(q, q̇) and g(q) (Lynch & Park 2017, §11.4).
+
 The plan's acceleration **jumps**: from 0 to the 3 rad/s² limit at the first instant, back to 0 at the end, and between
 the limits at every switch in between. That is not a bug. TOPP-RA is time-optimal, so it accelerates as hard as the
 limits allow from the very start: a bang-bang profile with unbounded jerk, by design
 ([chapter 08](08_toppra.md)). The feedforward torque, J·q̈, jumps with it. Break-it 4 below measures what that costs.
-
-To keep it short, the simulation leaves out gravity and the coupling between joints: a real arm's inertia matrix
-M(q) changes with the configuration, and moving one joint loads the others. That is why real controllers feed
-forward a full dynamics model (computed torque, Lynch & Park 2017, §11.4) instead of one inertia per joint.
 
 > [!TIP]
 > **Break it.** Each flag changes one thing about how the plan reaches the motors. The baseline tracks the plan
@@ -231,6 +246,9 @@ forward a full dynamics model (computed torque, Lynch & Park 2017, §11.4) inste
 <tracking-controller><img src="assets/tracking_controller.png" alt="Two plots of joint tracking error over time from demos/10_tracking_controller.py: about 0.03 degrees with feedforward, up to 0.56 degrees without"></tracking-controller>
 
 *Try it:* the same simulation as the demo, for the base joint (the one with the largest error in every run above).
+Like the demo, it simulates that joint alone with a fixed inertia: no gravity (which the base, turning about a vertical
+axis, doesn't feel), and none of the coupling or pose-dependent inertia of the box above. On a real arm the same
+settings give larger errors, and they change with the pose.
 The feedforward, waypoint, latency and model-error flags are controls here, plus the feedback gains the demo hard-codes. The dashed line is the exercise's
 `delay_error()`: peak speed × latency.
 
@@ -291,4 +309,4 @@ Answer each question in your head first, then open it.
 
 ---
 
-**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** the main path ends here. Optional, if you want more (none of it is needed): [11 Constrained and Cartesian motion](11_constrained_motion.md), the [capstone](capstone.md) (one pick-and-place task that uses every chapter) and the appendices [A1 Trajectory Optimization (CHOMP)](A1_ceres_and_trajectory_optimization.md), [A2 Seidel and Linear Programming](A2_seidel_and_linear_programming.md), [A3 Nearest Neighbours](A3_nearest_neighbours.md) and [A4 From This Course to MoveIt 2](A4_moveit_bridge.md). Or go back to the [course map](../README.md#course-map).
+**Previous:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md) · **Next:** [12 From this course to a production robot](12_production_robot.md), the last chapter of the main path.

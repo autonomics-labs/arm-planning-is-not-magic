@@ -16,8 +16,6 @@ build/
 .ipynb_checkpoints/
 dist/
 site-budget.json
-benchmarks/results/*
-!benchmarks/results/baseline.json
 
 # tools/moveit_export.py output (appendix A4)
 moveit_export/

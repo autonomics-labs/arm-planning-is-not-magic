@@ -37,7 +37,9 @@ Where:
 A **path** is:
 
 * A curve in configuration space
-* Collision-free (for a planner's output: that is what makes it a *valid* path)
+* Collision-free (for a planner's output: that is what makes it a *valid* path), as far as the checks can tell:
+  every edge is checked at points a fixed step apart, and a thin obstacle between two of them is never seen
+  ([chapter 04, section 8](04_collision_checking.md#8-resolution-interpolation-and-lies))
 * Independent of time
 
 Properties:
@@ -221,6 +223,24 @@ Path parameterization:
 If the path is bad:
 
 * Timing cannot save it
+
+### Where the geometry can still change after the collision check
+
+The planner checks its path, but three later steps move the arm along a slightly different curve. Only some of them
+are checked again:
+
+| Step | Changes the geometry? | Checked again? |
+|---|---|---|
+| Shortcutting ([chapter 06](06_path_smoothing.md)) | Yes: straight lines replace whole stretches | **Yes**, each new line every `step_size` (0.05 rad) |
+| `smooth_path`'s spline (chapter 06) | Yes: it rounds every corner and can bulge out | **Yes**, the whole curve every 0.05 rad, against obstacles and joint limits; if it fails, the path falls back to the checked polyline |
+| TOPP-RA, `mode="smooth"` (the default, [chapter 08](08_toppra.md)) | Slightly: its own spline through the waypoints may stray up to `max_deviation` = 0.01 rad from each segment (measured at 8 points per segment) | **No.** 0.01 rad moves the tool by at most about 11 mm (the UR5's largest position gain is about 1.09 m per rad of joint motion) (0.0067 rad on demo 07's path), and the capsules enclose the real links. `mode="stop_at_waypoints"` strays by nothing |
+| Ruckig, as wrapped here ([chapter 09](09_ruckig_vs_toppra.md)) | No: it stops at each waypoint and moves in straight lines between them | Nothing to check |
+| The robot's controller ([chapter 10](10_controllers_and_execution.md)) | Yes: it interpolates between the points it is sent, then follows them with some error | **No, and the planner can't:** this happens on the robot. Chapter 10 measures it (0.03° to 2.64° in its demo, 0.84° from sparse waypoints). Keep a margin bigger than that, and send dense points |
+
+So a path is collision-free only as far as the last check went, and every step after that needs a margin. The
+[capstone](capstone.md) shows the other way: its referee times each segment, runs it through chapter 10's
+controller, and checks the arm's *actual* simulated motion, not just the plan. A real robot can't do that before it
+moves; a simulation can.
 
 ---
 

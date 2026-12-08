@@ -4,23 +4,45 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arm-planning-is-not-magic"
-version = "1.4.2"
+version = "1.5.0"
 description = "A from-first-principles walkthrough of robot arm motion planning"
 readme = "README.md"
-license = "MIT AND BSD-3-Clause"  # the code is MIT; the bundled UR5, UR3e and UR10e meshes are BSD-3-Clause
-license-files = ["LICENSE", "robots/ur5/meshes/LICENSE", "robots/ur3e/meshes/LICENSE", "robots/ur10e/meshes/LICENSE"]
+license = "MIT AND BSD-3-Clause AND Apache-2.0"  # code MIT; UR5/UR3e/UR10e meshes BSD-3-Clause; SO-101 URDF Apache-2.0
+license-files = ["LICENSE", "robots/ur5/meshes/LICENSE", "robots/ur3e/meshes/LICENSE", "robots/ur10e/meshes/LICENSE",
+                 "robots/so101/LICENSE"]
+# No upper bound: a cap makes resolvers refuse or backtrack on newer Pythons, where most of the course works (PyPA
+# advises against caps). The classifiers below are the versions CI tests (its test matrix): 3.10-3.13.
 requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+# Each lower bound is the oldest version CI already installs and tests, read from its logs (CI run 48003350811 and
+# its siblings on master 338c368). numpy 1.26.4 is the Docker image's numpy<2 (test-ompl). scipy 1.15.3 is what the
+# Python 3.10 test job resolves. toppra 0.6.3 is built from source by the macOS and "toppra from source" workflows.
+# ruckig 0.19.4 is what every job installs. The one exception is matplotlib: 3.10.0 is what Google Colab preinstalls
+# (googlecolab/backend-info, pip-freeze.txt, 2026-12-08), and a higher bound makes the notebooks' first cell upgrade
+# it there, which forces a runtime restart. CI tests every bound as written: its Python 3.10 entry installs exactly
+# these minimums (.github/scripts/minimums.py), so lowering one is tested on the PR that lowers it (CONTRIBUTING,
+# "Dependency versions").
 dependencies = [
-    "numpy>=1.20.0",
-    "toppra>=0.2.0",
-    "ruckig>=0.11.0",
-    "matplotlib>=3.5.0",
-    "scipy>=1.7",
+    "numpy>=1.26.4",
+    "toppra>=0.6.3",
+    "ruckig>=0.19.4",
+    "matplotlib>=3.10.0",
+    "scipy>=1.15.3",
 ]
 
 [project.optional-dependencies]
 # OMPL wheels: Linux (x86_64/aarch64) and macOS 15+, Python 3.10-3.13. Windows: use WSL2 or Docker.
-planning = ["ompl>=2.0.1"]
+# On a newer Python, OMPL has no wheel yet: the extra installs nothing, so `pip install -e ".[all]"` still works there
+# and the course uses its own NumPy planners (planners.OMPL_AVAILABLE is False). CI doesn't test that Python; a 3.14
+# container ran the suite (OMPL tests skipped) when the marker was added. Drop it when OMPL has wheels for 3.14.
+planning = ["ompl>=2.0.1; python_version < '3.14'"]
 meshcat = ["meshcat>=0.3.2"]
 # Everything the course uses after the Quickstart: OMPL, Meshcat, and pytest for `python -m exercises check NN`.
 all = ["arm-planning-is-not-magic[planning,meshcat]", "pytest>=7.0", "pytest-timeout"]
@@ -73,6 +95,8 @@ include = ["core*", "planners*", "parameterization*", "visualization*", "demos*"
 # The e-series ship their collision meshes only (display and capsule fitting); see robots/<arm>/meshes/NOTICE.
 "robots.ur3e" = ["*.urdf", "meshes/LICENSE", "meshes/NOTICE", "meshes/collision/*.stl"]
 "robots.ur10e" = ["*.urdf", "meshes/LICENSE", "meshes/NOTICE", "meshes/collision/*.stl"]
+# The SO-101 (#157): its URDF carries the fitted capsules, so its meshes stay in the repository (fitter, tests).
+"robots.so101" = ["*.urdf", "LICENSE", "NOTICE"]
 
 [tool.ruff]
 line-length = 100

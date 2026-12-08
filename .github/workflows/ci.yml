@@ -63,9 +63,21 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             .github/requirements-test.txt
-      # The documented one-line install (docs/00_setup.md), so CI proves it works.
+      # The documented one-line install (docs/00_setup.md), so CI proves it works. On Python 3.10 each runtime
+      # dependency is held to the lowest version pyproject.toml allows, so the declared minimums are what this entry
+      # tests, every run (CONTRIBUTING, "Dependency versions"); the other entries get the newest.
       # Two workers fit the hosted runner. Keep each file on one worker: several tests share module state.
-      - run: pip install -e ".[all,test]" -r .github/requirements-test.txt
+      - name: Install (the declared minimums on Python 3.10)
+        env:
+          MINIMUMS: ${{ matrix.python-version == '3.10' && 'yes' || '' }}
+        run: |
+          if [ -n "$MINIMUMS" ]; then
+            python .github/scripts/minimums.py > minimums.txt
+            cat minimums.txt
+            pip install -c minimums.txt -e ".[all,test]" -r .github/requirements-test.txt
+          else
+            pip install -e ".[all,test]" -r .github/requirements-test.txt
+          fi
       - name: Property-based tests (Hypothesis "ci" profile)
         timeout-minutes: 3        # about 10 s locally; the budget is 30 s, so 3 min means something broke
         env:
@@ -206,29 +218,6 @@ jobs:
       - name: Widgets bundle builds (typecheck + vite)
         run: npm --prefix web run build
 
-  benchmarks:
-    # Informational only: timings on shared CI runners are noisy, so this never fails the build.
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[all]"
-      - name: Hot-path timings (median / p95)
-        run: |
-          python benchmarks/run.py --runs 15 --out benchmarks.json | tee benchmarks.txt
-          { echo '```text'; cat benchmarks.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: benchmarks
-          path: benchmarks.json
-
   package:
     runs-on: ubuntu-latest
     steps:
@@ -274,7 +263,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       # These tests skip without Docker, so inside the container above they never run: here, on the runner, they must
       # run. A skip fails the step (a renamed image would otherwise turn the security tests into silent skips).
-      - name: Sandboxes, real Docker (leaderboard entries and the kit's grading; hostile code is contained)
+      - name: Sandboxes, real Docker (re-scored challenge entries and the kit's grading; hostile code is contained)
         run: |
           set -o pipefail   # a failing test must fail the step through `| tee` (run's default shell has no pipefail)
           pip install -e ".[test]"

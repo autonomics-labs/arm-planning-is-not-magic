@@ -9,9 +9,9 @@ pixels, colour type (RGBA stays RGBA: make_figures --check and tests/test_make_f
 depth. A result is kept only if it is smaller and decodes to the identical image. In a notebook only the base64 of
 each image/png output changes; the rest of the JSON stays byte-for-byte the same.
 
-Needs `pip install pyoxipng pillow` (pre-commit installs them for the hook). tools/make_figures.py,
-tools/capture_readme_media.py and tools/make_social_preview.py call optimize_file() on every PNG they write, so a
-freshly regenerated image is committed as it is: the hook finds nothing to rewrite.
+Needs `pip install pyoxipng pillow` (pre-commit installs them for the hook). tools/make_figures.py
+and tools/capture_readme_media.py call optimize_file() on every PNG they write, so a freshly regenerated image is
+committed as it is: the hook finds nothing to rewrite.
 """
 
 import argparse

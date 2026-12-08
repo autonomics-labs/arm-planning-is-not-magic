@@ -30,6 +30,7 @@ Engine-independent on purpose (see tools/site_prep.py): it only reads and writes
 """
 
 import html as html_lib
+import json
 import posixpath
 import re
 import shutil
@@ -48,8 +49,7 @@ THIRD_PARTY: dict = {}
 _THIRD_PARTY_TAG = re.compile(r'<(?:script|link)\b[^>]*\b(?:src|href)="(https?://[^"]+)"[^>]*>')
 _STYLESHEET_OR_SCRIPT = re.compile(r'^<script\b|rel="(?:stylesheet|modulepreload|preload)"')
 
-WIDGET_TAGS = ("cspace-twin|planner-stepper|edge-tunnel|path-smoothing|toppra-phase-plane|ur5-viewer|"
-               "tracking-controller")
+WIDGET_TAGS = "|".join(json.loads((Path(__file__).resolve().parents[1] / "web" / "src" / "widgets.json").read_text(encoding="utf-8")))   # the one list of widgets
 _WIDGET_IMG = re.compile(rf"(<(?:{WIDGET_TAGS})\b[^>]*>\s*)<img(?![^>]*\bloading=)")
 _IMG = re.compile(r"<img(?![^>]*\bloading=)")
 _ARTICLE = re.compile(r"<article\b.*?</article>", re.DOTALL)
@@ -256,6 +256,10 @@ def prerender_math(site: Path) -> bool:
     print(run.stdout.strip())
     if run.returncode != 0:
         raise SystemExit(f"site_post: maths that KaTeX can't render:\n{run.stderr.strip()}")
+    if "prerender_math: " not in run.stdout:
+        # It always reports what it rendered. Silence means it didn't run, and dropping KaTeX's JavaScript then would
+        # leave every formula as raw TeX: fail instead.
+        raise SystemExit("site_post: tools/prerender_math.mjs exited without rendering anything or saying why")
     return True
 
 
