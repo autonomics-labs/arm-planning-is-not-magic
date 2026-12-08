@@ -158,6 +158,9 @@ def test_end_to_end_versioned_site_build(tmp_path):
     assert (out / "versions.json").is_file()
     assert (out / "index.html").is_file()
     assert (out / "dev" / "index.html").is_file()
+    # The development version shows its banner from the first paint, not after versions.json: no layout shift.
+    assert '[data-md-component="outdated"][hidden] { display: block; }' in (out / "dev" / "index.html").read_text(
+        encoding="utf-8")
 
 
 def test_assembled_versioned_layout_and_budget_prefix(tmp_path, monkeypatch):
