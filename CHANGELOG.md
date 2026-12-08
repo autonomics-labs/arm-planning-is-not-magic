@@ -15,7 +15,7 @@ A smaller course to maintain, a last chapter that takes the course to a producti
   - the offline site zip: a release now carries the course as a PDF and the lab handouts.
   - the social-preview generator (`tools/make_social_preview.py`); the image stays.
 - **Frozen:** the widgets, their fixtures, the browser notebooks, the instructor kit, the versioned docs and the videos get fixes, not new features.
-- **A rule for contributors:** CONTRIBUTING's "What a change may touch" says a new concept touches 3–5 files in one language. Anything more needs an issue first, and the default answer is no. The PR template has a Scope checkbox for it.
+- **A rule for contributors:** CONTRIBUTING's "What a change may touch" says a new concept touches only five places: 2–8 files, in Python and Markdown. Anything more needs an issue first, and the default answer is no. The PR template has a Scope checkbox for it.
 - **The widgets are listed once,** in `web/src/widgets.json`; the loader, the site tools and the tests read it, where nine places kept their own lists before.
 - **Chapter 12, from this course to a production robot,** ends the main path. It says where each piece you wrote lives in MoveIt 2, ros2_control and an industrial controller, and what differs there. It follows demo 00's plan to the message a robot's trajectory controller receives, and says what the course simplified on purpose. It takes in appendix A4, whose page now points there. Chapter 11 stays optional.
 - **Bring your own arm, starting with the SO-101** (fixes #157): a 5-joint desktop arm from TheRobotStudio's SO-ARM100 (Apache-2.0, at a pinned commit). `robot_model("so101")` loads it with capsules fitted around its full meshes; the repository carries decimated copies of them, under 1 MB.

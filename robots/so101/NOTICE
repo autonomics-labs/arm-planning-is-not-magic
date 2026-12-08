@@ -12,7 +12,7 @@ Changes (Apache-2.0 section 4(b)):
 - so101.urdf has a header comment saying where it came from; its arm links' <collision> elements are capsule
   cylinders (below) in place of the original mesh collisions; one trailing space is removed and a final newline
   added. Kinematics, limits, inertials and visuals are unchanged.
-- The meshes are decimated, to keep the repository small: 322,564 triangles (16.2 MB) become 20,848 (0.94 MB). Method:
+- The meshes are decimated, to keep the repository small: 322,564 triangles (16.2 MB) become 18,848 (0.94 MB). Method:
   vertex clustering, done once with a numpy script. Each mesh's vertices are snapped to a 2.5 mm cubic grid (origin
   at the mesh frame's origin); the vertices in one cell are replaced by the original vertex nearest their mean, so
   every kept vertex is an upstream vertex; triangles with two corners in one cell are dropped and duplicates kept

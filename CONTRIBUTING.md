@@ -125,8 +125,9 @@ Post-Merge from tagging a release.
 
 ## What a change may touch
 
-The course is finished, and it stays maintainable by keeping each change small. **A new concept touches 3–5 files,
-in one language:**
+The course is finished, and it stays maintainable by keeping each change small. **A new concept touches only the
+five places below: 2–8 files, in Python and Markdown.** Most touch 4: the code, its test, the chapter and the
+changelog. An exercise adds 3 (the stub, the solution and the check), and a notebook cell 1:
 
 | # | Place | When |
 |---|---|---|
