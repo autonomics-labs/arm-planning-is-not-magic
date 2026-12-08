@@ -199,10 +199,11 @@ error of every joint over time (`--headless` skips the plot).
 > **What this simulation leaves out, and what changes on a real arm.** Each joint here is a motor driving one fixed
 > inertia, on its own. A real UR5 differs in two ways that matter more than anything the Break-its below change:
 >
-> - **Gravity.** The shoulder holds the arm up all the time: about 29 N·m in this demo's start pose and 52 N·m with
->   the arm stretched out level (from the URDF's link masses). With this demo's shoulder gain (Kp ≈ 730 N·m/rad), a
->   controller with no gravity model sags until its error times Kp matches that torque: about 2.3° here and 4.1°
->   stretched out, against the 0.03° below. Real controllers add gravity compensation g(q) before anything else.
+> - **Gravity.** The shoulder holds the arm up all the time: about 15 N·m at this demo's first waypoint, 29 N·m at
+>   its second, and 52 N·m with the arm stretched out level (from the URDF's link masses). With this demo's shoulder
+>   gain (Kp ≈ 730 N·m/rad), a controller with no gravity model sags until its error times Kp matches that torque:
+>   about 1.2–2.3° along this demo's path and 4.1° stretched out, against the 0.03° below. Real controllers add
+>   gravity compensation g(q) before anything else.
 > - **Coupling, and an inertia that changes with the pose.** The arm's inertia matrix M(q) has off-diagonal terms,
 >   so accelerating one joint pushes on the others. Its diagonal changes with the configuration: the shoulder's
 >   inertia is about 5× larger stretched out than folded, and the base's about 13×. A fixed inertia per joint is

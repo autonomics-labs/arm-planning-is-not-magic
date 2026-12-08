@@ -48,18 +48,19 @@ def _arm(q):
 
 def test_chapter_10_says_what_gravity_and_coupling_would_change_with_the_right_numbers():
     demo = _demo()
-    start, stretched, folded = [0, -1.2, 1.2, -1.57, -1.57, 0], [0] * 6, [0, -1.57, 2.8, -1.2, 0, 0]
-    (g_start, _, _), (g_out, lift_out, base_out), (_, lift_in, base_in) = _arm(start), _arm(stretched), _arm(folded)
+    stretched, folded = [0] * 6, [0, -1.57, 2.8, -1.2, 0, 0]
+    first, second = (_arm(q)[0] for q in demo.WAYPOINTS[:2])        # the demo's own path, not a hand-typed pose
+    (g_out, lift_out, base_out), (_, lift_in, base_in) = _arm(stretched), _arm(folded)
     kp = demo.INERTIA[1] / 1.1 * demo.OMEGA ** 2                  # the shoulder's gain with the default 10 % model error
-    sag_start, sag_out = np.degrees(g_start / kp), np.degrees(g_out / kp)
+    sags = [np.degrees(g / kp) for g in (first, second, g_out)]
 
     text = (ROOT / "docs" / "10_controllers_and_execution.md").read_text(encoding="utf-8")
-    box = text[text.index("**What this simulation leaves out"):text.index("**Break it.**")]
-    assert f"about {g_start:.0f} N·m in this demo's start pose and {g_out:.0f} N·m" in box
+    box = re.sub(r"\s*\n>\s*", " ", text[text.index("**What this simulation leaves out"):text.index("**Break it.**")])
+    assert (f"about {first:.0f} N·m at this demo's first waypoint, {second:.0f} N·m at its second, and {g_out:.0f} N·m"
+            in box)
     assert f"Kp ≈ {round(kp, -1):.0f} N·m/rad" in box
-    assert f"about {sag_start:.1f}° here and {sag_out:.1f}°" in box
-    assert f"about {lift_out / lift_in:.0f}× larger stretched out than folded, and the base's about " \
-           f"{base_out / base_in:.0f}×" in box
+    assert f"about {sags[0]:.1f}–{sags[1]:.1f}° along this demo's path and {sags[2]:.1f}° stretched out" in box
+    assert f"about {lift_out / lift_in:.0f}× larger stretched out than folded, and the base's about {base_out / base_in:.0f}×" in box
     # Where a learner meets the numbers: the box comes before the Break-its, and the widget's caption says it too.
     assert text.index("What this simulation leaves out") < text.index("**Break it.**")
     caption = text[text.index("<tracking-controller>"):]
