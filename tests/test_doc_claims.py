@@ -139,3 +139,22 @@ def test_chapters_07_to_09_use_plain_words_for_the_active_limit():
         assert not found, f"{name}: {found}"
     assert re.search(r"^\| \*\*Active limit \(also: active or binding constraint\)\*\* \|.*\| \[08 TOPP-RA\]\(08_toppra\.md\) \|$",
                      doc("glossary.md"), re.M)
+
+
+# --- #155: chapter 02 states the linear algebra it uses, and the glossary defines it ---------------------------------
+
+LINEAR_ALGEBRA = ("Condition number", "Cross product (a × b)", "Rank", "Singular values (SVD)", "Transpose (Aᵀ)")
+
+
+def test_chapter_02_states_its_linear_algebra_and_the_glossary_defines_it():
+    glance = flat(doc("02_forward_kinematics.md").split("## At a glance")[1].split("\n---")[0])
+    assert "plus matrix multiplication, the transpose and the cross product" in glance
+    for lesson in ("matrix-multiplication", "inverse-matrices", "cross-products"):
+        assert f"(https://www.3blue1brown.com/lessons/{lesson})" in glance
+    assert "**Time:** ~25 min reading + ~20 min notebook." in glance          # the main path's time is unchanged
+    glossary = doc("glossary.md")
+    for term in LINEAR_ALGEBRA:
+        assert re.search(rf"^\| \*\*{re.escape(term)}\*\* \|.*\| \[02 Forward kinematics\]\(02_forward_kinematics\.md\) \|$",
+                         glossary, re.M), term
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "comfort with NumPy, vectors and matrices" in readme

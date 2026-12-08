@@ -57,7 +57,7 @@ with six joints (six degrees of freedom, "6-DOF"). Every chapter has a short exp
 
 **Who it's for:** you've used (or want to use) MoveIt and OMPL (the Open Motion Planning Library, MoveIt's default
 planners) and want to know *what they actually do*.
-You need Python 3.10–3.13 and comfort with NumPy and vectors. No ROS, no robot, no GPU.
+You need Python 3.10–3.13 and comfort with NumPy, vectors and matrices (multiplying them, the transpose). No ROS, no robot, no GPU.
 **It is not** a MoveIt replacement, a ROS tutorial, or a production planner.
 
 ## Quickstart (Linux & macOS 15+, about 1 minute)

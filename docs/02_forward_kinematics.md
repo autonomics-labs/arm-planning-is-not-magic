@@ -9,7 +9,11 @@
 - You will trace how `URDFKinematics` composes $4 \times 4$ homogeneous transforms along `robots/ur5/ur5.urdf` into link poses and 9-point collision skeletons.
 - You will build the $6 \times 6$ geometric Jacobian $J(q)$ in 10 lines of NumPy and measure Yoshikawa manipulability $w(q)$.
 - You will predict where wrist, elbow, and shoulder singularities occur and why Damped Least Squares prevents joint-velocity blow-up.
-- **Time:** ~25 min reading + ~20 min notebook. **Prerequisites:** [01 Configuration Space](01_configuration_space.md).
+- **Time:** ~25 min reading + ~20 min notebook. **Prerequisites:** [01 Configuration Space](01_configuration_space.md),
+  plus matrix multiplication, the transpose and the cross product. To refresh them, see 3Blue1Brown's *Essence of
+  linear algebra* lessons on [matrix multiplication](https://www.3blue1brown.com/lessons/matrix-multiplication), [inverse matrices](https://www.3blue1brown.com/lessons/inverse-matrices)
+  and [cross products](https://www.3blue1brown.com/lessons/cross-products). The [glossary](glossary.md) gives the transpose, the cross product, rank,
+  singular values and the condition number in one line each.
 
 In [Chapter 1](01_configuration_space.md), forward kinematics was a black box $f : \mathcal{C} \rightarrow \mathcal{W}$. Here we open that box, inspect the exact `robots/ur5/ur5.urdf` chain used throughout this repository, and differentiate it into the **geometric Jacobian** so we can measure manipulability and see why robot arms lose degrees of freedom at singularities.
 
