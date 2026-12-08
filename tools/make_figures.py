@@ -895,7 +895,10 @@ def main() -> int:
         builder(out_path)
         optimize_file(out_path, previous)  # as the optimize-images hook would; an unchanged figure stays byte-equal
         print(f"Wrote {out_path} ({_file_sha256(out_path)[:12]})")
-        if key in GALLERY:
+        # The gallery's thumbnails belong to the committed figures, as in --check: a figure written to another
+        # --out-dir (a test, another matplotlib) must not overwrite them. One did, and on Python 3.10's matplotlib the
+        # committed thumbnail then no longer matched its figure (test_make_figures, CI's 3.10 job only).
+        if key in GALLERY and args.out_dir.resolve() == DEFAULT_OUT_DIR.resolve():
             thumb = GALLERY_DIR / filename
             thumb.parent.mkdir(parents=True, exist_ok=True)
             previous = previous_bytes(thumb)

@@ -7,6 +7,7 @@ from pathlib import Path
 import matplotlib
 import matplotlib.image
 import numpy as np
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -86,3 +87,19 @@ def test_the_readme_gallery_shows_thumbnails_of_the_committed_figures(tmp_path):
         assert mf._images_match(thumb, fresh), f"{thumb} is stale: run python tools/make_figures.py --only {key}"
         image = matplotlib.image.imread(thumb)
         assert image.shape[1] == mf.GALLERY_WIDTH
+
+
+def test_figures_written_elsewhere_never_touch_the_committed_gallery(tmp_path, monkeypatch):
+    """The README gallery's thumbnails are made from the committed figures only. A figure written to another
+    --out-dir (as test_optimize_images does) used to overwrite them: with a thumbnail of a figure rendered by
+    whatever matplotlib ran it, which on Python 3.10 differs from the committed one."""
+    pytest.importorskip("oxipng")             # writing a figure optimises it, as the pre-commit hook would
+    mf = _load_make_figures()
+    gallery = tmp_path / "gallery"
+    monkeypatch.setattr(mf, "GALLERY_DIR", gallery)
+    key = next(k for k in mf.FIGURES if k in mf.GALLERY)
+    monkeypatch.setattr("sys.argv", ["make_figures.py", "--out-dir", str(tmp_path / "out"), "--only", key])
+    (tmp_path / "out").mkdir()
+    assert mf.main() == 0
+    assert (tmp_path / "out" / mf.FIGURES[key][0]).exists()
+    assert not gallery.exists() or not any(gallery.iterdir())
