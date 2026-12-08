@@ -9,7 +9,17 @@ description = "A from-first-principles walkthrough of robot arm motion planning"
 readme = "README.md"
 license = "MIT AND BSD-3-Clause"  # the code is MIT; the bundled UR5, UR3e and UR10e meshes are BSD-3-Clause
 license-files = ["LICENSE", "robots/ur5/meshes/LICENSE", "robots/ur3e/meshes/LICENSE", "robots/ur10e/meshes/LICENSE"]
+# No upper bound: a cap makes resolvers refuse or backtrack on newer Pythons, where most of the course works (PyPA
+# advises against caps). The classifiers below are the versions CI tests (its test matrix): 3.10-3.13.
 requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
 dependencies = [
     "numpy>=1.20.0",
     "toppra>=0.2.0",
@@ -20,7 +30,10 @@ dependencies = [
 
 [project.optional-dependencies]
 # OMPL wheels: Linux (x86_64/aarch64) and macOS 15+, Python 3.10-3.13. Windows: use WSL2 or Docker.
-planning = ["ompl>=2.0.1"]
+# On a newer Python, OMPL has no wheel yet: the extra installs nothing, so `pip install -e ".[all]"` still works there
+# and the course uses its own NumPy planners (planners.OMPL_AVAILABLE is False). CI doesn't test that Python; a 3.14
+# container ran the suite (OMPL tests skipped) when the marker was added. Drop it when OMPL has wheels for 3.14.
+planning = ["ompl>=2.0.1; python_version < '3.14'"]
 meshcat = ["meshcat>=0.3.2"]
 # Everything the course uses after the Quickstart: OMPL, Meshcat, and pytest for `python -m exercises check NN`.
 all = ["arm-planning-is-not-magic[planning,meshcat]", "pytest>=7.0", "pytest-timeout"]

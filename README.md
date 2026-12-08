@@ -89,7 +89,8 @@ smoothing, time parameterization, and finally the controller that executes it) o
 with six joints (six degrees of freedom, "6-DOF"). Every chapter has a short explainer with real figures, a notebook or demo you can run, a
 "Break it" experiment where you change one thing and predict what happens, and exercises that check themselves.
 
-You need Python 3.10–3.13 for the install; the notebooks and widgets need only a browser.
+You need Python 3.10–3.13 for the install (the versions CI tests; on 3.14 it installs without the OMPL planners); the
+notebooks and widgets need only a browser.
 
 ## Quickstart (Linux & macOS 15+, about 1 minute)
 
@@ -98,7 +99,7 @@ Linux, install a C compiler (`build-essential`).
 
 ```bash
 git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git && cd arm-planning-is-not-magic
-python3 --version                  # needs 3.10–3.13 (stock macOS python3 is 3.9: brew install python@3.12)
+python3 --version                  # needs 3.10–3.13 (3.14: no OMPL) (stock macOS python3 is 3.9: brew install python@3.12)
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[all]"            # core + OMPL planners + Meshcat viewer (on macOS/ARM, toppra builds from source: needs a C compiler)
 python demos/00_start_here.py
