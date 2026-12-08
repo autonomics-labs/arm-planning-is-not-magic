@@ -45,6 +45,9 @@ closed in August 2026.
   experiment, then answer the quiz questions on the back. The answers aren't printed. Every release has them as
   PDFs, no install needed: [the latest release](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases/latest) → `-handouts.zip`.
 - **The answers story:** what to grade when the solutions are public (below, and in the kit).
+- **A release to pin for the term:** the newest `v1.5.x`. Only fixes ship as `v1.5.x`, and none changes a check, an
+  exercise's answer or a challenge's par; new material waits for 1.6.0, and 1.5.x keeps getting fixes for six months
+  after it ([the support window](../MAINTAINING.md#the-support-window)).
 
 ## The course map
 

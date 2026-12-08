@@ -40,7 +40,8 @@ APPLY=1 instructor/classroom.sh repos my-class-org class-template roster.csv    
 ```
 
 Pin the whole term to one release (`v1.5.0` above), so the chapters, checks and par numbers can't change under your
-students mid-term.
+students mid-term. Within `v1.5.x` only fixes ship, and none changes a check, an answer or a par number
+([the support window](../MAINTAINING.md#the-support-window)): moving to the newest `v1.5.x` mid-term is safe.
 
 ## 2. Students get feedback on every push
 
