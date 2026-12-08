@@ -11,7 +11,7 @@ hypothesis = pytest.importorskip("hypothesis", reason="hypothesis not installed"
 from hypothesis import HealthCheck, assume, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
-from core.path_smoothing import smooth_path  # noqa: E402
+from core.path_smoothing import POINT_SHORTCUT_REFINE, smooth_path  # noqa: E402
 from core.state_space import JointStateSpace  # noqa: E402
 from planners.scratch import SCRATCH_PLANNERS  # noqa: E402
 from tools.export_fixtures import Planar2LinkRobot  # noqa: E402
@@ -60,6 +60,29 @@ def test_planner_paths_are_valid_and_reproducible(scene, q_start, q_goal, seed, 
     assert np.array_equal(smoothed[0], q_start) and np.array_equal(smoothed[-1], q_goal)
     assert np.all(smoothed >= lower) and np.all(smoothed <= upper)
     assert _edges_are_free(space, list(smoothed), EDGE_STEP)
+
+
+@FAST
+@given(obstacles, configuration, configuration, st.integers(0, 2**31 - 1),
+       st.sampled_from(sorted(SCRATCH_PLANNERS)))
+def test_point_shortcuts_and_rounded_corners_stay_clear_at_the_fine_step(scene, q_start, q_goal, seed, algorithm):
+    """smooth_path's opt-in steps, shortcuts between points on the path and corners rounded one by one, check
+    everything new POINT_SHORTCUT_REFINE times more finely than step_size. A path clear at that finer step stays
+    clear at it, inside the joint limits, from the same start to the same goal."""
+    robot = Planar2LinkRobot(scene)
+    space = JointStateSpace(robot)
+    assume(space.is_valid(q_start) and space.is_valid(q_goal))
+    fine = EDGE_STEP / POINT_SHORTCUT_REFINE
+    path = SCRATCH_PLANNERS[algorithm](space, q_start, q_goal, seed=seed, max_iters=300, timeout=60.0,
+                                       edge_step=fine)[0]
+    assume(path is not None)
+
+    lower, upper = robot.joint_limits()
+    smoothed = smooth_path(path, collision_check=robot.in_collision, step_size=EDGE_STEP,
+                           joint_limits=(lower, upper), rng=seed, shortcuts="points", round_corners=True)
+    assert np.array_equal(smoothed[0], q_start) and np.array_equal(smoothed[-1], q_goal)
+    assert np.all(smoothed >= lower) and np.all(smoothed <= upper)
+    assert _edges_are_free(space, list(smoothed), fine)
 
 
 @settings(FAST, max_examples=25)
