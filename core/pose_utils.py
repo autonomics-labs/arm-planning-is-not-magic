@@ -194,12 +194,17 @@ class IKSolver:
         Args:
             robot: Robot model with joint_limits() method
             ik_solver: Optional candidate solver for another robot or a test.
-                The default UR solver shares robot.kinematics with FK.
+                By default a UR arm gets the exact closed-form solver (URKinematics) and any other chain
+                the numerical one (NumericalIK, #157); both share robot.kinematics with FK.
         """
         self.robot = robot
         if ik_solver is None:
-            from core.kinematics.ur_kinematics import URKinematics
-            ik_solver = URKinematics(robot.kinematics)
+            if getattr(robot.kinematics, "is_ur_layout", True):
+                from core.kinematics.ur_kinematics import URKinematics
+                ik_solver = URKinematics(robot.kinematics)
+            else:
+                from core.kinematics.numerical_ik import NumericalIK
+                ik_solver = NumericalIK(robot.kinematics)
         self.ik_solver = ik_solver
 
     def solve(
@@ -223,7 +228,11 @@ class IKSolver:
         Returns:
             Best joint configuration or None if no valid solution
         """
-        solutions = np.asarray(self.ik_solver.inverse_kinematics(target_pose), dtype=float)
+        from core.kinematics.numerical_ik import NumericalIK
+        if isinstance(self.ik_solver, NumericalIK):          # it searches from a start: begin at the reference
+            solutions = self.ik_solver.inverse_kinematics(target_pose, seed=reference_q)
+        else:
+            solutions = np.asarray(self.ik_solver.inverse_kinematics(target_pose), dtype=float)
         if solutions.size == 0:
             return None
 
