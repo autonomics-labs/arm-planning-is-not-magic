@@ -1,10 +1,10 @@
 # Runtime dependencies, mirroring pyproject.toml (dependencies + the [planning] extra).
 # Preferred install: pip install -e ".[all]"  (see docs/00_setup.md)
-numpy>=1.20.0
-toppra>=0.2.0
-ruckig>=0.11.0
-matplotlib>=3.5.0
-scipy>=1.7
+numpy>=1.26.4
+toppra>=0.6.3
+ruckig>=0.19.4
+matplotlib>=3.10.0
+scipy>=1.15.3
 
 # OMPL ships pip wheels for Linux and macOS 15+ (Python 3.10-3.13). Windows: use WSL2 or Docker.
-ompl>=2.0.1
+ompl>=2.0.1; python_version < "3.14"

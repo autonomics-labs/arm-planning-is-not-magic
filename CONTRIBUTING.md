@@ -435,6 +435,19 @@ class Pole(CollisionShape):
 Do not test only the link end points (`check_point` at each joint): an obstacle touching the middle of a
 long link is missed that way.
 
+## Dependency versions
+
+The lower bounds in `pyproject.toml` (mirrored in `requirements.txt`) are the oldest versions CI already installs and
+tests, read from its logs; the comment above `dependencies` names the job each comes from. Don't lower one without
+running the tests on that version. When a CI job's oldest install moves up (for example when a library drops Python
+3.10), raise the bound to match.
+
+**No bound above what Google Colab preinstalls.** Each notebook's first cell installs the course on Colab, and if
+that upgrades or downgrades a package Colab already has, the learner must restart the runtime before anything works.
+Before raising a bound, compare it with `pip-freeze.txt` in [googlecolab/backend-info](https://github.com/googlecolab/backend-info).
+That is why matplotlib's bound is 3.10.0, Colab's version, below CI's oldest (3.10.9): 3.10.0 was tested by hand
+(the full test suite and all ten notebooks pass), and it gets tested again when a bound changes.
+
 ## Code Style
 
 - Formatter/linter: [ruff](https://docs.astral.sh/ruff/)

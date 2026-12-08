@@ -39,7 +39,8 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
 RUN python3 -c "import ompl" 2>/dev/null || pip install --no-cache-dir ompl || echo "Warning: OMPL Python bindings not available"
 
 # Pin numpy<2 on purpose: this image (Python 3.10) is CI's numpy 1.x coverage, while the
-# pip test matrix in .github/workflows/ci.yml gets numpy 2.x. Both are supported (numpy>=1.20).
+# pip test matrix in .github/workflows/ci.yml gets numpy 2.x. Both are supported: this image is where
+# pyproject.toml's numpy lower bound (1.26.4, the last 1.x) comes from.
 RUN pip install --no-cache-dir "numpy<2"
 
 # Install the Meshcat browser visualizer (demos 00, 03 and 05_planners_meshcat)
