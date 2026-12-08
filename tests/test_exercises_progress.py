@@ -63,7 +63,7 @@ def test_with_the_reference_solutions_everything_is_done_and_at_par(tmp_path):
     assert "read from the reference solutions" in out
     assert "Main path (01-10): 10 of 10 chapters done." in out
     assert out.count("= par:") == 3, out
-    assert "Next: the main path is done." in out
+    assert "Next: the main path's exercises are done. Finish with chapter 12 (reading only)" in out
 
 
 def test_work_in_progress_never_crashes_the_overview(tmp_path):

@@ -25,7 +25,7 @@ or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.co
   ([three ways in](#three-ways-in)).
 - **Is it for me?** Yes, if you use or want to use a planner like MoveIt and want to know what it does inside. You
   need Python and NumPy basics and vectors; chapter 02 adds matrix products, the transpose and the cross product, with
-  refreshers. No ROS, robot or GPU. Main path: chapters 00–10, about 6½ hours, then optional deeper material. It is
+  refreshers. No ROS, robot or GPU. Main path: chapters 00–10 and 12, about 7 hours, then optional deeper material. It is
   not a MoveIt replacement, a ROS tutorial or a production planner.
 
 <div align="center" markdown="1">
@@ -205,6 +205,7 @@ needs time parameterization at all is what this repo teaches.
 - [ ] Why raw planner paths are jagged, and how **shortcutting and collision-checked curves** fix them (ch. 06)
 - [ ] The difference between a **path** and a **trajectory**, and how **TOPP-RA** and **Ruckig** add time (ch. 07–09)
 - [ ] What happens after planning: **feedback, feedforward, latency, and why execution fails** (ch. 10)
+- [ ] Where each of these lives in a **production stack** (MoveIt 2, ros2_control, an industrial controller), and what differs there (ch. 12)
 
 ## The pipeline
 
@@ -223,7 +224,7 @@ Everything before the trajectory lives in **configuration space** (chapter 01): 
 ## Course map
 
 Read the chapters in order. Files that belong to a chapter start with its number: `docs/NN_*.md`, and where the
-chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 6½ hours. Times
+chapter has one, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`. The whole path takes about 7 hours. Times
 include running the notebook or demo. Click a chapter to read it. **Run** is the notebook (the badge opens it in Colab),
 **See it** the demos, and **Write** the function you implement in `exercises/chNN_*.py`.
 
@@ -240,10 +241,12 @@ include running the notebook or demo. Click a chapter to read it. **Run** is the
 | 08 | [TOPP-RA](docs/08_toppra.md) | ~50 min | [notebook](notebooks/08_timing_comparison.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb) | | [`slowest_speed_on_circle`](exercises/ch08_toppra.py) |
 | 09 | [Ruckig vs TOPP-RA](docs/09_ruckig_vs_toppra.md) | ~35 min | [notebook](notebooks/09_ruckig_vs_toppra.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/09_ruckig_vs_toppra.ipynb) | [09_toppra_vs_ruckig](demos/09_toppra_vs_ruckig.py) | [`jerk_limited_ramp_time`](exercises/ch09_ruckig_vs_toppra.py) |
 | 10 | [Controllers & execution](docs/10_controllers_and_execution.md) | ~25 min | [notebook](notebooks/10_controllers_and_execution.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/10_controllers_and_execution.ipynb) | [10_tracking_controller](demos/10_tracking_controller.py) | [`control_torque`](exercises/ch10_controllers_and_execution.py), [`delay_error`](exercises/ch10_controllers_and_execution.py) |
+| 12 | [From this course to a production robot](docs/12_production_robot.md) | ~30 min | | | |
 
 ### Optional: go further
 
-None of these is needed for the path above, and none is counted in its 6½ hours. Take them in any order, when a
+None of these is needed for the path above, and none is counted in its 7 hours. Chapter 11 sits between 10 and 12
+by number only: read it any time. Take them in any order, when a
 topic comes up in your own work.
 
 | # | Topic | Time | Run | See it | Write |
@@ -253,7 +256,6 @@ topic comes up in your own work.
 | A1 | [Appendix: trajectory optimization (CHOMP) & Ceres](docs/A1_ceres_and_trajectory_optimization.md) | ~50 min | | [A1_chomp_ur5](demos/A1_chomp_ur5.py) | [`obstacle_cost`](exercises/a1_trajectory_optimization.py) |
 | A2 | [Appendix: Seidel & linear programming](docs/A2_seidel_and_linear_programming.md) | ~20 min | | | |
 | A3 | [Appendix: nearest neighbours](docs/A3_nearest_neighbours.md) | ~25 min | | | |
-| A4 | [Appendix: from this course to MoveIt 2](docs/A4_moveit_bridge.md) (optional ROS 2 walkthrough) | ~15 min | | | |
 
 Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sentence and links the chapter that teaches it.
 

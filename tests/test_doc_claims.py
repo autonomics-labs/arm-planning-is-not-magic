@@ -42,10 +42,10 @@ def test_a1_says_its_chomp_is_simplified_and_what_the_paper_adds():
     assert "Ratliff et al. 2009, Eq. 4" in cost
 
 
-# --- #150: A4 scopes "no continuous checking" to MoveIt's default pipeline (Bullet offers CCD) ------------------------
+# --- #150: chapter 12 (once A4) scopes "no continuous checking" to MoveIt's default pipeline (Bullet offers CCD) ------------------------
 
 def test_a4_scopes_no_continuous_checking_to_moveits_default_pipeline():
-    text = flat(doc("A4_moveit_bridge.md"))
+    text = flat(doc("12_production_robot.md"))                     # A4's material moved into chapter 12
     assert "MoveIt has no continuous checking" not in text
     assert "in MoveIt or in this course" not in text
     assert "MoveIt's default OMPL + FCL pipeline has no continuous checking either" in text
@@ -205,3 +205,48 @@ def test_chapter_07_bounds_toppras_deviation_with_the_ur5s_largest_position_gain
     best = -minimize(lambda q: -gain(q), start, bounds=list(zip(lower, upper))).fun
     row = flat(doc("07_path_vs_trajectory.md")).split('| TOPP-RA, `mode="smooth"`')[1].split("\n")[0]
     assert f"at most about {best * 10:.0f} mm (the UR5's largest position gain is about {best:.2f} m per rad" in row
+
+
+# --- Chapter 12: the production stack, checked against the course's own code --------------------------------------
+
+def test_chapter_12_names_the_adapters_the_exporter_writes_in_their_order():
+    """The adapters chapter 12 traces are MoveIt 2's defaults, plus Ruckig after TOTG: tools/moveit_export.py writes
+    the same list into ompl_planning.yaml, so the chapter and the exported files can't drift apart."""
+    exporter = (ROOT / "tools" / "moveit_export.py").read_text(encoding="utf-8")
+    exported = re.findall(r"default_planning_(?:request|response)_adapters/(\w+)", exporter)
+    trace = doc("12_production_robot.md").split("## 2. Demo 00's Plan")[1].split("\n## ")[0]
+    named = [name for name in re.findall(r"`(\w+)`", trace) if name in exported]
+    assert named == exported
+    assert exported.index("AddRuckigTrajectorySmoothing") == exported.index("AddTimeOptimalParameterization") + 1
+
+
+def test_chapter_12s_controller_input_is_what_the_course_writes(tmp_path):
+    import json
+
+    import numpy as np
+
+    from parameterization.trajectory_export import save_joint_trajectory
+
+    t, q = np.array([0.0, 0.5]), np.zeros((2, 2))
+    save_joint_trajectory(tmp_path / "plan.json", t, q, q, q, joint_names=["a", "b"])
+    message = json.loads((tmp_path / "plan.json").read_text())
+    trace = flat(doc("12_production_robot.md"))
+    for field in ("joint_names", "points"):
+        assert field in message and f"`{field}`" in trace
+    for field in ("positions", "velocities", "accelerations", "time_from_start"):
+        assert field in message["points"][0] and f"`{field}`" in trace
+
+
+def test_the_main_path_is_00_to_10_and_12_and_its_time_adds_up():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    minutes = {int(n): int(m) for n, m in re.findall(r"^\| (\d\d) \| [^|]*\| ~(\d+) min", readme, re.M)}
+    main = sorted(n for n in minutes if n != 11)
+    assert main == [*range(11), 12]
+    total = sum(minutes[n] for n in main)
+    assert abs(total - 7 * 60) <= 15, total                         # "about 7 hours"
+    assert "Main path: chapters 00–10 and 12, about 7 hours" in readme and "The whole path takes about 7 hours" in readme
+    assert "about 7 hours for chapters 00–10 and 12" in flat(doc("teaching_guide.md"))
+    nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    assert re.search(r"10_controllers_and_execution\.md\n\s+- 12 [^\n]*: 12_production_robot\.md\n", nav)
+    assert "A4_moveit_bridge.md" not in nav                          # its page stays only so old links work
+    assert "(12_production_robot.md)" in doc("A4_moveit_bridge.md")

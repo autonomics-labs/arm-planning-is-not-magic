@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export a course scene and the course's limits and planner settings as MoveIt 2 config files. No ROS needed.
 
-Appendix A4 (docs/A4_moveit_bridge.md) uses these files to plan demo 00's problem in MoveIt 2 and compare.
+Chapter 12 (docs/12_production_robot.md) uses these files to plan demo 00's problem in MoveIt 2 and compare.
 
     python tools/moveit_export.py                       # demo 00 -> moveit_export/
     python tools/moveit_export.py --out DIR --group ur_manipulator

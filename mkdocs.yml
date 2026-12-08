@@ -100,6 +100,7 @@ nav:
       - 08 TOPP-RA: 08_toppra.md
       - 09 Ruckig vs TOPP-RA: 09_ruckig_vs_toppra.md
       - 10 Controllers and execution: 10_controllers_and_execution.md
+      - 12 From this course to a production robot: 12_production_robot.md
   - Notebooks:
       - 01 Configuration space: notebooks/01_configuration_space.md
       - 02 Forward kinematics: notebooks/02_forward_kinematics.md
@@ -112,13 +113,12 @@ nav:
       - 09 Ruckig vs TOPP-RA: notebooks/09_ruckig_vs_toppra.md
       - 10 Controllers and execution: notebooks/10_controllers_and_execution.md
   - Exercises: exercises.md
-  - Optional:              # not part of the 00-10 path or its time estimate; keep it after Exercises
+  - Optional:              # not part of the main path (00-10, 12) or its time estimate; keep it after Exercises
       - 11 Constrained and Cartesian motion: 11_constrained_motion.md
       - Capstone: capstone.md
       - A1 Trajectory optimization (CHOMP): A1_ceres_and_trajectory_optimization.md
       - A2 Seidel and linear programming: A2_seidel_and_linear_programming.md
       - A3 Nearest neighbours: A3_nearest_neighbours.md
-      - A4 From this course to MoveIt 2: A4_moveit_bridge.md
   - Glossary: glossary.md
   - Teaching guide: teaching_guide.md
   - Privacy: privacy.md

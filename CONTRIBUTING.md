@@ -188,8 +188,8 @@ write must come from running the code: run it, then paste.
    register it in `FIGURES`. CI runs `python tools/make_figures.py --check`.
 4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
    with outputs (`tests/test_notebooks.py` checks that).
-5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the 00–10 path
-   (chapter 11 and later, the capstone, appendices) goes in the `Optional` group and the README's "Optional" table, so
+5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the main path
+   (00–10 and 12: chapter 11, the capstone, appendices) goes in the `Optional` group and the README's "Optional" table, so
    the main path stays one sequence with one time estimate. Update the Previous/Next links
    of the neighbouring chapters and the README course map. Follow [Preview the docs](#preview-the-docs) for the
    initial preparation, live editing and complete build.

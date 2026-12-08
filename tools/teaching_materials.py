@@ -151,10 +151,11 @@ def quiz(text: str) -> list:
 
 
 def _run_command(run_it: str) -> str:
-    """What the lab runs: the chapter's notebook, else its first demo command."""
+    """What the lab runs: the chapter's notebook, else its first demo command, else its first tool (chapter 12)."""
     commands = [ln.split("#")[0].strip() for ln in run_it.splitlines()]
     return next((c for c in commands if c.startswith("jupyter notebook ")), "") or next(
-        (c for c in commands if c.startswith("python demos/")), "")
+        (c for c in commands if c.startswith("python demos/")), "") or next(
+        (c for c in commands if c.startswith("python tools/")), "")
 
 
 def chapter(path: Path) -> dict:
@@ -250,7 +251,7 @@ def deck(path: Path, assets: str = "../../docs", widgets: str = WIDGETS) -> str:
         elif name == "Exercises":
             out += ["---", "", "## Exercises", ""]
             out += [f"{i}. {x}" for i, x in enumerate(ch["exercises"], 1)]
-            out += ["", f"Check your code: `python -m exercises check {ch['nn']}`", ""]
+            out += ["", f"Check your code: `python -m exercises check {ch['nn']}`", ""] if has_checks(ch["nn"]) else [""]
         elif name not in SKIP and body.strip():
             out += ["---", "", _section_slide(name, body, assets)]
     return "\n".join(out).rstrip() + "\n"
@@ -282,6 +283,11 @@ def _md(text: str) -> str:
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
 
 
+def has_checks(nn: str) -> bool:
+    """Whether `python -m exercises check NN` exists: chapter 12, a reading chapter, has no exercise file."""
+    return any((DOCS.parent / "exercises").glob(f"ch{nn}_*.py"))
+
+
 def _no_install(nn: str) -> str:
     """Where this chapter's notebook runs without an install: the browser beta (no account) where it can, else Colab."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -304,8 +310,8 @@ def handout(path: Path) -> str:
         f"<div class=meta>Name: ____________________ &nbsp; Date: __________ &nbsp; {_md(ch['time'])}</div>",
         "<h2>By the end of this lab you can</h2><ul class=goals>"
         + "".join(f"<li>{_md(g)}</li>" for g in ch["goals"]) + "</ul>",
-        "<h2>Before you start (2 minutes)</h2><pre>python -m exercises list          # the course is installed\n"
-        f"python -m exercises check {nn}      # shows checks waiting: that's expected"
+        "<h2>Before you start (2 minutes)</h2><pre>python -m exercises list          # the course is installed"
+        + (f"\npython -m exercises check {nn}      # shows checks waiting: that's expected" if has_checks(nn) else "")
         + (f"\n{e(ch['run'])}" if ch["run"] else "") + "</pre>" + _no_install(nn),
         "<h2>Predict, then run</h2><p>For each experiment, write your prediction <b>before</b> you run the cell. "
         "A wrong prediction you can explain is worth more than a right guess.</p>",
@@ -319,8 +325,8 @@ def handout(path: Path) -> str:
             "<div class=back><h2>Check your understanding</h2><p>Answer from memory first. Then check the chapter.</p>"]
     out += [f"<div class=q>{i}. {_md(q)}</div><div class=lines></div>" for i, (q, _) in enumerate(ch["quiz"], 1)]
     out += ["<h2>Exercises</h2><ol>" + "".join(f"<li>{e(x)}</li>" for x in ch["exercises"]) + "</ol>",
-            f"<p>Check your code with <code>python -m exercises check {nn}</code>: you're done when it prints "
-            "<b>✓ All … checks pass</b>.</p>",
+            (f"<p>Check your code with <code>python -m exercises check {nn}</code>: you're done when it prints "
+             "<b>✓ All … checks pass</b>.</p>" if has_checks(nn) else "<p>These have no auto-check: compare answers.</p>"),
             f"<div class=foot>Arm Planning Is Not Magic · chapter {nn} · generated from docs/{e(ch['file'])} · "
             "free to copy for teaching (MIT); please keep this line</div></div>"]
     return "\n".join(out) + "\n"

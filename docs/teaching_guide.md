@@ -21,8 +21,8 @@ exercises in your own course; please keep the attribution (see [How to cite](#ho
 
     No ROS, no robot hardware and no C++ are needed.
 
-- **Self-study time:** about 6.5 hours for chapters 00–10 (the sum of each chapter's "At a glance"), plus the optional
-  material: chapter 11 (about 1 hour), the capstone (2–3 hours) and appendices A1–A4 (about 2 hours). Chapters 04, 06, 07 and 10 also have notebooks that their "At a glance" times leave
+- **Self-study time:** about 7 hours for chapters 00–10 and 12 (the sum of each chapter's "At a glance"), plus the
+  optional material: chapter 11 (about 1 hour), the capstone (2–3 hours) and appendices A1–A3 (about 1½ hours). Chapters 04, 06, 07 and 10 also have notebooks that their "At a glance" times leave
   out: add about 15–20 minutes for each. In a class, plan on two to three times the total once exercises, challenges
   and discussion are included.
 - **Everything is checkable:**
@@ -89,7 +89,7 @@ For an intensive unit inside a larger robotics course: about 3 hours of class pl
 | 1. Spaces and kinematics | 00, 01, 02, 03 | Lab setup (below); notebooks 01–02; demo 03 | Exercises 01, 02, 03 | — |
 | 2. Collision and planning | 04, 05 (A3 optional) | Notebooks 04–05; `05_compare_planners.py`; the "Break it" boxes in 04 and 05 | Exercises 04, 05 | Open `fewest-checks` and `shortest-path` |
 | 3. From path to trajectory | 06, 07, 08, 09 | Demo 07 (`--mode`, `--shortcut-iterations`); notebooks 08–09 | Exercises 06, 07, 08, 09 | Open `fastest-trajectory`; planning challenges due |
-| 4. Execution, wrap-up | 10 (A1, A2 optional) | Demo 10 with `--no-feedforward`, `--waypoint-dt`, `--latency` | Exercise 10; final project ([the optional capstone](capstone.md) fits) or quiz | Timing challenge due |
+| 4. Execution, wrap-up | 10, 12 (A1, A2 optional) | Demo 10 with `--no-feedforward`, `--waypoint-dt`, `--latency` | Exercise 10; final project ([the optional capstone](capstone.md) fits) or quiz | Timing challenge due |
 
 **What to skip if time is short:**
 
@@ -113,7 +113,7 @@ and the "Break it" box, and start the exercise.
 | 7 | 07 Path vs trajectory | Notebook 07; demo 07 `--mode stop_at_waypoints` vs smooth | Exercise 06 |
 | 8 | 08 TOPP-RA (A2 as reading) | Notebook 08; the `GRID_STEP` "Break it" | Exercise 07; planning challenges due; open `fastest-trajectory` |
 | 9 | 09 Ruckig vs TOPP-RA | Notebook 09; demo 09 with `--j-max` | Exercises 08, 09 |
-| 10 | 10 Controllers and execution (A1 as reading) | Notebook 10; demo 10's flags; project presentations | Exercise 10; timing challenge and final project due |
+| 10 | 10 Controllers and execution, 12 To a production robot (A1 as reading) | Notebook 10; demo 10's flags; project presentations | Exercise 10; timing challenge and final project due |
 
 ---
 

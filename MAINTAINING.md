@@ -1,6 +1,6 @@
 # Maintaining
 
-The course is finished: chapters 00–10 are a fixed path, and the optional material sits beside it. Maintenance is
+The course is finished: chapters 00–10 and 12 are a fixed path, and the optional material sits beside it. Maintenance is
 small and regular. It needs one or two people for about an hour a week, plus the monthly challenge. This page is the
 routine. [CONTRIBUTING.md](CONTRIBUTING.md) holds the detail it links to: the saved replies, the release box and how
 to add content.
@@ -190,7 +190,7 @@ docker ps -a --filter ancestor=arm-planning-is-not-magic:latest   # containers l
   - Before tagging 2.0.0, build the versioned site (`python tools/versioned_site.py --out site`). Check that it has
     `/v1/` built from the newest 1.x tag next to `/v2/`, and that `/latest/` points at `/v2/`. Readers of 1.x, and
     every 1.x PDF, link into `/v1/`.
-- **Don't rename or renumber a page** of the 00–10 path, the appendices or the notebooks.
+- **Don't rename or renumber a page** of the main path (00–10, 12), the appendices or the notebooks.
   - Its address is in the wiki, the videos site, every released PDF and people's bookmarks.
   - The redirects at `/<page>/` and `/latest/<page>/` exist only for pages the latest release still has.
 - **Don't push to `master` or tag by hand,** and don't give Post-Merge a manual trigger (CodeQL's cache-poisoning
