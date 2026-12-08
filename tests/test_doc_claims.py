@@ -35,3 +35,14 @@ def test_a1_says_its_chomp_is_simplified_and_what_the_paper_adds():
     assert "**This is a simplified CHOMP.**" in cost
     assert "workspace arc length" in cost and "projection" in cost and "curvature term" in cost
     assert "Ratliff et al. 2009, Eq. 4" in cost
+
+
+# --- #150: A4 scopes "no continuous checking" to MoveIt's default pipeline (Bullet offers CCD) ------------------------
+
+def test_a4_scopes_no_continuous_checking_to_moveits_default_pipeline():
+    text = flat(doc("A4_moveit_bridge.md"))
+    assert "MoveIt has no continuous checking" not in text
+    assert "in MoveIt or in this course" not in text
+    assert "MoveIt's default OMPL + FCL pipeline has no continuous checking either" in text
+    assert "Bullet backend can check continuously between two states" in text
+    assert "in MoveIt's default pipeline or in this course" in text
