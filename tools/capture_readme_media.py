@@ -153,9 +153,9 @@ def plan_hero(demo):
             demo.Q_START, demo.Q_GOAL, timeout=120.0)
         if raw is None:
             raise RuntimeError(f"hero: {name} found no path with seed {HERO_SEED}")
-        np.random.seed(0)                                          # shortcutting is randomized
         path = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=150,
-                           joint_limits=robot.joint_limits())
+                           joint_limits=robot.joint_limits(),
+                           rng=np.random.RandomState(0))         # the picks the published hero was made with
         t, trajectory = ToppraTimeParameterizer(demo.UR5_VEL_LIMITS, demo.UR5_ACC_LIMITS,
                                                 n_samples=400).compute(path)
         runs.append(dict(name=name, path=path, t=t, trajectory=trajectory,
@@ -376,12 +376,12 @@ def capture_planners(playwright):
     q_goal = np.array([np.pi / 2, -np.pi / 2, np.pi / 2, -np.pi / 2, -np.pi / 2, 0.0])
     names = ["RRT-Connect", "RRT*", "KPIECE1", "BKPIECE1"] if OMPL_AVAILABLE else ["RRT-Connect", "RRT*", "PRM"]
     limits = robot.joint_limits()
-    np.random.seed(0)
+    shortcuts = np.random.RandomState(0)   # one generator for every planner, as the published capture had
     results = benchmark(
         space, q_start, q_goal, planners=names, n_runs=1, timeout=5.0, seed=1, step_size=None,
         planner_kwargs={n: {"timeout": 4.0 if n in ("RRT", "RRT*") else 5.0} for n in names},
         postprocess=lambda p: smooth_path(p, collision_check=robot.in_collision, shortcut_iterations=200,
-                                          joint_limits=limits),
+                                          joint_limits=limits, rng=shortcuts),
         parameterizer=ToppraTimeParameterizer(np.full(6, 2.0), np.full(6, 1.5)),
         backend="ompl" if OMPL_AVAILABLE else "scratch",
     )

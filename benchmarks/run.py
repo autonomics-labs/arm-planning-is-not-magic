@@ -132,12 +132,12 @@ def run_suite(runs: int = 15, only: Optional[set] = None) -> Dict[str, Any]:
     raw_path = ScratchPlanner(space, "RRT-Connect", seed=1).plan(Q_START, Q_GOAL, timeout=5.0)
     assert raw_path is not None, "ScratchPlanner failed to solve demo-00 scene"
 
-    np.random.seed(42)
     smoothed_path = smooth_path(
         raw_path,
         collision_check=robot.in_collision,
         shortcut_iterations=150,
         joint_limits=robot.joint_limits(),
+        rng=np.random.RandomState(42),
     )
     parameterizer = ToppraTimeParameterizer(
         v_max=UR5_VEL_LIMITS, a_max=UR5_ACC_LIMITS, mode="smooth"
@@ -153,12 +153,12 @@ def run_suite(runs: int = 15, only: Optional[set] = None) -> Dict[str, Any]:
         return path
 
     def _run_smooth(_call_idx: int):
-        np.random.seed(42)
         return smooth_path(
             raw_path,
             collision_check=robot.in_collision,
             shortcut_iterations=150,
             joint_limits=robot.joint_limits(),
+            rng=np.random.RandomState(42),
         )
 
     specs: List[tuple[str, int, Callable[[int], Any], Optional[str]]] = [
