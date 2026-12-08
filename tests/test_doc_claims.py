@@ -91,3 +91,36 @@ def test_toppra_path_acceleration_is_piecewise_constant_but_joint_acceleration_i
     text = flat(doc("09_ruckig_vs_toppra.md")) + flat(doc("08_toppra.md"))
     assert "Acceleration is piecewise constant" not in text and "Its acceleration is piecewise constant" not in text
     assert "The **path** acceleration s̈ is piecewise constant" in text
+
+
+# --- #152: a k-d tree handles a wrapped joint (periodic tree) and a weighted metric (scaled coordinates) -------------
+
+def test_a_periodic_kd_tree_finds_the_neighbour_across_the_wrap():
+    import numpy as np
+    from scipy.spatial import cKDTree
+
+    points, query = np.array([[-3.1], [2.0]]), np.array([3.1])          # appendix A3's exercise 3
+    assert cKDTree(points).query(query)[1] == 1                         # plain tree on raw angles: 2.0, the wrong one
+    distance, index = cKDTree(points % (2 * np.pi), boxsize=2 * np.pi).query(query % (2 * np.pi))
+    assert index == 0 and np.isclose(distance, 2 * np.pi - 6.2)         # -3.1, 0.083 rad away across the wrap
+
+
+def test_scaling_coordinates_gives_a_kd_tree_a_weighted_metric():
+    import numpy as np
+    from scipy.spatial import cKDTree
+
+    rng = np.random.default_rng(152)
+    points, queries = rng.uniform(-np.pi, np.pi, (500, 6)), rng.uniform(-np.pi, np.pi, (50, 6))
+    weights = np.array([4.0, 4.0, 2.0, 1.0, 0.5, 0.25])                   # heavy base joints, light wrist
+    tree = cKDTree(points * np.sqrt(weights))
+    for q in queries:
+        brute = np.argmin(((points - q) ** 2 * weights).sum(axis=1))
+        assert tree.query(q * np.sqrt(weights))[1] == brute
+
+
+def test_a3_says_what_a_plain_kd_tree_cannot_do():
+    text = flat(doc("A3_nearest_neighbours.md"))
+    assert "or a weighted joint metric breaks that assumption" not in text
+    assert "boxsize=2 * np.pi" in text and "scaled by the square root of its weight" in text
+    assert "why a *plain* k-d tree cannot" in text
+    assert "(poses, mixed spaces)" in text
