@@ -34,7 +34,8 @@ export function renderFormulas(html, errors) {
     const tex = text.slice(left.length, text.length - right.length);
     try {
       const rendered = katex.renderToString(tex, { displayMode, throwOnError: true, output: "htmlAndMathml" });
-      return `<${tag} class="arithmatex">${rendered}</${tag}>`;
+      // translate="no": a page translator (Google's, say) would otherwise rewrite the formula's letters (#146).
+      return `<${tag} class="arithmatex" translate="no">${rendered}</${tag}>`;
     } catch (err) {
       errors.push(`${tex.slice(0, 60)}: ${err.message.split("\n")[0]}`);
       return whole;

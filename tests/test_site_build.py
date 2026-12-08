@@ -404,6 +404,8 @@ def test_maths_is_rendered_at_build_time_like_the_browser_did(tmp_path):
     html = page.read_text(encoding="utf-8")
     assert html.count('class="katex"') == 2 and html.count('class="katex-display"') == 1   # inline + display
     assert "\\(" not in html and "\\[" not in html and "<math" in html                     # MathML for screen readers
+    # A page translator leaves every formula alone (#146): Google's turned a subscript i into 私.
+    assert html.count('class="arithmatex" translate="no"') == html.count('class="arithmatex"') == 2
     page.write_text('<span class="arithmatex">\\(\\frac{1}{\\)</span>', encoding="utf-8")   # broken TeX
     run = subprocess.run([node, str(script), str(tmp_path)], capture_output=True, text=True)
     assert run.returncode == 1 and "1 error(s)" in run.stdout
