@@ -273,12 +273,16 @@ def test_a_corner_bent_round_an_obstacle_is_rounded_outside_it():
     inside = lambda q: np.linalg.norm(q - [0.8, 0.2]) < 0.25       # noqa: E731
     rounded = round_polyline_corners(path, inside, step_size=0.01)
     assert rounded is not None and _clear_at(rounded, inside, 0.002)
+    assert np.max(np.linalg.norm(np.diff(rounded, axis=0), axis=1)) <= 0.01 + 1e-12     # sampled at most spacing apart
     assert np.max(rounded[:, 0]) > 1.0 and np.min(rounded[:, 1]) < 0.0      # it went round the outside
     np.testing.assert_array_equal(rounded[[0, -1]], path[[0, -1]])
 
-    walled = lambda q: inside(q) or np.linalg.norm(q - [1.05, -0.05]) < 0.04   # noqa: E731
-    kept = round_polyline_corners(path, walled, step_size=0.01, max_halvings=2)
+    # A smaller disc inside the bend (clear of the polyline itself) and one outside it block both curves
+    walled = lambda q: np.linalg.norm(q - [0.8, 0.2]) < 0.18 or np.linalg.norm(q - [0.86, -0.09]) < 0.05  # noqa: E731
+    assert _clear_at(path, walled, 0.002)
+    kept = round_polyline_corners(path, walled, step_size=0.01, max_halvings=0)
     assert kept is not None and np.any(np.all(np.isclose(kept, [1., 0.]), axis=1))   # the corner itself is kept
+    assert np.all(np.isclose(kept[:, 1], 0.0) | np.isclose(kept[:, 0], 1.0))         # and nothing leaves the polyline
 
 
 def test_the_new_options_are_off_by_default():

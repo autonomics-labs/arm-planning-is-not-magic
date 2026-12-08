@@ -217,10 +217,13 @@ def round_polyline_corners(
         for _ in range(max_halvings + 1):
             enter = corner + d * (before - corner) / euclidean_distance(before, corner)
             leave = corner + d * (after - corner) / euclidean_distance(corner, after)
-            t = np.linspace(0.0, 1.0, max(2, int(np.ceil(2 * d / spacing)) + 1))[:, None]
             # Inside the corner first (the shorter curve); then a curve through the corner itself, which swings
             # outside it: a short path bends round an obstacle, and that obstacle is inside the bend.
             for control in (corner, 2 * corner - (enter + leave) / 2):
+                # The curve moves at most 2 * (its longer control arm) per unit of t: that many samples keep them
+                # at most `spacing` apart.
+                arm = max(euclidean_distance(enter, control), euclidean_distance(control, leave))
+                t = np.linspace(0.0, 1.0, max(2, int(np.ceil(2 * arm / spacing)) + 1))[:, None]
                 candidate = (1 - t) ** 2 * enter + 2 * t * (1 - t) * control + t ** 2 * leave
                 if _path_is_clear(candidate, collision_check, step_size):
                     curve = candidate
