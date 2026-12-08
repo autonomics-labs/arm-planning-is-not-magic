@@ -151,8 +151,8 @@ the arm almost to a stop at each one. So a slightly longer path with rounded cor
 
 | Path | Length | Duration |
 |---|---|---|
-| Demo 00's RRT\* path after point shortcuts (seed 1), timed as a polyline | 2.76 rad | 4.03 s |
-| The spline `smooth_path` fits through those same waypoints | 2.80 rad | 3.23 s |
+| Demo 00's RRT\* path after point shortcuts (seed 1), timed as a polyline | 2.77 rad | 4.18 s |
+| The spline `smooth_path` fits through those same waypoints (the 2.88 rad above) | 2.88 rad | 3.12 s |
 | The shortest demo 00 path found while preparing this section (OMPL's Informed RRT\*, 60 s, then point shortcuts), a polyline | 1.86 rad | 3.55 s |
 | A smooth curve from the same planner | 2.06 rad | 2.43 s |
 

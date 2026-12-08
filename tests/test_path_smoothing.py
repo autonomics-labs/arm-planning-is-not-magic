@@ -243,9 +243,11 @@ def test_the_shortest_path_is_not_the_fastest(demo00):
     """The shortened polyline has sharp corners, where TOPP-RA must slow the arm right down. The curve smooth_path
     fits through it is a little longer but rounds them, and takes less time."""
     robot, invalid, duration = demo00
-    polyline = point_shortcut_smoothing(DEMO00_RRT_STAR, invalid, 150, 0.01, rng=1)
+    picks = lambda: np.random.RandomState(0)                   # noqa: E731  (the hero's picks: chapter 06's table)
+    polyline = point_shortcut_smoothing(DEMO00_RRT_STAR, invalid, 150, 0.01, rng=picks())
     curve = smooth_path(DEMO00_RRT_STAR, robot.in_collision, shortcut_iterations=150, step_size=0.05,
-                        joint_limits=robot.joint_limits(), rng=1, shortcuts="points")
+                        joint_limits=robot.joint_limits(), rng=picks(), shortcuts="points")
+    assert round(compute_path_length(polyline), 2) == 2.77 and round(compute_path_length(curve), 2) == 2.88
     assert len(curve) == 100                                   # the spline itself, not a fallback
     assert compute_path_length(curve) > compute_path_length(polyline)
     assert duration(curve) < 0.9 * duration(polyline)
