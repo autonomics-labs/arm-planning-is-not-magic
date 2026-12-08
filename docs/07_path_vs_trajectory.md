@@ -37,7 +37,9 @@ Where:
 A **path** is:
 
 * A curve in configuration space
-* Collision-free (for a planner's output: that is what makes it a *valid* path)
+* Collision-free (for a planner's output: that is what makes it a *valid* path), as far as the checks can tell:
+  every edge is checked at points a fixed step apart, and a thin obstacle between two of them is never seen
+  ([chapter 04, section 8](04_collision_checking.md#8-resolution-interpolation-and-lies))
 * Independent of time
 
 Properties:

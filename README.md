@@ -47,8 +47,10 @@ or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.co
 The fastest, RRT*, plays last at real speed; the others play at 5×. Another seed can rank them differently, and chapter 05 shows why.
 Click it for a still image; with "reduce motion" switched on, you only see the still.
 The arm is drawn with Universal Robots' own UR5 meshes, for display only; planning uses the simple capsule model of
-<a href="docs/04_collision_checking.md">chapter 04</a>, sized to enclose these meshes, so a planned path keeps the drawn arm
-clear of every obstacle.</sub>
+<a href="docs/04_collision_checking.md">chapter 04</a>, sized to enclose these meshes. A planned path keeps the drawn arm
+clear of every obstacle <em>at every configuration that was checked</em>: every 0.1 rad along the planner's edges and
+every 0.05 rad along the smoothed curve. Between two checks nothing is seen, which is how a thin enough obstacle can
+slip through (<a href="docs/04_collision_checking.md#8-resolution-interpolation-and-lies">chapter 04, section 8</a>).</sub>
 
 </details>
 
