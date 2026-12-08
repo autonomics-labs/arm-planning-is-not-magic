@@ -316,8 +316,6 @@ If collision checking is slow or wrong:
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/04_collision_checking.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/04_collision_checking.ipynb) *(the first visit downloads about 55 MB)*
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#04-collision-checking) — Collision checking and tunnelling (43 s, narrated, with captions).
-
 Notebook 04 builds the UR5's 8 capsules from the URDF, measures segment-to-shape distances, checks self-collision
 pairs and the floor, then breaks it: zero capsule radii and a coarse edge check that tunnels through a thin wall.
 

@@ -446,3 +446,16 @@ def test_math_assets_finds_katex_tags_however_they_are_written():
     done = post.math_assets(with_maths, prerendered=True)                        # rendered at build time: its CSS only
     assert "katex.min.css" in done and "katex.min.js'" not in done and "auto-render" not in done
     assert "javascripts/katex.js" not in done and keep in done
+
+
+def test_every_main_chapter_embeds_a_widget():
+    """The README ("Three ways in") and the teaching guide promise a widget in every chapter from 01 to 10. The
+    widgets are the tags the loader knows."""
+    import re
+    root = TOOLS.parent
+    tags = re.findall(r'^\s*"([a-z0-9-]+)": async', (root / "web" / "src" / "loader.ts").read_text(encoding="utf-8"),
+                      re.M)
+    assert len(tags) >= 10
+    for chapter in range(1, 11):
+        page = next((root / "docs").glob(f"{chapter:02d}_*.md"))
+        assert any(f"<{tag}" in page.read_text(encoding="utf-8") for tag in tags), f"{page.name} has no widget"

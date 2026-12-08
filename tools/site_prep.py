@@ -400,6 +400,44 @@ def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
             f'{{ .md-button download="{path.name}" }}\n\n{body}')
 
 
+# Videos: the videos site's own list says which chapter has which video. tools/videos.json is a committed copy of it
+# (refreshed by tools/refresh_videos.py; CI's weekly run fails when it is out of date), so a build never needs the
+# network. Each chapter page gets its link here, at build time: no page writes its own.
+VIDEOS = "tools/videos.json"
+VIDEOS_SITE = "https://autonomics-labs.github.io/arm-planning-videos/"
+WATCH = "[Watch the video](" + VIDEOS_SITE + "#{id}): *{title}*, narrated, with captions."
+
+
+def video_pages(root: Path = ROOT) -> dict:
+    """Site page (e.g. `07_path_vs_trajectory.md`) -> its video, from the copy of the list. Empty for a tree without
+    one (releases before 1.4.1, which wrote their links by hand)."""
+    listing = root / VIDEOS
+    if not listing.is_file():
+        return {}
+    pages = {}
+    for video in json.loads(listing.read_text(encoding="utf-8")):
+        chapter = video["chapter"]
+        names = (["capstone.md"] if chapter.lower() == "capstone"
+                 else sorted(page.name for page in (root / "docs").glob(f"{chapter}_*.md")))
+        if len(names) != 1:
+            raise ValueError(f"{VIDEOS}: video {video['id']!r} is for chapter {chapter!r}, which names "
+                             f"{len(names)} pages in docs/")
+        pages[names[0]] = video
+    return pages
+
+
+def link_video(markdown: str, page_src: str, video: dict) -> str:
+    """Put the page's "Watch the video" line first under its "## Run it", or, without one (the capstone), at the end
+    of its "## At a glance"."""
+    line = WATCH.format(id=video["id"], title=video["title"])
+    if "\n## Run it\n" in markdown:
+        return markdown.replace("\n## Run it\n", f"\n## Run it\n\n{line}\n", 1)
+    glance = re.search(r"\n## At a glance\n.*?(?=\n---\n|\n## )", markdown, re.S)
+    if glance is None:
+        raise ValueError(f"{page_src}: no '## Run it' or '## At a glance' to put its video link under")
+    return f"{markdown[:glance.end()]}\n{line}\n{markdown[glance.end():]}"
+
+
 def _prepare(out: Path, ref: str = "master", root: Path = ROOT) -> Path:
     """Write the whole site source tree to `out` (replacing it) and return it."""
     if out.exists():
@@ -411,12 +449,14 @@ def _prepare(out: Path, ref: str = "master", root: Path = ROOT) -> Path:
         page = out / NOTEBOOK_DIR / f"{notebook.stem}.md"
         page.parent.mkdir(parents=True, exist_ok=True)
         page.write_text(notebook_to_markdown(notebook, page.parent, ref=ref), encoding="utf-8")
-    version, badges = _version(root), {}
+    version, badges, videos = _version(root), {}, video_pages(root)
     for page in sorted(out.rglob("*.md")):
         site_path = page.relative_to(out).as_posix()
         if site_path.startswith("assets/"):
             continue  # vendored files (licences, READMEs) are not pages
         text = adapt(page.read_text(encoding="utf-8"), site_path, ref=ref, root=root)
+        if site_path in videos:
+            text = link_video(text, site_path, videos[site_path])
         page.write_text(localize_badges(text, site_path, version, badges), encoding="utf-8")
     for name, svg in badges.items():
         (out / BADGE_DIR).mkdir(parents=True, exist_ok=True)

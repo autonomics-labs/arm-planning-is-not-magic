@@ -23,6 +23,9 @@ _SECTION = re.compile(r"^## \[([^\]]+)\][^\n]*\n(.*?)(?=^## \[|\Z)", re.MULTILIN
 # CITATION.cff's top-level `version:` and `date-released:` lines (GitHub's "Cite this repository" shows them).
 _CFF_FIELD = r'^{}:[ \t]*"?([^"\n]*?)"?[ \t]*$'
 _NOTEBOOK_PIP = re.compile(r"(arm-planning-is-not-magic\.git)(?:@[0-9A-Za-z._-]+)?")
+# The release the instructor kit's examples pin a class to (instructor/README.md): every vX.Y.Z there is one.
+_RELEASE_TAG = re.compile(r"\bv\d+\.\d+\.\d+\b")
+INSTRUCTOR_README = Path("instructor/README.md")
 
 
 def parse_bump(body):
@@ -76,6 +79,11 @@ def set_citation(cff_text, version, date):
 def pin_notebook_installs(notebook_text, version):
     """Pin the Colab `%pip install ...git` line in a notebook to `@v<version>`."""
     return _NOTEBOOK_PIP.sub(rf"\1@v{version}", notebook_text)
+
+
+def pin_release_examples(text, version):
+    """Point every vX.Y.Z in the instructor kit's examples at the new release, so a class starts on the current one."""
+    return _RELEASE_TAG.sub(f"v{version}", text)
 
 
 def changelog_section(changelog, name):
@@ -149,6 +157,10 @@ def main(argv):
                 pinned += 1
         if pinned:
             files += f" (+ {pinned} notebook install pin(s))"
+        if INSTRUCTOR_README.exists():
+            INSTRUCTOR_README.write_text(pin_release_examples(INSTRUCTOR_README.read_text(encoding="utf-8"), version),
+                                         encoding="utf-8")
+            files += f" (+ {INSTRUCTOR_README})"
         print(f"Bumped to {version}. Commit {files}, and tick `{argv[2]}` in the PR.")
     elif command == "check":
         base = subprocess.run(["git", "show", f"{os.environ['BASE_SHA']}:pyproject.toml"],

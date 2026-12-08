@@ -29,8 +29,8 @@ Use a GitHub organisation for the class (free), so student repos stay private an
 
 ```bash
 # 1. The class template: the course at a release, without the course's own CI, plus the feedback workflow.
-instructor/classroom.sh template v1.3.0 my-class-template
-cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v1.3.0)"
+instructor/classroom.sh template v1.4.1 my-class-template
+cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v1.4.1)"
 gh repo create my-class-org/class-template --private --source . --push
 #    then on GitHub: Settings > General > tick "Template repository"
 
@@ -39,7 +39,7 @@ instructor/classroom.sh repos my-class-org class-template roster.csv            
 APPLY=1 instructor/classroom.sh repos my-class-org class-template roster.csv    # does it
 ```
 
-Pin the whole term to one release (`v1.3.0` above), so the chapters, checks and par numbers can't change under your
+Pin the whole term to one release (`v1.4.1` above), so the chapters, checks and par numbers can't change under your
 students mid-term.
 
 ## 2. Students get feedback on every push
@@ -55,7 +55,7 @@ record of when work was pushed.
 ## 3. Grade at the deadline
 
 ```bash
-COURSE_REF=v1.3.0 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
+COURSE_REF=v1.4.1 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
   instructor/classroom.sh collect my-class-org roster.csv 2027-02-10T23:59:00+01:00 01,02 submissions/
 ```
 
@@ -118,7 +118,7 @@ of practice, not of understanding.
 To grade folders you already have (any LMS export works: one folder per student, each with an `exercises/` folder):
 
 ```bash
-python tools/grade_class.py --course path/to/course-at-v1.3.0 --chapters 05,06 --csv grades.csv submissions/*/
+python tools/grade_class.py --course path/to/course-at-v1.4.1 --chapters 05,06 --csv grades.csv submissions/*/
 ```
 
 ## 4. Slides
@@ -178,6 +178,21 @@ So grade what a solution file can't give:
    checks and 0 on a variant). It doesn't stop copying the public reference solution, which passes any variant:
    that's what the copy flag and the oral check below are for. A student can run a variant too
    (`python -m exercises check 04 --class-seed 5`); only you know which one grades.
+
+   **What class variants stop, and what they don't:**
+   - **They stop** an answer tuned to the public inputs: a memorised table, or hard-coded cases. It passes the public
+     checks and fails the variant you grade on.
+   - **They don't stop** copying the reference solution, which passes every variant (the copy flag catches the
+     plain copies).
+   - **They don't stop a determined student either.** Their code runs in the same Python process as the checks, so it
+     can try to detect the variant or switch it off. The grader reads the class seed before their file is imported,
+     and flags any submission that touches it (or the checker, or the reference solutions). But code written by
+     someone who studies the grader can still get past both. The flag is a question, not a proof.
+   - **So grade alongside them:**
+     - the flags first: each `chNN flag` column in `grades.csv`, marked in bold in `grades.md`; ask before scoring;
+     - a short oral check on one function (item 3);
+     - the capstone, scored on scenes you pick (`python -m exercises capstone --scene-seed 17 42 91`): it has no public
+       answer to memorise, and its referee checks the motion the controller actually tracks.
 2. **Predictions (about 25 %): the handouts.** Grade the reasoning in "my prediction" and "what I saw", not whether
    the prediction was right. A wrong prediction that is explained well is the best answer on the sheet.
 3. **A 5-minute oral check:** pick one function from the student's own `exercises/chNN_*.py` and ask:

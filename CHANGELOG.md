@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [1.4.1] - 2026-12-08
+
+Every chapter now links its video, and the docs describe 1.4 as it shipped. Nothing in the course code changes.
+
+- **Every chapter links its narrated video:** chapters 02, 07, 09, 10, 11 and the capstone had videos on the videos site but no link to them. Now every chapter page has a "Watch the video" line under "Run it". The links come from the videos site's own list of videos, which the course keeps a copy of (`tools/videos.json`, refreshed by `python tools/refresh_videos.py`), so a new video can't be missed again: CI's weekly run fails when the copy is out of date. The lines no longer give each clip's length, which went stale when clips were re-recorded.
+- **The docs say what 1.4 has:** the README and the teaching guide said only some chapters have a widget; since 1.4 every chapter from 01 to 10 has one, and the teaching guide now lists all ten and the videos.
+- **The instructor kit's examples use the current release:** they pinned v1.3.0, which can't grade on a class variant (that needs 1.4.0 or later). They now pin this release, and `release.py bump` moves them to each new one.
+- **What class variants stop, and what they don't:** the kit's README and the teaching guide now say plainly that a variant catches an answer tuned to the public inputs, but not a copied reference solution or code that detects or switches off the variant, and what to grade alongside it.
+
+
 ## [1.4.0] - 2026-12-08
 
 See a timing change while you scrub one path, find out what Ruckig's extra time is made of, and check where you stand across the whole course with one command. Instructors can grade on a variant of the checks' random inputs. Chapters 00–10 stay the main course path, and no 1.3 function or class is removed or changed.

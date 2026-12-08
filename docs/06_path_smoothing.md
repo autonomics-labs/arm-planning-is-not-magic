@@ -131,8 +131,6 @@ Path smoothing is geometry refinement. **It is not replanning.**
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/06_path_smoothing.ipynb) *(the first visit downloads about 55 MB)*
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#06-path-smoothing) — Shortcut first, then fit the curve (29 s, narrated, with captions).
-
 Notebook 06 runs the whole pipeline on the UR5: an RRT-Connect path, shortcut, then the collision-checked spline,
 with joint and end-effector plots before and after, and both polyline fallbacks (an obstacle and a joint limit).
 

@@ -251,8 +251,6 @@ It treats time parameterization as a global problem along a fixed path, not a lo
 
 *Not in the browser beta: this notebook uses the real toppra's solver internals, which the browser's teaching port doesn't have, so use Colab or a local install.*
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#08-toppra) — TOPP-RA: which limit sets the time? (36 s, narrated, with captions).
-
 Notebook 08 opens the solver on this chapter's path and plots each step of section 9 on the phase plane: the
 maximum velocity curve, the backward pass's *can still stop* bound, the greedy forward pass, and what a coarser grid
 does between the gridpoints.

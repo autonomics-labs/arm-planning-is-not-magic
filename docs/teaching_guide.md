@@ -63,11 +63,17 @@ earlier chapters first:
 
 - **Interactive widgets** on the docs site, good for a projector or a lab warm-up:
     - a C-space twin of a 2-link arm (chapter 01);
+    - the Jacobian's velocity ellipse near a singularity (02);
     - the UR5 in 3D with its IK branches (02, 03);
     - edge checking that tunnels through a thin wall (04, 05);
     - an RRT / RRT-Connect / PRM stepper (05);
     - path smoothing with its collision fallback (06);
-    - a live TOPP-RA phase plane (08).
+    - one path scrubbed through time under three timings (07);
+    - a live TOPP-RA phase plane (08), and TOPP-RA's grid of LPs (appendix A2);
+    - Ruckig against TOPP-RA for any jerk limit (09);
+    - a tracking controller: feedforward, feedback and latency (10).
+- **Narrated videos** of under a minute, with captions and transcripts, one for each chapter and the capstone, on the
+  [course videos site](https://autonomics-labs.github.io/arm-planning-videos/). Each chapter's "Run it" links its clip.
 - **Quiz questions:** chapters 01–10 and A3 end with 3–6 "Check your understanding" questions with hidden answers,
   aimed at the usual misconceptions. Use them as warm-up or clicker questions.
 
@@ -134,6 +140,15 @@ A chapter scores full points only when every check passes. An untouched stub (re
 check both score 0. Copied or imported solutions are flagged for a conversation, not penalised. See
 [Grade at the deadline](../instructor/README.md#3-grade-at-the-deadline) for collecting the repos and what the grader
 can and can't detect.
+
+**Class variants, plainly.** Grade on a class variant you pick at grading time (`--class-seed N`):
+- **What they stop:** an answer that memorised the public checks' inputs.
+- **What they don't stop:** a copied reference solution, or a determined student whose code detects the variant or
+  switches it off. Their code runs alongside the checks, and the grader only flags such code; it can't prove a pass
+  is honest.
+- **What to grade with them:** read the flags first, add a short oral check on one function, and give real weight to
+  the capstone, scored on scenes you pick. The kit's [section 6](../instructor/README.md#6-the-answers-are-public-what-to-grade)
+  has the details.
 
 If you need a machine-readable report, pytest can write JUnit XML. Be careful: pytest counts untouched stubs as
 **skipped**, not failed, so it exits 0 for a blank submission. Only count a report as a pass if it shows
@@ -223,7 +238,7 @@ remote lab server, forward the port in the printed URL (7000 unless it's taken),
 use `--headless`, the notebooks, or the docs-site widgets instead.
 
 **The docs site** (https://autonomics-labs.github.io/arm-planning-is-not-magic/) renders every chapter and notebook,
-and embeds interactive widgets in several chapters, with no install. It makes a good projector companion in lectures.
+and embeds an interactive widget in every chapter from 01 to 10, with no install. It makes a good projector companion in lectures.
 
 **Verify each machine (2 minutes):**
 
