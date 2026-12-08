@@ -19,6 +19,8 @@ from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPL_AVAILABLE, ScratchPlanner
 
+EDGE_STEP = 0.05   # rad between the samples that check a move between two waypoints (what planners/ompl.py uses)
+
 
 def add_collision_objects_at_pose(collision_manager, robot, q, create_collision=True):
     """
@@ -233,7 +235,16 @@ def main():
     if path_collisions:
         print(f"   WARNING: Path has {len(path_collisions)} collisions at waypoints: {path_collisions}")
     else:
-        print("   Path is collision-free!")
+        # Free waypoints say nothing about the moves between them: check every edge too, every EDGE_STEP rad. That is
+        # still a discrete check: what happens between two samples is never seen (docs/04, section 8).
+        blocked_edges = [i for i, (a, b) in enumerate(zip(path[:-1], path[1:]))
+                         if any(collision_manager.in_collision(q) for q in state_space.discretize(a, b, EDGE_STEP))]
+        if blocked_edges:
+            print(f"   WARNING: every waypoint is free, but {len(blocked_edges)} edge(s) between them collide: "
+                  f"{blocked_edges}")
+        else:
+            print(f"   Every waypoint and every edge, sampled every {EDGE_STEP} rad, is free. (Between two samples "
+                  "nothing is checked: a thin enough obstacle could slip through.)")
 
     # Time-parameterize
     print("\n8. Time-parameterizing path...")

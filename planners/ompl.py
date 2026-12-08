@@ -185,7 +185,10 @@ class OMPLPlanner:
         timeout: float = 1.0,
     ) -> Optional[List[np.ndarray]]:
         """
-        Plan a collision-free joint-space path.
+        Plan a joint-space path whose every edge passed the collision check at ``edge_step`` resolution.
+
+        That check is discrete (docs/04, section 8): it tests points along each edge, so an obstacle thinner than
+        what the arm sweeps through in one ``edge_step`` can slip between two of them.
 
         Args:
             q_start: Start configuration, shape (dof,)

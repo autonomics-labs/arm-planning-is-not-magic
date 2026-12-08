@@ -118,7 +118,9 @@ Grow a tree outward from the start:
 1. Sample a random configuration $q_{rand}$
 2. Find nearest tree node $q_{near}$
 3. Steer toward $q_{rand}$
-4. Add the new node if collision-free
+4. Add the new node if it and the edge to it are collision-free. The edge is checked at points every `edge_step`
+   rad (0.1 rad by default), so "free" means free at every point checked: a thin obstacle between two of them is
+   never seen ([chapter 04, section 8](04_collision_checking.md#8-resolution-interpolation-and-lies)).
 
 ### Visualization
 
