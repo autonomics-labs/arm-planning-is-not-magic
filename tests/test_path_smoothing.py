@@ -127,8 +127,9 @@ def _zigzag(n=30):
     return [np.array([i / n, (i % 2) * 0.2]) for i in range(n + 1)]
 
 
-def test_shortcuts_come_from_the_rng_passed_never_from_numpys_global_generator():
-    """A seed repeats a shortcut, whatever else touched NumPy's global generator, and the global stream is left alone."""
+def test_an_explicit_rng_ignores_and_leaves_alone_numpys_global_generator():
+    """The new way: a generator of its own repeats a shortcut whatever else touched NumPy's global state, and draws
+    nothing from it."""
     free = lambda q: False      # noqa: E731
     np.random.seed(1)
     state = np.random.get_state()[1].copy()
@@ -158,10 +159,21 @@ def test_a_random_state_repeats_what_a_seeded_global_generator_gave():
                 del out[i + 1:j]
         return out
 
+    def same(a, b):
+        return len(a) == len(b) and all(np.array_equal(x, y) for x, y in zip(a, b))
+
     for seed in (0, 7, 42):
-        new = shortcut_smoothing(_zigzag(), blocked, max_iterations=12, rng=np.random.RandomState(seed))
         expected = old(_zigzag(), 12, seed)
-        assert len(new) == len(expected) and all(np.array_equal(a, b) for a, b in zip(new, expected))
+        assert same(shortcut_smoothing(_zigzag(), blocked, max_iterations=12, rng=np.random.RandomState(seed)), expected)
+        # The default is the old behaviour: rng=None draws from the global state, which np.random.seed controls.
+        np.random.seed(seed)
+        assert same(shortcut_smoothing(_zigzag(), blocked, max_iterations=12), expected)
+        np.random.seed(seed)
+        smoothed = smooth_path(_zigzag(), lambda q: False, shortcut_iterations=12, spline_points=20)
+        np.random.seed(seed)
+        assert np.array_equal(smooth_path(_zigzag(), lambda q: False, shortcut_iterations=12, spline_points=20),
+                              smoothed)
+
 
 
 def test_smooth_path_passes_its_rng_to_the_shortcuts():

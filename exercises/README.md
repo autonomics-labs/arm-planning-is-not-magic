@@ -77,9 +77,8 @@ not the best a planner can do: changing the step, the edge order or the shortcut
   runs. So an entry that does more with the collision checker or the scorer than call `robot.in_collision()` or
   `state_space.is_valid()` is read by a maintainer before it ranks on fewest-checks (#94).
 - NumPy's global random generator and Python's `random` are seeded before each run. Use them, or seed your own, and
-  you get the same score every time. The course's own random steps never read the global one: give
-  `shortcut_smoothing` or `smooth_path` an `rng` (`rng=np.random.default_rng(0)`, or just `rng=0`) for a repeatable
-  score.
+  you get the same score every time. `shortcut_smoothing` and `smooth_path` draw from that global generator too,
+  unless you give them one of their own (`rng=np.random.default_rng(0)`, or just `rng=0`).
 - On Linux, scores are bit-for-bit the same on every machine. On macOS, the BLAS library rounds a few last bits
   differently, so a planning entry can differ by a few checks (the starter: 6316 vs 6320). Leaderboard scores come from the scoring machine
   (Linux).

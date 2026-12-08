@@ -17,8 +17,8 @@ How a score is made, so it means the same thing on every machine:
 - Scores are counts and lengths, never wall-clock time: collision checks (every call into the course's
   collision checker during your entry, however you reach it), path length in rad, and trajectory duration in s.
 - NumPy's global random generator and Python's `random` are seeded with the scene seed before each run, so an
-  entry that uses them (or seeds its own) scores the same every time. The course's shortcutting takes its own
-  ``rng`` instead (core.path_smoothing): pass one for a repeatable score.
+  entry that uses them (or seeds its own) scores the same every time. The course's shortcutting draws from the
+  global one too, unless an entry passes it an ``rng`` of its own (core.path_smoothing).
 - Every returned edge is re-checked every 0.02 rad, and every trajectory against the limits. Those checks
   are the scorer's own and are not counted.
 - A leaderboard re-checks paths and trajectories outside the entry's code, but the check count can only be measured

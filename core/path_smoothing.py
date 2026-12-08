@@ -16,22 +16,28 @@ import numpy as np
 
 from core.robot_model import euclidean_distance
 
-# What a randomized step takes as `rng`: a NumPy Generator, an int seed, or None for fresh entropy (a different run
-# every time). A legacy ``np.random.RandomState(n)`` is accepted too: it makes the same picks ``np.random.seed(n)``
-# used to, so a result published from a seeded global generator can still be reproduced exactly.
+# What a randomized step takes as `rng`. Two ways, both supported:
+# - None, the default: NumPy's global random state, as always, so ``np.random.seed(n)`` before the call repeats it.
+# - A generator of its own: a NumPy Generator (``np.random.default_rng(n)``) or just an int seed. Nothing else in the
+#   program can shift it, which makes it the cleaner choice for new code. A legacy ``np.random.RandomState(n)`` is
+#   accepted too, and makes the same picks ``np.random.seed(n)`` does.
 RNG = Union[np.random.Generator, np.random.RandomState, int, None]
 
 
 def make_rng(rng: RNG = None):
-    """The generator `rng` stands for: an int or None becomes ``np.random.default_rng(rng)``; a Generator or a
-    RandomState is used as it is. No randomized step here reads NumPy's global generator."""
-    if rng is None or isinstance(rng, (int, np.integer)):
+    """The generator `rng` stands for: None is NumPy's global random state (the ``np.random`` module, which
+    ``np.random.seed`` controls); an int becomes ``np.random.default_rng(rng)``; a Generator or a RandomState is used
+    as it is."""
+    if rng is None:
+        return np.random
+    if isinstance(rng, (int, np.integer)):
         return np.random.default_rng(rng)
     return rng
 
 
 def _integer(rng, low: int, high: int) -> int:
-    """One integer in [low, high), from a Generator (``integers``) or a RandomState (``randint``)."""
+    """One integer in [low, high), from a Generator (``integers``), or a RandomState or the global state
+    (``randint``)."""
     draw = rng.integers if hasattr(rng, "integers") else rng.randint
     return int(draw(low, high))
 
@@ -54,8 +60,9 @@ def shortcut_smoothing(
         collision_check: Function that returns True if configuration is in collision
         max_iterations: Maximum smoothing iterations
         step_size: Step size for collision checking along shortcuts
-        rng: Where the random waypoint pairs come from: ``np.random.default_rng(seed)`` (or just the seed) for a
-            repeatable result, None for a different one each run. See ``RNG``.
+        rng: Where the random waypoint pairs come from. None (the default) draws from NumPy's global random state,
+            so ``np.random.seed(n)`` beforehand repeats the result; ``np.random.default_rng(n)`` (or just ``n``) gives
+            the call a generator of its own that no other code can shift. See ``RNG``.
 
     Returns:
         Smoothed path with fewer waypoints
@@ -211,8 +218,8 @@ def smooth_path(
         step_size: Step size for collision checking
         joint_limits: Optional ``(lower, upper)`` arrays, e.g.
             ``robot.joint_limits()``; the curve must stay inside them
-        rng: The shortcutting's random generator (see ``shortcut_smoothing``):
-            a seed or ``np.random.default_rng(seed)`` repeats a result
+        rng: The shortcutting's random generator (see ``shortcut_smoothing``): None for NumPy's global
+            state, or a seed or ``np.random.default_rng(seed)`` for one of its own
 
     Returns:
         Smoothed path as numpy array. If the curve hits an obstacle or a limit,
