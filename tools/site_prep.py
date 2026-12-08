@@ -402,10 +402,13 @@ def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
 
 # Videos: the videos site's own list says which chapter has which video. tools/videos.json is a committed copy of it
 # (refreshed by tools/refresh_videos.py; CI's weekly run fails when it is out of date), so a build never needs the
-# network. Each chapter page gets its link here, at build time: no page writes its own.
+# network. `python tools/refresh_videos.py --links` writes each chapter's line into its Markdown, so GitHub shows it
+# too, and a test fails if a line is missing or differs from the list. The build applies the same function, which
+# changes nothing on such a page (and adds the line to an older release's pages, which don't have it).
 VIDEOS = "tools/videos.json"
 VIDEOS_SITE = "https://autonomics-labs.github.io/arm-planning-videos/"
 WATCH = "[Watch the video](" + VIDEOS_SITE + "#{id}): *{title}*, narrated, with captions."
+_WATCH_LINE = re.compile(r"^\[Watch the video\]\(" + re.escape(VIDEOS_SITE) + r"#[^)]*\)[^\n]*$", re.M)
 
 
 def video_pages(root: Path = ROOT) -> dict:
@@ -427,15 +430,31 @@ def video_pages(root: Path = ROOT) -> dict:
 
 
 def link_video(markdown: str, page_src: str, video: dict) -> str:
-    """Put the page's "Watch the video" line first under its "## Run it", or, without one (the capstone), at the end
-    of its "## At a glance"."""
+    """The page with its "Watch the video" line: an existing line is replaced in place; otherwise the line goes first
+    under its "## Run it", or, without one (the capstone), at the end of its "## At a glance"."""
     line = WATCH.format(id=video["id"], title=video["title"])
+    if _WATCH_LINE.search(markdown):
+        return _WATCH_LINE.sub(lambda _: line, markdown, count=1)
     if "\n## Run it\n" in markdown:
         return markdown.replace("\n## Run it\n", f"\n## Run it\n\n{line}\n", 1)
     glance = re.search(r"\n## At a glance\n.*?(?=\n---\n|\n## )", markdown, re.S)
     if glance is None:
         raise ValueError(f"{page_src}: no '## Run it' or '## At a glance' to put its video link under")
     return f"{markdown[:glance.end()]}\n{line}\n{markdown[glance.end():]}"
+
+
+def write_video_links(root: Path = ROOT) -> list:
+    """Write each chapter's "Watch the video" line into its Markdown under docs/, from the copy of the list; return
+    the pages that changed."""
+    changed = []
+    for name, video in video_pages(root).items():
+        page = root / "docs" / name
+        old = page.read_text(encoding="utf-8")
+        new = link_video(old, name, video)
+        if new != old:
+            page.write_text(new, encoding="utf-8")
+            changed.append(name)
+    return changed
 
 
 def _prepare(out: Path, ref: str = "master", root: Path = ROOT) -> Path:

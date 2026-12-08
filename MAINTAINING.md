@@ -88,7 +88,7 @@ test.
 - **Traffic archive** does nothing without the `TRAFFIC_TOKEN` secret, and its log says so.
 - **CI's `videos-list` job** runs only on this schedule. It fails when the videos site's list of videos has changed
   (a new or retitled video) since the course's copy, `tools/videos.json`. Run `python tools/refresh_videos.py`, then
-  commit the file: the next site build links each chapter to its video.
+  commit `tools/videos.json` and the chapter pages it updates (their "Watch the video" lines).
 
 ## 2. Every month: the challenge
 

@@ -231,6 +231,8 @@ Once that clicks, everything else becomes engineering.
 
 ## Run it
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#01-configuration-space): *Configuration space: where obstacles really live*, narrated, with captions.
+
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb) *(the first visit downloads about 55 MB)*
 
 The notebook sweeps a 2-link arm (link lengths 1.0 m and 0.8 m) over a 50 × 50 grid of joint angles and paints

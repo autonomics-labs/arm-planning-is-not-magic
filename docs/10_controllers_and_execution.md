@@ -151,6 +151,8 @@ the robot with a following-error or limit fault.
 
 ## Run it
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#10-controllers-and-execution): *Feedforward, feedback, and the delay no gain fixes*, narrated, with captions.
+
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/10_controllers_and_execution.ipynb) *(the first visit downloads about 55 MB)*
 The companion notebook, [10_controllers_and_execution.ipynb](../notebooks/10_controllers_and_execution.ipynb), takes
 the same controller apart one effect at a time: feedforward vs feedback, waypoint spacing, latency and model mismatch.

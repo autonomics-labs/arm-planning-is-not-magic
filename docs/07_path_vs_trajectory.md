@@ -226,6 +226,8 @@ If the path is bad:
 
 ## Run it
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#07-path-vs-trajectory): *Do more waypoints make the robot slower?*, narrated, with captions.
+
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/07_path_vs_trajectory.ipynb) *(the first visit downloads about 55 MB)*
 
 Notebook 07 times one geometry three ways, shows how constant speed along the path breaks the acceleration limit

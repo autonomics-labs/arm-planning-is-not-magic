@@ -228,7 +228,7 @@ Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sent
 
 Teaching a class? The [teaching guide](docs/teaching_guide.md) has 4- and 10-week syllabi, graded assignments and lab setup.
 
-Prefer watching first? The [course videos](https://autonomics-labs.github.io/arm-planning-videos/) are short narrated clips, with captions and transcripts, one for each chapter and the capstone (CC BY 4.0). Each chapter's page on the course site links its clip.
+Prefer watching first? The [course videos](https://autonomics-labs.github.io/arm-planning-videos/) are short narrated clips, with captions and transcripts, one for each chapter and the capstone (CC BY 4.0). Each chapter's "Run it" links its clip.
 
 > [!NOTE]
 > The IK chapter uses an exact, closed-form UR solver (`URKinematics`, after Hawkins 2013). It inverts the

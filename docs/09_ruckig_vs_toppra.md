@@ -212,6 +212,8 @@ Examples:
 
 ## Run it
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#09-ruckig-vs-toppra): *Where does Ruckig's extra time go?*, narrated, with captions.
+
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/09_ruckig_vs_toppra.ipynb)
 
 *Not in the browser beta: this notebook is about Ruckig, which has no browser build, so use Colab or a local install.*

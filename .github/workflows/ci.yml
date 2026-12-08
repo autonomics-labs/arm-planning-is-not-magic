@@ -177,9 +177,9 @@ jobs:
         run: python tools/export_fixtures.py --check
 
   videos-list:
-    # Weekly only: the course's copy of the videos site's list (tools/videos.json), which the site build links each
-    # chapter's video from, still matches the live one. Never on a pull request, so a new video can't block
-    # unrelated work. To fix: python tools/refresh_videos.py, then commit tools/videos.json.
+    # Weekly only: the course's copy of the videos site's list (tools/videos.json), which each chapter's "Watch the video"
+    # line is written from, still matches the live one. Never on a pull request, so a new video can't block
+    # unrelated work. To fix: python tools/refresh_videos.py, then commit tools/videos.json and the chapters it updates.
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     steps:

@@ -1,8 +1,9 @@
 """Every chapter with a video links to it, from one list, and nothing is embedded (zero third-party requests).
 
-The list is the videos site's own videos.json. tools/videos.json is the course's copy (tools/refresh_videos.py), and
-the site build gives each chapter its link from it (tools/site_prep.py): no page writes its own. These tests read
-only the copy, so they need no network; CI's weekly run checks the copy against the live list."""
+The list is the videos site's own videos.json. tools/videos.json is the course's copy, and each chapter's Markdown
+carries the line `python tools/refresh_videos.py --links` writes from it, so GitHub and the site show the same link.
+These tests fail if a line is missing, differs from the list, or appears where the list has no video. They read only
+the copy, so they need no network; CI's weekly run checks the copy against the live list."""
 
 import importlib.util
 import json
@@ -57,9 +58,14 @@ def test_a_tree_without_the_list_gets_no_links():                # releases befo
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
-def test_no_page_writes_its_own_video_link_or_embeds_one(page):
+def test_each_page_has_exactly_the_video_link_the_list_gives_it_and_embeds_none(page):
     text = page.read_text(encoding="utf-8")
-    assert "[Watch the video](" not in text                      # the build adds it, from the list
+    video = prep.video_pages(ROOT).get(page.name) if page.parent == ROOT / "docs" else None
+    if video is None:
+        assert "[Watch the video](" not in text, f"{page.name}: the list has no video for it"
+    else:
+        assert prep.link_video(text, page.name, video) == text, \
+            f"{page.name}: its video link is missing or differs from {prep.VIDEOS}: run python tools/refresh_videos.py --links"
     assert "silent draft" not in text                            # the videos are narrated (synthetic voice)
     assert not re.search(r"<(?:video|iframe|script|img)\b[^>]*arm-planning-videos", text, re.I)
 
@@ -81,3 +87,19 @@ def test_refresh_writes_the_live_list_and_check_fails_only_when_the_copy_differs
     assert refresh.main(["--check"]) == 1
     assert "out of date" in capsys.readouterr().out
     assert refresh.main(["--bad"]) == 2
+
+
+def test_links_writes_each_line_once_and_then_changes_nothing(tmp_path, monkeypatch, capsys):
+    for name in ("docs", "tools"):
+        (tmp_path / name).mkdir()
+    (tmp_path / prep.VIDEOS).write_bytes((ROOT / prep.VIDEOS).read_bytes())
+    for page in prep.video_pages(ROOT):
+        text = (ROOT / "docs" / page).read_text(encoding="utf-8")
+        stale = re.sub(r"^\[Watch the video\].*\n\n", "", text, flags=re.M) if page < "05" else text.replace(
+            "narrated, with captions.", "narrated.", 1)                       # half missing, half out of date
+        (tmp_path / "docs" / page).write_text(stale, encoding="utf-8")
+    monkeypatch.setattr(refresh, "COPY", tmp_path / prep.VIDEOS)
+    assert refresh.main(["--links"]) == 0
+    assert len(prep.write_video_links(tmp_path)) == 0                       # a second run changes nothing
+    for page in prep.video_pages(ROOT):
+        assert (tmp_path / "docs" / page).read_text(encoding="utf-8") == (ROOT / "docs" / page).read_text(encoding="utf-8")
