@@ -34,8 +34,9 @@ def _top_level(notebook):
     return names
 
 
-def test_every_notebook_is_either_in_the_browser_or_explained():
-    every = {p.stem for p in (REPO / "notebooks").glob("*.ipynb")}
+def test_every_numbered_chapter_notebook_is_in_the_browser_or_explained():
+    # The browser beta is frozen to the numbered course notebooks; optional appendices run locally or in Colab.
+    every = {p.stem for p in (REPO / "notebooks").glob("[0-9][0-9]_*.ipynb")}
     assert set(build_lite.IN_BROWSER) | set(build_lite.NEEDS_INSTALL) == every
     assert not set(build_lite.IN_BROWSER) & set(build_lite.NEEDS_INSTALL)
 
