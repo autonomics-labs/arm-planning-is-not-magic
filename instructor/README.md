@@ -14,7 +14,7 @@ GitHub repositories, `gh`, and the course's own checker. No service needs to sta
 | Feedback for students on every push | `instructor/exercise-checks.yml` (installed by `template`) | [2](#2-students-get-feedback-on-every-push) |
 | A gradebook at the deadline | `instructor/classroom.sh collect` → `tools/grade_class.py` → `grades.csv` | [3](#3-grade-at-the-deadline) |
 | Something to project | `tools/teaching_materials.py deck` (Marp slides, live widgets) | [4](#4-slides) |
-| Something to hand out in the lab | `tools/teaching_materials.py handout` (2-page A4 sheets) | [5](#5-lab-handouts) |
+| Something to hand out in the lab | the release's `-handouts.zip`, or `tools/teaching_materials.py handout` (2-page A4 sheets) | [5](#5-lab-handouts) |
 | A plan for public solutions | grade understanding, not completion | [6](#6-the-answers-are-public-what-to-grade) |
 
 You need `git`, the [GitHub CLI](https://cli.github.com) (`gh auth login`), Python 3.10+, and the course installed
@@ -148,8 +148,14 @@ Write the deck into your own teaching folder and edit it there.
 
 ## 5. Lab handouts
 
+**Ready to print:** every release has them as PDFs, nothing to install:
+[the latest release](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases/latest) → `arm-planning-is-not-magic-<version>-handouts.zip` (lab01.pdf … lab11.pdf, one
+double-sided A4 sheet each; its `HANDOUTS.txt` lists them). Take the release your term is pinned to.
+
+To make them yourself, e.g. after editing a chapter:
+
 ```bash
-python tools/teaching_materials.py handout --all -o handouts/ --pdf     # lab01.pdf … lab10.pdf, 2 A4 pages each
+python tools/teaching_materials.py handout --all -o handouts/ --pdf     # lab01.pdf … lab11.pdf, 2 A4 pages each
 ```
 
 - **Front:** the goals, a two-minute machine check (the exact commands), and every "Break it" experiment as a row:

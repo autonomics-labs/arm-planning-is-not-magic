@@ -261,6 +261,18 @@ def _md(text: str) -> str:
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
 
 
+def _no_install(nn: str) -> str:
+    """Where this chapter's notebook runs without an install: the browser beta (no account) where it can, else Colab."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import build_lite
+
+    if any(nb.startswith(nn) for nb in build_lite.IN_BROWSER):
+        return "<p>No install? Use the chapter's \u201cRun in your browser\u201d badge (no account) or Colab.</p>"
+    if any(nb.startswith(nn) for nb in build_lite.NEEDS_INSTALL):
+        return "<p>No install? Use the chapter's \u201cOpen in Colab\u201d badge (a Google account).</p>"
+    return ""
+
+
 def handout(path: Path) -> str:
     ch, e = chapter(path), html.escape
     nn = ch["nn"]
@@ -273,8 +285,7 @@ def handout(path: Path) -> str:
         + "".join(f"<li>{_md(g)}</li>" for g in ch["goals"]) + "</ul>",
         "<h2>Before you start (2 minutes)</h2><pre>python -m exercises list          # the course is installed\n"
         f"python -m exercises check {nn}      # shows checks waiting: that's expected"
-        + (f"\n{e(ch['run'])}" if ch["run"] else "") + "</pre>"
-        "<p>No install? Each chapter page has an \u201cOpen in Colab\u201d button for its notebook.</p>",
+        + (f"\n{e(ch['run'])}" if ch["run"] else "") + "</pre>" + _no_install(nn),
         "<h2>Predict, then run</h2><p>For each experiment, write your prediction <b>before</b> you run the cell. "
         "A wrong prediction you can explain is worth more than a right guess.</p>",
         "<table><tr><th style='width:34%'>Experiment: what to change</th><th style='width:36%'>My prediction "
@@ -307,6 +318,19 @@ def print_pdf(pages: list) -> None:
         browser.close()
 
 
+def write_handouts(folder: Path, pdf: bool = True) -> list:
+    """Every numbered chapter's handout into ``folder``: lab<NN>.html, and lab<NN>.pdf if ``pdf``. Returns the files,
+    in chapter order (the PDFs when printed). The release attaches the PDFs (tools/release_assets.py)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    pages = [(folder / f"lab{CHAPTER.match(page.name).group(1)}.html", page) for page in chapters()]
+    for out, page in pages:
+        out.write_text(handout(page), encoding="utf-8")
+    if not pdf:
+        return [out for out, _ in pages]
+    print_pdf([(out, out.with_suffix(".pdf")) for out, _ in pages])
+    return [out.with_suffix(".pdf") for out, _ in pages]
+
+
 # --- command line ---------------------------------------------------------------------------------------------------
 
 def chapters() -> list:
@@ -337,18 +361,17 @@ def main(argv=None) -> int:
             sys.stdout.write(text)
         return 0
 
-    pages = chapters() if args.all else [args.chapter] if args.chapter else parser.error("which chapter? (or --all)")
-    targets = []
-    for page in pages:
-        out = args.out / f"lab{CHAPTER.match(page.name).group(1)}.html" if args.all else args.out
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(handout(page), encoding="utf-8")
-        if args.pdf:
-            targets.append((out, out.with_suffix(".pdf") if args.pdf is True or args.all else Path(args.pdf)))
-        print(f"{out}")
-    if targets:
-        print_pdf(targets)
-        print(f"printed {len(targets)} PDF(s)")
+    if args.all:
+        written = write_handouts(args.out, pdf=bool(args.pdf))
+        print("\n".join(map(str, written)))
+        return 0
+    if not args.chapter:
+        parser.error("which chapter? (or --all)")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(handout(args.chapter), encoding="utf-8")
+    print(args.out)
+    if args.pdf:
+        print_pdf([(args.out, args.out.with_suffix(".pdf") if args.pdf is True else Path(args.pdf))])
     return 0
 
 

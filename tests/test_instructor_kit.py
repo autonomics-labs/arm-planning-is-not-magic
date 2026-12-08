@@ -510,3 +510,21 @@ def test_class_seed_grades_a_variant_and_an_older_course_still_grades_without_on
     refused = _classroom(*args, cwd=tmp_path, env={**env, "CLASS_SEED": "007"})
     assert refused.returncode == 2 and "v1.4.0 or later" in refused.stderr
     assert not (out / "alice").exists() and not (out / "bob").exists()      # refused up front: no student was cloned
+
+
+
+def test_each_handout_names_the_no_install_route_its_notebook_has(tmp_path):
+    """The handout's "No install?" line follows build_lite: the browser beta (no account) where the notebook runs
+    there, Colab where it doesn't, nothing for a chapter without a notebook."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import build_lite
+
+    written = materials.write_handouts(tmp_path, pdf=False)
+    assert [p.name for p in written] == [f"lab{p.name[:2]}.html" for p in materials.chapters()]
+    for page in written:
+        text = page.read_text(encoding="utf-8")
+        nn = page.stem[3:]
+        in_browser = any(nb.startswith(nn) for nb in build_lite.IN_BROWSER)
+        colab_only = any(nb.startswith(nn) for nb in build_lite.NEEDS_INSTALL)
+        assert ("Run in your browser" in text) == in_browser, page.name
+        assert ("Open in Colab" in text) == colab_only, page.name

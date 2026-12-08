@@ -42,7 +42,8 @@ closed in August 2026.
 - **Slides:** a Marp deck drafted from any chapter (`tools/teaching_materials.py deck`), with the section text and
   the answers in the speaker notes, and the chapter's live widgets in the HTML version.
 - **Lab handouts:** a printable two-page A4 sheet per chapter. Students write each prediction before running the
-  experiment, then answer the quiz questions on the back. The answers aren't printed.
+  experiment, then answer the quiz questions on the back. The answers aren't printed. Every release has them as
+  PDFs, no install needed: [the latest release](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases/latest) → `-handouts.zip`.
 - **The answers story:** what to grade when the solutions are public (below, and in the kit).
 
 ## The course map
