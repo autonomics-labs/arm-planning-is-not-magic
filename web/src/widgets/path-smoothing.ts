@@ -350,6 +350,9 @@ export class PathSmoothingElement extends Widget {
     this.itersVal.textContent = String(this.shortcutIterations);
     this.progressSlider.value = this.progress.toFixed(2);
     this.progressVal.textContent = this.progress.toFixed(2);
+    // a screen reader speaks the value with its unit, not a bare number
+    this.itersSlider.setAttribute("aria-valuetext", `${this.shortcutIterations} shortcut iterations`);
+    this.progressSlider.setAttribute("aria-valuetext", `${Math.round(this.progress * 100)} percent along the path`);
     this.presetSelect.value = this.presetId;
   }
 

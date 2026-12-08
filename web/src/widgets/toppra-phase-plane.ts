@@ -211,6 +211,9 @@ export class ToppraPhasePlaneElement extends Widget {
     this.between = accelerationBetweenGridpoints(this.path, this.solution);
     this.values.v.textContent = `${this.vMax.toFixed(2)} rad/s`;
     this.values.a.textContent = `${this.aMax.toFixed(1)} rad/s²`;
+    // a screen reader speaks the value with its unit, not a bare number
+    this.sliders.v.setAttribute("aria-valuetext", `v max ${this.vMax.toFixed(2)} radians per second`);
+    this.sliders.a.setAttribute("aria-valuetext", `a max ${this.aMax.toFixed(1)} radians per second squared`);
     const lps = `${LPS_PER_INTERVAL * this.intervals} LPs`;
     if (this.gridValue) this.gridValue.textContent = `${this.intervals} (${lps})`;
     this.gridSlider?.setAttribute("aria-valuetext", `${this.intervals} intervals, ${lps}`);

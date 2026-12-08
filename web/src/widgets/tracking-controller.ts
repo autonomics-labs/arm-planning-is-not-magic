@@ -40,6 +40,11 @@ const SLIDERS = [
   { key: "latency", label: "Latency", ariaLabel: "Latency", min: 0, max: 0.05, step: 0.005 },
 ] as const;
 type Key = (typeof SLIDERS)[number]["key"];
+/** Each slider's name as a screen reader says it, before its value (the visible label is next to the slider). */
+const SPOKEN: Record<Key, string> = {
+  omega: "feedback bandwidth", damping: "damping ratio", modelError: "model error", waypointDt: "a waypoint every",
+  latency: "latency",
+};
 
 const DEMO: TrackingSettings = {
   feedforward: true, modelError: 0.1, waypointDt: 0, latency: 0, omega: DEMO_OMEGA, damping: DEMO_DAMPING,
@@ -187,7 +192,7 @@ export class TrackingControllerElement extends Widget {
     for (const { key } of SLIDERS) {
       const text = formatSetting(key, s[key]);
       this.sliders[key].value = String(s[key]);
-      this.sliders[key].setAttribute("aria-valuetext", text);
+      this.sliders[key].setAttribute("aria-valuetext", `${SPOKEN[key]} ${text}`);   // "damping ratio 1.00", not "1.00"
       this.shown[key].textContent = text;
     }
     const st = this.getState();

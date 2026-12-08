@@ -87,8 +87,11 @@ async (tag) => {
     });
     // WCAG 2.5.8 (#93): every slider at least 24 px tall.
     const sliders = root ? [...root.querySelectorAll('input[type="range"]')].map((s) => s.getBoundingClientRect().height) : [];
+    // WCAG 4.1.2: a slider's value is spoken with words (its unit), not as a bare number like "-0.5516".
+    const unspoken = root ? [...root.querySelectorAll('input[type="range"]')]
+      .filter((s) => !/[A-Za-z]/.test(s.getAttribute("aria-valuetext") || "")).map((s) => s.id || s.getAttribute("aria-label")) : [];
     results.push({ defined: !!customElements.get(tag), shadow: !!root, canvases: canvases.length, drawn,
-                   shortSliders: sliders.filter((h) => h < 24).map((h) => Math.round(h * 10) / 10) });
+                   shortSliders: sliders.filter((h) => h < 24).map((h) => Math.round(h * 10) / 10), unspoken });
   }
   return results;
 }
@@ -257,6 +260,9 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                                           f"{widget['canvases']} canvas(es)")
                         if current and widget.get("shortSliders"):
                             errors.append(f"a11y: <{tag}> #{i} has sliders {widget['shortSliders']} px tall (< 24)")
+                        if current and widget.get("unspoken"):
+                            errors.append(f"a11y: <{tag}> #{i} has sliders with no spoken value and unit "
+                                          f"(aria-valuetext): {widget['unspoken']}")
                 problems += [f"{url}: {e}" for e in errors]
                 page.close()
             if axe:

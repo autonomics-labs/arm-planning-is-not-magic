@@ -242,3 +242,31 @@ describe("target size (#93)", () => {
     expect(text).not.toMatch(/\b(black|white) base\b/);
   });
 });
+
+describe("spoken slider values (persona pre-flight F1)", () => {
+  // A screen reader reads aria-valuetext instead of the raw value: words and a unit ("shoulder angle -0.55 radians"),
+  // never a bare "-0.5516", and it follows the slider as it moves.
+  const TAGS = ["cspace-twin", "edge-tunnel", "path-smoothing", "planner-stepper", "toppra-phase-plane", "jacobian-ellipse",
+                "tracking-controller", "trajectory-scrubber", "ruckig-vs-toppra"];
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 60));   // widgets that redraw on the next frame
+
+  it.each(TAGS)("%s: every slider says its value in words, and keeps saying it as it moves", async (tag) => {
+    document.body.innerHTML = `<${tag}></${tag}>`;
+    await flush();
+    const sliders = [...document.querySelector(tag)!.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type="range"]')]
+      .filter((s) => !s.closest("[hidden]") && !s.hidden);
+    expect(sliders.length).toBeGreaterThan(0);
+    for (const slider of sliders) {
+      const before = slider.getAttribute("aria-valuetext") ?? "";
+      expect(before, `${tag} #${slider.id}`).toMatch(/[A-Za-z]/);
+      const target = Number(slider.value) === Number(slider.max) ? slider.min : slider.max;
+      slider.value = target;
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      slider.dispatchEvent(new Event("change", { bubbles: true }));
+      await flush();
+      const after = slider.getAttribute("aria-valuetext") ?? "";
+      expect(after, `${tag} #${slider.id} after moving to ${target}`).toMatch(/[A-Za-z]/);
+      expect(after, `${tag} #${slider.id} after moving to ${target}`).not.toBe(before);
+    }
+  });
+});

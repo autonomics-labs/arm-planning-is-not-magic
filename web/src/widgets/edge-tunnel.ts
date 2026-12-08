@@ -318,6 +318,9 @@ export class EdgeTunnelElement extends Widget {
     this.radiusSlider.value = this.arm.obstacles[0].r.toFixed(2);
     this.stepVal.textContent = `${this.edgeStep.toFixed(2)} rad (${ev.totalSamples} pts)`;
     this.radiusVal.textContent = `${this.arm.obstacles[0].r.toFixed(2)} m`;
+    // a screen reader speaks the value with its unit, not a bare number
+    this.stepSlider.setAttribute("aria-valuetext", `edge step ${this.edgeStep.toFixed(2)} radians, ${ev.totalSamples} points checked`);
+    this.radiusSlider.setAttribute("aria-valuetext", `wall radius ${this.arm.obstacles[0].r.toFixed(2)} metres`);
     this.orderBtn.textContent = `Order: ${this.order === "sequential" ? "Sequential" : "Bisection"}`;
 
     if (ev.tunnelled) {

@@ -339,6 +339,10 @@ export class CSpaceTwinElement extends Widget {
     this.theta1Val.textContent = `${this.q[0].toFixed(2)} rad`;
     this.theta2Val.textContent = `${this.q[1].toFixed(2)} rad`;
     this.radiusVal.textContent = `${this.arm.obstacles[0].r.toFixed(2)} m`;
+    // a screen reader speaks the value with its unit, not a bare number
+    this.theta1Slider.setAttribute("aria-valuetext", `shoulder angle ${this.q[0].toFixed(2)} radians`);
+    this.theta2Slider.setAttribute("aria-valuetext", `elbow angle ${this.q[1].toFixed(2)} radians`);
+    this.radiusSlider.setAttribute("aria-valuetext", `obstacle radius ${this.arm.obstacles[0].r.toFixed(2)} metres`);
 
     this.statusBadge.textContent = inHit ? "✕ IN C-OBS (COLLISION)" : "● IN C-FREE";
 

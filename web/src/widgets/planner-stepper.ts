@@ -455,8 +455,14 @@ export class PlannerStepperElement extends Widget {
       this.restart();
     };
     for (const id of ["planner", "scene", "step", "bias", "seed"]) this.els[id].addEventListener("change", onConfig);
-    input("step").addEventListener("input", () => (this.els["step-val"].textContent = Number(input("step").value).toFixed(1)));
-    input("bias").addEventListener("input", () => (this.els["bias-val"].textContent = Number(input("bias").value).toFixed(2)));
+    input("step").addEventListener("input", () => {
+      this.els["step-val"].textContent = Number(input("step").value).toFixed(1);
+      this.speakSliders();
+    });
+    input("bias").addEventListener("input", () => {
+      this.els["bias-val"].textContent = Number(input("bias").value).toFixed(2);
+      this.speakSliders();
+    });
     this.els.reseed.addEventListener("click", () => {
       input("seed").value = String(1 + Math.floor(Math.random() * 9999));
       onConfig();
@@ -464,6 +470,7 @@ export class PlannerStepperElement extends Widget {
     input("speed").addEventListener("input", () => {
       this.speed = Number(input("speed").value);
       this.els["speed-val"].textContent = `${this.speed} events/s`;
+      this.speakSliders();
     });
     this.els["step-btn"].addEventListener("click", () => this.advance(1));
     this.els["play-btn"].addEventListener("click", () => (this.playing ? this.stopPlaying() : this.startPlaying()));
@@ -542,6 +549,14 @@ export class PlannerStepperElement extends Widget {
     for (const id of ["counters", "outcome"]) this.els[id]?.setAttribute("aria-live", on ? "polite" : "off");
   }
 
+  /** What a screen reader says for each slider: its live value with the unit, not a bare number. */
+  private speakSliders(): void {
+    const value = (id: string) => Number((this.els[id] as HTMLInputElement).value);
+    this.els.step.setAttribute("aria-valuetext", `step size ${value("step").toFixed(1)} radians`);
+    this.els.bias.setAttribute("aria-valuetext", `goal bias ${Math.round(value("bias") * 100)} percent of samples`);
+    this.els.speed.setAttribute("aria-valuetext", `${value("speed")} events per second`);
+  }
+
   private syncControls(): void {
     const input = (id: string) => this.els[id] as HTMLInputElement;
     (this.els.planner as HTMLSelectElement).value = this.config.planner;
@@ -553,6 +568,7 @@ export class PlannerStepperElement extends Widget {
     this.els["step-val"].textContent = this.config.stepSize.toFixed(1);
     this.els["bias-val"].textContent = this.config.goalBias.toFixed(2);
     this.els["speed-val"].textContent = `${this.speed} events/s`;
+    this.speakSliders();
     // Goal bias only exists in single-tree planners.
     (input("bias") as HTMLInputElement).disabled = this.config.planner === "RRT-Connect" || this.config.planner === "PRM";
     this.els.prompt.innerHTML = `<strong>Predict, then try:</strong> ${this.prompt}`;
