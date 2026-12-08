@@ -17,7 +17,7 @@ are its frame (x red, y green, z blue); the larger ones with a ring are the goal
 tool is from it.
 
 Or optionally inside Docker:
-    docker run --rm -p 8080:8080 -e VISER_HOST=0.0.0.0 arm-planning-is-not-magic:ci \\
+    docker run --rm -p 127.0.0.1:8080:8080 -e VISER_HOST=0.0.0.0 arm-planning-is-not-magic:ci \\
         python3 demos/00_start_here.py
 """
 

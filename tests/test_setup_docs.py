@@ -36,3 +36,13 @@ def test_the_docker_viewer_port_is_the_composes_host_port():
     host, container = re.search(r'"127\.0\.0\.1:(\d+):(\d+)"', compose).groups()
     assert host == container == "8080" and "VISER_HOST=0.0.0.0" in compose   # the URL the demo prints is right
     assert f"http://localhost:{host}" in section("Docker (fallback)")
+
+
+def test_every_docker_run_publishes_the_viewer_on_this_machine_only():
+    """docs/privacy.md: the viewer is on 127.0.0.1. `-p 8080:8080` would publish it on every interface of the host."""
+    files = [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md"), *(ROOT / "demos").glob("*.py"),
+             *(ROOT / "docker").iterdir(), *(ROOT / "notebooks").glob("*.ipynb"), *(ROOT / "instructor").rglob("*.md")]
+    published = [(f.name, p) for f in files if f.is_file() and f.name != "CHANGELOG.md"
+                 for p in re.findall(r"-p\s+(\S*8080\S*)", f.read_text(encoding="utf-8"))]
+    assert published, "no `docker run -p ...8080` found: update this test"
+    assert all(p.startswith("127.0.0.1:") for _, p in published), published

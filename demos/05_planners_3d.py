@@ -23,7 +23,7 @@ Run locally:
 The script prints the viewer's URL (http://localhost:8080) to open in your browser.
 
 Or optionally inside Docker:
-    docker run --rm -p 8080:8080 -e VISER_HOST=0.0.0.0 arm-planning-is-not-magic:ci \\
+    docker run --rm -p 127.0.0.1:8080:8080 -e VISER_HOST=0.0.0.0 arm-planning-is-not-magic:ci \\
         python3 demos/05_planners_3d.py
 """
 
