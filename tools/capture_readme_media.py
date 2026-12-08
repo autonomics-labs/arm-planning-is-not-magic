@@ -381,7 +381,7 @@ def capture_hero(playwright):
     palette.putpalette(palette.getpalette()[:(256 - 8) * 3] + exact)   # 4 paths, 2 inks, white, the goal
     gif = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in images]
     # Two stills of the winner past halfway, every path drawn: with the labels (the README's click target, its
-    # reduced-motion fallback and the site video's poster) and without (chapter 02's viewer fallback, the social card).
+    # reduced-motion fallback and the site video's poster) and without (chapter 02's viewer fallback).
     # Both in the GIF's palette: they look exactly like its frames, at a quarter of the bytes of full color (the home
     # page has a weight budget, tools/site_budget.py).
     winner_frames = [k for k, (_, labels) in enumerate(frames) if labels.get("winner")]
