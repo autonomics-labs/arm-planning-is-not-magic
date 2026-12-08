@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.5.0] - 2026-12-08
+
 A smaller course to maintain, a last chapter that takes the course to a production robot, and a second arm you can bring: the SO-101. Claims a reviewer flagged are now qualified where you read them, and the dependencies' lower bounds are raised to the versions CI tests, which is why this is a minor release. The main path is now chapters 00–10 and 12, about 7 hours.
 
 - **Cut, to keep the course maintainable:**
@@ -31,6 +34,7 @@ A smaller course to maintain, a last chapter that takes the course to a producti
 - **Python versions:** the course is tested on Python 3.10–3.13, and the package now says so. On Python 3.14, which OMPL has no build for yet, `pip install -e ".[all]"` used to fail outright; it now installs everything but OMPL, and the course uses its own NumPy planners there (not tested in CI).
 - **Formulas on a local release build:** building the site from a path with a symbolic link in it (any `/tmp` checkout on macOS) used to leave every formula as raw TeX. It now renders them, and the build fails instead of silently skipping them.
 - **Follow-ups to 1.4.2:** chapter 08's summary and the glossary keep TOPP-RA's "within O(Δ) where a joint turns around" condition (#148); notebooks 07–09 and chapter 08's figure use plain words instead of idioms too (#154); and chapter 02 links a refresher for the transpose (#155).
+
 
 ## [1.4.2] - 2026-12-08
 
