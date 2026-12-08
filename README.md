@@ -337,3 +337,5 @@ If you use this material in teaching or research, please cite it. GitHub's **Cit
 
 The UR5 meshes in `robots/ur5/meshes/` are © Universal Robots (BSD-3-Clause), copied unmodified from their
 official ROS 2 description; see [robots/ur5/meshes/NOTICE](robots/ur5/meshes/NOTICE).
+The SO-101 model in `robots/so101/` is from TheRobotStudio's SO-ARM100 project (Apache-2.0), with fitted collision
+capsules and decimated meshes; see [robots/so101/NOTICE](robots/so101/NOTICE).

@@ -7,8 +7,9 @@ name = "arm-planning-is-not-magic"
 version = "1.4.2"
 description = "A from-first-principles walkthrough of robot arm motion planning"
 readme = "README.md"
-license = "MIT AND BSD-3-Clause"  # the code is MIT; the bundled UR5, UR3e and UR10e meshes are BSD-3-Clause
-license-files = ["LICENSE", "robots/ur5/meshes/LICENSE", "robots/ur3e/meshes/LICENSE", "robots/ur10e/meshes/LICENSE"]
+license = "MIT AND BSD-3-Clause AND Apache-2.0"  # code MIT; UR5/UR3e/UR10e meshes BSD-3-Clause; SO-101 URDF Apache-2.0
+license-files = ["LICENSE", "robots/ur5/meshes/LICENSE", "robots/ur3e/meshes/LICENSE", "robots/ur10e/meshes/LICENSE",
+                 "robots/so101/LICENSE"]
 # No upper bound: a cap makes resolvers refuse or backtrack on newer Pythons, where most of the course works (PyPA
 # advises against caps). The classifiers below are the versions CI tests (its test matrix): 3.10-3.13.
 requires-python = ">=3.10"
@@ -93,6 +94,8 @@ include = ["core*", "planners*", "parameterization*", "visualization*", "demos*"
 # The e-series ship their collision meshes only (display and capsule fitting); see robots/<arm>/meshes/NOTICE.
 "robots.ur3e" = ["*.urdf", "meshes/LICENSE", "meshes/NOTICE", "meshes/collision/*.stl"]
 "robots.ur10e" = ["*.urdf", "meshes/LICENSE", "meshes/NOTICE", "meshes/collision/*.stl"]
+# The SO-101 (#157): its URDF carries the fitted capsules, so its meshes stay in the repository (fitter, tests).
+"robots.so101" = ["*.urdf", "LICENSE", "NOTICE"]
 
 [tool.ruff]
 line-length = 100

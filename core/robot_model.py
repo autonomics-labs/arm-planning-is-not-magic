@@ -129,7 +129,9 @@ ROBOTS = {
 
 # Arms of other shapes (#157): each one's URDF and the link its tool frame is on. The closed-form UR IK doesn't apply
 # to them, and the demos' scenes are built for a UR arm, so they are not in ROBOTS.
-OTHER_ARMS = {}
+OTHER_ARMS = {
+    "so101": (_ROBOTS_DIR / "so101" / "so101.urdf", "gripper_frame_link"),
+}
 
 
 def robot_model(name: str = "ur5", collision_manager=None) -> URDFRobotModel:

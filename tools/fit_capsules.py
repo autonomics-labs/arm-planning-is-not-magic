@@ -45,6 +45,7 @@ MID_SPAN = 0.2                                 # on a long segment, the tube is 
 LONG = 0.2                                     # metres: what counts as a long segment
 GROW_MAX = 0.003                               # step 2: grow a neighbour's end ball by at most 3 mm
 UR5_URDF = Path(__file__).resolve().parents[1] / "robots" / "ur5" / "ur5.urdf"
+SO101_URDF = Path(__file__).resolve().parents[1] / "robots" / "so101" / "so101.urdf"
 
 
 def read_stl(path):
@@ -285,6 +286,9 @@ def main(argv=None):
     parser.add_argument("--write", action="store_true", help="replace the links' <collision> elements in the URDF")
     parser.add_argument("--tip", help="the tool's link, for an arm that isn't UR-shaped (e.g. gripper_frame_link)")
     args = parser.parse_args(argv)
+    if args.write and Path(args.urdf).resolve() == SO101_URDF:
+        parser.error("robots/so101/so101.urdf keeps the capsules fitted against the full upstream meshes; its own meshes "
+                     "are decimated, and refitting them would shrink the capsules (see robots/so101/NOTICE)")
     if args.write and Path(args.urdf).resolve() == UR5_URDF:
         parser.error("robots/ur5/ur5.urdf keeps #86's committed capsules: refitting it would re-baseline every "
                      "number #86 regenerated (see this file's docstring)")
