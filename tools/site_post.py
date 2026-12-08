@@ -256,6 +256,10 @@ def prerender_math(site: Path) -> bool:
     print(run.stdout.strip())
     if run.returncode != 0:
         raise SystemExit(f"site_post: maths that KaTeX can't render:\n{run.stderr.strip()}")
+    if "prerender_math: " not in run.stdout:
+        # It always reports what it rendered. Silence means it didn't run, and dropping KaTeX's JavaScript then would
+        # leave every formula as raw TeX: fail instead.
+        raise SystemExit("site_post: tools/prerender_math.mjs exited without rendering anything or saying why")
     return True
 
 

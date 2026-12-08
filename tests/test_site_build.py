@@ -436,6 +436,30 @@ def test_maths_is_rendered_at_build_time_like_the_browser_did(tmp_path):
     assert run.returncode == 1 and "1 error(s)" in run.stdout
 
 
+def test_maths_is_rendered_when_the_script_is_reached_through_a_symlink(tmp_path):
+    """macOS's /tmp is a link to /private/tmp, and Node names the script by its real path: the run used to see a
+    different path from the one it was given, skip everything and exit 0, leaving a release build with raw TeX."""
+    import subprocess
+    node = _node()
+    (tmp_path / "site").mkdir()
+    page = tmp_path / "site" / "index.html"
+    page.write_text('<span class="arithmatex">\\(x^2\\)</span>', encoding="utf-8")
+    (tmp_path / "tools").symlink_to(TOOLS, target_is_directory=True)
+    linked = tmp_path / "tools" / "prerender_math.mjs"
+    run = subprocess.run([node, str(linked), str(tmp_path / "site")], capture_output=True, text=True)
+    assert run.returncode == 0 and "1 formula(s), 0 error(s)" in run.stdout, (run.stdout, run.stderr)
+    assert 'class="katex"' in page.read_text(encoding="utf-8")
+
+
+def test_site_post_fails_when_the_maths_step_reports_nothing(tmp_path, monkeypatch):
+    """Silence from prerender_math means it didn't run: dropping KaTeX's JavaScript then would leave raw TeX."""
+    import subprocess
+    _node()
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="", stderr=""))
+    with pytest.raises(SystemExit, match="without rendering anything"):
+        post.prerender_math(tmp_path)
+
+
 def test_prerendered_pages_drop_katex_scripts_but_keep_its_stylesheet():
     page = ('<head><link rel="stylesheet" href="../assets/katex/katex.min.css"></head><body>'
             '<span class="arithmatex"><span class="katex">x</span></span>'
