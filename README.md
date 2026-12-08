@@ -18,8 +18,8 @@ or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.co
   space → collision checking → sampling-based planners → path smoothing → time-optimal timing → execution.
 - **What's different:** you build each step from scratch in readable Python, run it and break it, then compare it
   with OMPL, the library MoveIt plans with (and, optionally, with MoveIt 2 itself). A live widget in every chapter from
-  01 to 10, exercises that check themselves, free and open source, with an offline copy (the site and a PDF) in
-  every release since 1.3.0.
+  01 to 10, exercises that check themselves, free and open source, with the course as a PDF in every release since
+  1.3.0.
 - **Can I try it now?** Yes: the link above opens chapter 01, whose widget is ready in under a second. The notebooks
   run in Colab or, with no account, in your browser (beta). The full install takes about a minute
   ([three ways in](#three-ways-in)).
