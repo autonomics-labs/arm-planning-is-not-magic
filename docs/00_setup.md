@@ -49,28 +49,65 @@ pip builds TOPP-RA's small C extension from source, so you need a C compiler (on
 
 ## Windows
 
-OMPL publishes no Windows wheels. Use one of these:
+OMPL publishes no Windows wheels, so on Windows the course runs in Linux. Use one of these:
 
-1. **WSL2 (recommended):** install [WSL2](https://learn.microsoft.com/windows/wsl/install) with Ubuntu, then follow
-   the Linux steps above inside WSL.
-2. **Docker:** see the next section.
+1. **WSL2 (recommended):** Ubuntu inside Windows, below.
+2. **Docker:** see [the next section](#docker-fallback).
+
+### WSL2, step by step
+
+Ubuntu in WSL2 has its own Python. The course doesn't use a Python you installed on Windows, or VS Code's.
+
+1. **In PowerShell, run as administrator** (once), then restart Windows:
+
+    ```powershell
+    wsl --install
+    ```
+
+    It installs WSL2 and Ubuntu ([Microsoft's guide](https://learn.microsoft.com/windows/wsl/install) covers the
+    options).
+
+2. Open **Ubuntu** from the Start menu and create your Linux user name and password when it asks. **Every command
+    from here on runs in that Ubuntu window**, not in PowerShell.
+
+3. **In Ubuntu**, add what Ubuntu leaves out: its Python has no `venv` module, so step 4's `python3 -m venv` would
+    fail with "ensurepip is not available".
+
+    ```bash
+    sudo apt update && sudo apt install -y python3-venv git
+    ```
+
+    On a Windows PC with an ARM processor, add `build-essential python3-dev` to that line: pip builds TOPP-RA from
+    source there.
+
+4. **In Ubuntu**, the [Linux steps above](#install-linux-and-macos), unchanged. Ubuntu 22.04 and 24.04 (Python 3.10
+    and 3.12) both work.
+
+A demo's 3D viewer is a web page: open the URL it prints (`http://127.0.0.1:7000/static/`) in your Windows browser.
+WSL2 forwards it.
 
 ---
 
 ## Docker (fallback)
 
-Use it on macOS older than 15 (OMPL's macOS wheels need 15 or newer) or anywhere else pip finds no
-wheel. The image includes OMPL and Meshcat. From the repo root:
+Use it on Windows without WSL2, on macOS older than 15 (OMPL's macOS wheels need 15 or newer), or anywhere else pip
+finds no wheel. The image includes OMPL and Meshcat. Install [Docker Desktop](https://docs.docker.com/get-docker/)
+(on Linux, Docker Engine), then from the repo root, in any terminal (PowerShell too):
 
 ```bash
 cd docker
-make build   # build the image
-make up      # start the container
-make shell   # open a shell inside it
+docker compose build                    # build the image (once)
+docker compose up -d                    # start the container
+docker compose exec arm-planning bash   # open a shell inside it
 ```
 
-`make demo` runs demos 07_plan_and_time and 05_compare_planners, `make test` runs the test suite, and `make down` stops the container. See
-[docker/README.md](../docker/README.md) for display passthrough and other details.
+In that shell, run everything as without Docker, e.g. `python3 demos/00_start_here.py`. **The 3D viewer:** inside the
+container it listens on port 7000, which is **7001** on your computer. Open http://localhost:7001/static/, not the
+URL the demo prints (that one is the container's). `docker compose down` stops the container.
+
+On Linux and macOS, [`docker/Makefile`](../docker/Makefile) wraps these as `make build`, `make up`, `make shell` and
+`make down`. `make demo` (demos 07_plan_and_time and 05_compare_planners) and `make test` (the test suite) each run in
+a throwaway container. See [docker/README.md](../docker/README.md) for display passthrough and other details.
 
 ---
 
