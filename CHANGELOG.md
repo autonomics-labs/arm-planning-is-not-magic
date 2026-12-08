@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.4.0] - 2026-12-08
+
 See a timing change while you scrub one path, find out what Ruckig's extra time is made of, and check where you stand across the whole course with one command. Instructors can grade on a variant of the checks' random inputs. Chapters 00–10 stay the main course path, and no 1.3 function or class is removed or changed.
 
 - **A new look for the site:** the course site now uses Zensical's modern theme, with a white header, and every page still passes the WCAG 2.2 AA accessibility checks in light and dark.
