@@ -26,3 +26,12 @@ def test_toppra_optimality_is_stated_with_the_theorems_conditions():
     assert "TOPP-RA produces the time-optimal timing **on its grid**" not in flat(doc("08_toppra.md"))
     glossary = doc("glossary.md")
     assert re.search(r"^\| \*\*Zero-inertia point\*\* \|.*\| \[08 TOPP-RA\]\(08_toppra\.md\) \|$", glossary, re.M)
+
+
+# --- #149: appendix A1 says its CHOMP objective is simpler than the paper's ------------------------------------------
+
+def test_a1_says_its_chomp_is_simplified_and_what_the_paper_adds():
+    cost = flat(doc("A1_ceres_and_trajectory_optimization.md").split("## 2. The cost")[1].split("\n## ")[0])
+    assert "**This is a simplified CHOMP.**" in cost
+    assert "workspace arc length" in cost and "projection" in cost and "curvature term" in cost
+    assert "Ratliff et al. 2009, Eq. 4" in cost
