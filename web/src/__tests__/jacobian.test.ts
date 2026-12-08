@@ -6,7 +6,7 @@
 // to about 2e-8 (checked to 1e-7); the singular values, which a rotation can't change, to rounding.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Mat2, UR5_ELBOW_PLANE, dlsJointVelocity, jacobian2, manipulability, velocityEllipse } from "../core/jacobian";
 import type { JacobianEllipseElement } from "../widgets/jacobian-ellipse";
 
@@ -90,6 +90,30 @@ describe("<jacobian-ellipse>", () => {
     expect(el.getState().near).toBe(false);
     vi.advanceTimersByTime(600);
     expect(root.getElementById("announce")!.textContent).toBe("Away from the singularity");
+    vi.useRealTimers();
+  });
+
+  it("says what raising the damping gives up, once the slider settles (#160)", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {   // even when a check fails
+      vi.useRealTimers();
+    });
+    document.body.innerHTML = `<jacobian-ellipse data-q1="0.4" data-q2="0.02" data-lambda="0.05"></jacobian-ellipse>`;
+    const root = document.querySelector("jacobian-ellipse")!.shadowRoot!;
+    const lambda = root.getElementById("lambda-slider") as HTMLInputElement;
+    lambda.value = "0.1";
+    lambda.dispatchEvent(new Event("input"));
+    vi.advanceTimersByTime(600);
+    expect(root.getElementById("announce")!.textContent).toMatch(
+      /^Damping 0\.100 metres: for 0\.1 m\/s straight out, the joints need [\d.]+ rad\/s, and the tool moves at \d+ % of the asked speed\.$/,
+    );
+    const q2 = root.getElementById("q2-slider") as HTMLInputElement;
+    q2.value = "1.5";
+    q2.dispatchEvent(new Event("input"));
+    lambda.value = "0.15";
+    lambda.dispatchEvent(new Event("input"));
+    vi.advanceTimersByTime(600);
+    expect(root.getElementById("announce")!.textContent).toMatch(/^Damping 0\.150 metres: .*; the plain inverse needs [\d.]+ rad\/s\.$/);
     vi.useRealTimers();
   });
 

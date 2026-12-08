@@ -88,7 +88,7 @@ test.
 - **Traffic archive** does nothing without the `TRAFFIC_TOKEN` secret, and its log says so.
 - **CI's `videos-list` job** runs only on this schedule. It fails when the videos site's list of videos has changed
   (a new or retitled video) since the course's copy, `tools/videos.json`. Run `python tools/refresh_videos.py`, then
-  commit the file: the next site build links each chapter to its video.
+  commit `tools/videos.json` and the chapter pages it updates (their "Watch the video" lines).
 
 ## 2. Every month: the challenge
 
@@ -151,8 +151,8 @@ The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#changelog-and-releases).
      disagree.
 2. **Merge.** Nobody pushes to `master` or makes a tag by hand.
 3. **Post-Merge** waits for CI to pass on `master`, then does four things:
-   - builds the sdist and wheel, and the course as a PDF and as an offline site zip;
-   - creates the tag `vX.Y.Z` and a GitHub Release with those four files;
+   - builds the sdist and wheel, the course as a PDF and as an offline site zip, and the lab handouts as a zip;
+   - creates the tag `vX.Y.Z` and a GitHub Release with those five files;
    - uses the changelog section as the release notes;
    - starts the **Docs site** workflow on `master`, so the site rebuilds with the new tag.
 
@@ -162,7 +162,7 @@ The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#changelog-and-releases).
 V=X.Y.Z; SITE=https://autonomics-labs.github.io/arm-planning-is-not-magic
 gh run list --workflow post-merge.yml --limit 1          # success
 gh run list --workflow pages.yml --limit 2               # the workflow_dispatch run after it: success
-gh release view "v$V" --json assets -q '.assets[].name'  # sdist, wheel, -$V.pdf and -$V-site.zip
+gh release view "v$V" --json assets -q '.assets[].name'  # sdist, wheel, -$V.pdf, -$V-site.zip, -$V-handouts.zip
 curl -s "$SITE/versions.json"                            # "v1 (X.Y.Z)" (for 1.x), aliases ["latest"]
 curl -s "$SITE/latest/00_setup/" | grep -c "v1/00_setup/" # not 0: /latest/<page>/ redirects to the release
 ```

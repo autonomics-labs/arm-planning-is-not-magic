@@ -162,13 +162,49 @@ def _git(*args, cwd, date=None):
 def _course_release(base: Path, tag: str = "v9.9.9") -> Path:
     """A local course repository with `tag`, which classroom.sh clones (COURSE_CLONE) as it would the real one."""
     repo = base / "course-release"
-    shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(
-        ".git", "node_modules", "site", "build", "docs", "notebooks", "web", "__pycache__", ".pytest_cache", "*.egg-info"))
+    # The files git tracks, as classroom.sh's clone of a release has them. Never the whole checkout: its caches change
+    # while the suite runs, and in CI the container step before this one leaves a .hypothesis/ the runner can't read.
+    skip = {"docs", "notebooks", "web"}                 # not needed to grade, and most of the bytes
+    listing = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True)
+    if listing.returncode == 0:
+        for rel in listing.stdout.decode().split("\0"):
+            src = ROOT / rel
+            if rel and rel.split("/")[0] not in skip and src.is_file() and not src.is_symlink():
+                (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, repo / rel)
+    else:                                               # not a git checkout (an sdist): copy it, without the caches
+        shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(*skip, ".git", "node_modules", "site", "build",
+                                                                  "*.egg-info", ".cache", *grade_class.CACHES))
     _git("init", "-q", "-b", "main", cwd=repo)
     _git("add", ".", cwd=repo)
     _git("commit", "-qm", "release", cwd=repo)
     _git("tag", tag, cwd=repo)
     return repo
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+def test_the_grader_copies_only_the_course_files_git_tracks(tmp_path):
+    """--course can be a teacher's checkout: a cache in it (unreadable, if another user made it) mustn't stop grading,
+    and an untracked file mustn't reach the students' folders."""
+    course = tmp_path / "course"
+    (course / "exercises" / "checks").mkdir(parents=True)
+    (course / "exercises" / "ch01_configuration_space.py").write_text("x = 1\n")
+    (course / "exercises" / "checks" / "test_ch01.py").write_text("def test_x():\n    pass\n")
+    (course / "pyproject.toml").write_text("[tool.pytest.ini_options]\n")
+    _git("init", "-q", "-b", "main", cwd=course)
+    _git("add", ".", cwd=course)
+    _git("commit", "-qm", "course", cwd=course)
+    cache = course / "exercises" / ".hypothesis" / "constants"
+    cache.mkdir(parents=True)
+    (cache / "abc").write_text("cache")
+    (course / "exercises" / "my_notes_answers.py").write_text("ANSWER = 42\n")
+    cache.chmod(0o000)
+    try:
+        folder = grade_class.work_folder(course, None, tmp_path / "work")
+    finally:
+        cache.chmod(0o755)
+    copied = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+    assert copied == ["exercises/ch01_configuration_space.py", "exercises/checks/test_ch01.py", "pyproject.toml"]
 
 
 def _classroom(*args, cwd, env, timeout=280):
@@ -394,6 +430,22 @@ def test_deck_wraps_widgets_in_generic_frame():
     assert ":is(" not in rendered
 
 
+def test_a_deck_written_anywhere_finds_its_figures_and_the_versioned_widgets(tmp_path, monkeypatch):
+    """#143: the bundle moved to /v<major>/ with the versioned site, and figures resolve from wherever -o writes."""
+    major = re.search(r'^version = "(\d+)\.', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
+    page = ROOT / "docs" / "05_sampling_based_planning.md"
+    monkeypatch.chdir(tmp_path)
+    for out in (tmp_path / "decks" / "05.md", Path("sibling") / "deep" / "05.md"):
+        assert materials.main(["deck", str(page), "-o", str(out)]) == 0
+        deck = out.read_text(encoding="utf-8")
+        src = re.search(r'<script type="module" src="([^"]+)"', deck).group(1)
+        assert src == f"https://autonomics-labs.github.io/arm-planning-is-not-magic/v{major}/assets/widgets/widgets.js"
+        figures = re.findall(r'src="([^"]+/figures/[^"]+\.png)"', deck)
+        assert figures and all((out.parent / f).resolve().is_file() for f in figures), figures
+    assert materials.main(["deck", str(page), "-o", "x.md", "--assets", "../course/docs"]) == 0   # still overridable
+    assert 'src="../course/docs/figures/' in Path("x.md").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("page", materials.chapters(), ids=lambda p: p.name[:2])
 def test_every_chapter_parses_into_a_deck_and_a_handout_without_answers(page):
     text = page.read_text(encoding="utf-8")
@@ -510,3 +562,21 @@ def test_class_seed_grades_a_variant_and_an_older_course_still_grades_without_on
     refused = _classroom(*args, cwd=tmp_path, env={**env, "CLASS_SEED": "007"})
     assert refused.returncode == 2 and "v1.4.0 or later" in refused.stderr
     assert not (out / "alice").exists() and not (out / "bob").exists()      # refused up front: no student was cloned
+
+
+
+def test_each_handout_names_the_no_install_route_its_notebook_has(tmp_path):
+    """The handout's "No install?" line follows build_lite: the browser beta (no account) where the notebook runs
+    there, Colab where it doesn't, nothing for a chapter without a notebook."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import build_lite
+
+    written = materials.write_handouts(tmp_path, pdf=False)
+    assert [p.name for p in written] == [f"lab{p.name[:2]}.html" for p in materials.chapters()]
+    for page in written:
+        text = page.read_text(encoding="utf-8")
+        nn = page.stem[3:]
+        in_browser = any(nb.startswith(nn) for nb in build_lite.IN_BROWSER)
+        colab_only = any(nb.startswith(nn) for nb in build_lite.NEEDS_INSTALL)
+        assert ("Run in your browser" in text) == in_browser, page.name
+        assert ("Open in Colab" in text) == colab_only, page.name

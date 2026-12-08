@@ -357,6 +357,34 @@ Entries are learners' code, so they never run on your machine directly.
    fewest-checks count is HELD when the entry touches the scorer or the collision checker: read that entry before it
    ranks on fewest-checks.
 
+## How to Add a Robot (UR family)
+
+The course loads Universal Robots arms: `URDFRobotModel` reads a chain from `base_link` to `ee_link` of six revolute
+joints, in the UR5's link frames and joint names, which the closed-form IK (chapter 03) relies on. Any UR arm fits,
+e.g. a UR16e; an arm of another shape doesn't yet (a 7-DOF arm, or a desktop arm with its own link names). The UR3e
+and UR10e were added this way: copy one of them.
+
+1. **The URDF:** `robots/<name>/<name>.urdf`, from a copy of `robots/ur10e/ur10e.urdf` (or `ur3e`). Change the
+   `<robot name>`, the joint origins to Universal Robots' DH values for your arm (`config/<name>/default_kinematics.yaml`
+   in [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description)), the
+   limits to its `joint_limits.yaml`, and the meshes' `<visual><origin>` to its `visual_parameters.yaml`. Say where
+   each number came from in the header comment, as the UR10e's does.
+2. **The meshes:** copy UR's collision STLs to `robots/<name>/meshes/collision/`, with that repository's `LICENSE` and
+   a `NOTICE` giving the release, the commit and the paths (copy `robots/ur10e/meshes/NOTICE`). Leave the visual DAE
+   meshes out: about 10 MB each.
+3. **The capsules:** `python tools/fit_capsules.py robots/<name>/<name>.urdf --write` fits the collision capsules
+   around those meshes and writes them into the URDF.
+4. **The registry:** add `"<name>": _ROBOTS_DIR / "<name>" / "<name>.urdf"` to `ROBOTS` in `core/robot_model.py`, and
+   an empty `robots/<name>/__init__.py`. In `pyproject.toml`, add `"robots.<name>"` to the package data and its
+   `meshes/LICENSE` to `license-files`, as for `ur10e`.
+5. **Run it:** `python demos/00_start_here.py --headless --robot <name>` and `python demos/07_plan_and_time.py
+   --headless --robot <name>`. Both scale their scene to the arm's reach on their own (demo 00's `fit_scale`); demo
+   00 stops with a clear error if no scale near its reach keeps its task.
+6. **Test it:** `pytest tests/test_more_robots.py tests/test_fit_capsules.py tests/test_ur5_meshes.py` picks the new
+   entry up: every mesh point inside the capsules, the capsules as the tool fits them, demo 00's task at its scale,
+   and the package data and licence. To check its FK against UR's DH table too, add your arm's DH values
+   to `UR_DH` (and its upstream frames to `UPSTREAM`) in `tests/test_more_robots.py`, and its name to `E_SERIES`.
+
 ## How to Add a New Planner
 
 1. Add one entry mapping a display name to the OMPL class in `PLANNERS` in `planners/ompl.py`.
@@ -438,6 +466,7 @@ chapters, appendices and notebook outputs, using the same local figures and KaTe
 static figures, answers expand, and page links point to the published site's `/latest/` pages. No PDF plugin or TeX install is needed.
 For a versioned build, pass `site/v1` and `--site-url https://autonomics-labs.github.io/arm-planning-is-not-magic/v1/`;
 `release_assets.py` does that itself: a release's PDF links to `/v<major>/`, a dev build's to `/dev/`.
-Each GitHub Release carries this PDF and the site as a zip to read offline (`arm-planning-is-not-magic-<version>.pdf`
-and `-site.zip`). Post-Merge builds them with `python tools/release_assets.py site --version <version>`, from a site
+Each GitHub Release carries this PDF, the site as a zip to read offline and the lab handouts to print
+(`arm-planning-is-not-magic-<version>.pdf`, `-site.zip` and `-handouts.zip`, printed by `tools/teaching_materials.py`
+from the same commit). Post-Merge builds them with `python tools/release_assets.py site --version <version>`, from a site
 prepared with `python tools/site_prep.py --ref v<version>`, and the Pages job builds them from `site/dev` on every PR.

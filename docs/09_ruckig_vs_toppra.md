@@ -80,7 +80,8 @@ This is a **local, online problem**.
 TOPP-RA:
 
 * Limits velocity and acceleration only
-* Acceleration is piecewise constant, often switching straight between +a_max and -a_max, so jerk is **unbounded**.
+* The **path** acceleration s̈ is piecewise constant (constant on each grid interval) and often switches straight
+  between its bounds, so joint acceleration jumps and jerk is **unbounded**.
   The `peak |jerk|` column of demo 09 only measures the sample spacing: double the samples and it roughly doubles.
 
 Ruckig:
@@ -211,6 +212,8 @@ Examples:
 
 ## Run it
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#09-ruckig-vs-toppra): *Where does Ruckig's extra time go?*, narrated, with captions.
+
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/09_ruckig_vs_toppra.ipynb)
 
 *Not in the browser beta: this notebook is about Ruckig, which has no browser build, so use Colab or a local install.*
@@ -230,7 +233,7 @@ Ruckig                      2.61 s      1.69          5.3
 > **Break it.** Ruckig is 0.94 s slower than TOPP-RA with the same stop. Is that the jerk limit, or something else?
 >
 > 1. **Change:** make jerk nearly free. **Predict:** how close does Ruckig get to "TOPP-RA, stop at q_mid"? **Then run:** `python demos/09_toppra_vs_ruckig.py --j-max 1000` **You should see:** Ruckig drop to `1.67 s`, exactly TOPP-RA's time with the same stop. The whole gap was the jerk limit; the rest of the gap to `1.20 s` is the stop itself.
-> 2. **Change:** a very gentle jerk limit. **Predict:** will Ruckig still reach `a_max = 2`? **Then run:** `python demos/09_toppra_vs_ruckig.py --j-max 1` **You should see:** `4.46 s`, and a peak acceleration of only `0.58`. The segments are too short for the acceleration to finish ramping up to the limit, so `a_max` never binds.
+> 2. **Change:** a very gentle jerk limit. **Predict:** will Ruckig still reach `a_max = 2`? **Then run:** `python demos/09_toppra_vs_ruckig.py --j-max 1` **You should see:** `4.46 s`, and a peak acceleration of only `0.58`. The segments are too short for the acceleration to finish ramping up to the limit, so `a_max` is never reached.
 
 ## Check yourself
 
@@ -274,11 +277,11 @@ Answer each question in your head first, then open it.
 
 1. **What makes Ruckig "online".** Section 6 says Ruckig recomputes in microseconds. Identify the specific algorithmic property that makes this possible — it uses analytic polynomial profiles rather than iterative optimization. Write a one-paragraph explanation of why an analytic solution is possible for the single-axis, jerk-bounded minimum-time problem, and why TOPP-RA cannot offer the same.
 
-2. **Compare durations.** Both parameterizers in this repo accept the same path format. Write a function `compare_parameterizers(path, v_max, a_max, j_max)` (Ruckig also needs the jerk limit: `RuckigTimeParameterizer(v_max, a_max, j_max)`) that runs both `ToppraTimeParameterizer` and the Ruckig-based parameterizer on the same path and returns a dict with both durations and the percentage difference. Run it on the output of `demos/07_plan_and_time.py`. Which is faster, and by how much? Note that this repo's Ruckig wrapper stops at every waypoint, while TOPP-RA by default times the path as one curve. For an apples-to-apples comparison, also run TOPP-RA with `mode="stop_at_waypoints"`. How much of the difference comes from the algorithm, and how much from the stops?
+2. **Compare durations.** Both parameterizers in this repo accept the same path format. Write a function `compare_parameterizers(path, v_max, a_max, j_max)` (Ruckig also needs the jerk limit: `RuckigTimeParameterizer(v_max, a_max, j_max)`) that runs both `ToppraTimeParameterizer` and the Ruckig-based parameterizer on the same path and returns a dict with both durations and the percentage difference. Run it on the output of `demos/07_plan_and_time.py`. Which is faster, and by how much? Note that this repo's Ruckig wrapper stops at every waypoint, while TOPP-RA by default times the path as one curve. For a fair comparison, with the same stops, also run TOPP-RA with `mode="stop_at_waypoints"`. How much of the difference comes from the algorithm, and how much from the stops?
 
 3. **Mid-motion replanning.** A robot is already moving at joint velocity `v_current` (and some acceleration) when a new goal arrives. Ruckig takes the full current state `(q, q̇, q̈)` and any target state. TOPP-RA can start from a moving state too (`compute_trajectory(sd_start, sd_end)` accepts a non-zero start path speed), but only along a path that is fixed in advance, only if the current velocity points along that path's tangent (q̇ = q'(0)·ṡ₀), and without any say over the current acceleration. Explain which of these breaks when a new goal arrives mid-motion, and what you would have to compute first (a new path that starts tangent to the current velocity) before TOPP-RA could help.
 
-4. **Jerk profiles.** Run `demos/09_toppra_vs_ruckig.py` and plot the jerk (third derivative of joint position) for both parameterizers. TOPP-RA does not explicitly bound jerk. Ruckig does. Describe what the jerk profiles look like for each, and explain why jerk matters for the physical hardware (gearboxes, vibration, torque ripple).
+4. **Jerk profiles.** Run `demos/09_toppra_vs_ruckig.py` and plot the jerk (third derivative of joint position) for both parameterizers. TOPP-RA does not explicitly bound jerk. Ruckig does. Describe what the jerk profiles look like for each, and explain why jerk matters for the physical hardware (gearbox wear and vibration).
 
 ---
 

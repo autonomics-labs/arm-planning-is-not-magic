@@ -63,6 +63,12 @@ $$c(d) = \begin{cases} 0 & d \ge \varepsilon \quad \text{(far enough: free)} \\
 
 The weight $\lambda$ (10 here) says how much clearance is worth against length.
 
+**This is a simplified CHOMP.** The paper's obstacle term weights each point's cost by how fast that point moves
+through the room (an integral over its workspace arc length), so that rushing through a costly region isn't cheaper.
+That weighting adds two terms to the gradient: a projection that keeps only the push across the point's motion, and a
+curvature term (Ratliff et al. 2009, Eq. 4). Summing the cost at each waypoint, as here, keeps the gradient to chapter
+02's Jacobian (section 3), and the result is still checked at a fine resolution (section 4).
+
 ---
 
 ## 3. The gradient is chapter 02's Jacobian

@@ -9,7 +9,11 @@
 - You will trace how `URDFKinematics` composes $4 \times 4$ homogeneous transforms along `robots/ur5/ur5.urdf` into link poses and 9-point collision skeletons.
 - You will build the $6 \times 6$ geometric Jacobian $J(q)$ in 10 lines of NumPy and measure Yoshikawa manipulability $w(q)$.
 - You will predict where wrist, elbow, and shoulder singularities occur and why Damped Least Squares prevents joint-velocity blow-up.
-- **Time:** ~25 min reading + ~20 min notebook. **Prerequisites:** [01 Configuration Space](01_configuration_space.md).
+- **Time:** ~25 min reading + ~20 min notebook. **Prerequisites:** [01 Configuration Space](01_configuration_space.md),
+  plus matrix multiplication, the transpose and the cross product. To refresh them, see 3Blue1Brown's *Essence of
+  linear algebra* lessons on [matrix multiplication](https://www.3blue1brown.com/lessons/matrix-multiplication), [inverse matrices](https://www.3blue1brown.com/lessons/inverse-matrices)
+  and [cross products](https://www.3blue1brown.com/lessons/cross-products). The [glossary](glossary.md) gives the transpose, the cross product, rank,
+  singular values and the condition number in one line each.
 
 In [Chapter 1](01_configuration_space.md), forward kinematics was a black box $f : \mathcal{C} \rightarrow \mathcal{W}$. Here we open that box, inspect the exact `robots/ur5/ur5.urdf` chain used throughout this repository, and differentiate it into the **geometric Jacobian** so we can measure manipulability and see why robot arms lose degrees of freedom at singularities.
 
@@ -53,14 +57,18 @@ Notice that $T_{A,B}$ rotates $p_{B,C}$ into frame $A$ before adding $p_{A,B}$. 
 In URDF files, every joint defines two things:
 
 1. A static `<origin xyz="..." rpy="..."/>` transform from parent link to joint frame. URDF's `rpy` (roll, pitch, yaw) are **fixed-axis** angles: rotate about the fixed $x$ by roll, then the fixed $y$ by pitch, then the fixed $z$ by yaw (extrinsic X-Y-Z, which is the same rotation as intrinsic Z-Y'-X''). As a matrix, $R = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})$ (`_rpy_to_matrix` in `core/kinematics/urdf_kinematics.py`):
-   $$
-   R(\text{roll}, \text{pitch}, \text{yaw}) = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})
-   $$
+
+    $$
+    R(\text{roll}, \text{pitch}, \text{yaw}) = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})
+    $$
+
 2. A revolute `<axis xyz="..."/>` unit vector $\hat{a}$ about which joint $i$ rotates by angle $q_i$, using **Rodrigues' rotation formula** (`_axis_rotation`):
-   $$
-   R(\hat{a}, q_i) = I + \sin(q_i)\,[\hat{a}]_\times + (1 - \cos q_i)\,(\hat{a}\hat{a}^T - I)
-   $$
-   where $[\hat{a}]_\times v = \hat{a} \times v$.
+
+    $$
+    R(\hat{a}, q_i) = I + \sin(q_i)\,[\hat{a}]_\times + (1 - \cos q_i)\,(\hat{a}\hat{a}^T - I)
+    $$
+
+    where $[\hat{a}]_\times v = \hat{a} \times v$.
 
 Combining the static origin with the joint rotation gives the single-joint transform:
 
@@ -178,9 +186,11 @@ $$
 * The columns $u_k$ of $U$ are the principal directions of the ellipsoid in task space.
 * The singular values $\sigma_k$ are the semi-axis lengths: how much end-effector speed you get per unit joint speed along $u_k$.
 * **Yoshikawa's manipulability index** (Yoshikawa 1985) is proportional to the ellipsoid's volume (the volume is $\frac{\pi^3}{6}\prod_k \sigma_k$):
-  $$
-  w(q) = \sqrt{\det\bigl(J(q)\,J(q)^T\bigr)} = \prod_{k=1}^{6} \sigma_k
-  $$
+
+    $$
+    w(q) = \sqrt{\det\bigl(J(q)\,J(q)^T\bigr)} = \prod_{k=1}^{6} \sigma_k
+    $$
+
 * **Condition number** $\kappa(J) = \sigma_1 / \sigma_6$ measures how lopsided the ellipsoid is ($\kappa = 1$ means equally nimble in every direction; $\kappa \to \infty$ means nearly stuck).
 
 > **Honest caveat on units:** $J$ stacks linear velocity ($\text{m/s}$) above angular velocity ($\text{rad/s}$), so $\sigma_k$ and $w(q)$ depend on your choice of length unit (meters vs millimeters). In practice, people often inspect the translational $3 \times 6$ block $J_v$ and rotational $3 \times 6$ block $J_\omega$ separately, or scale lengths by a characteristic arm reach ($\sim 0.8\text{ m}$). Zero singular values, however, are unit-independent: rank loss is purely geometric.
@@ -241,6 +251,8 @@ You now have both directions of local kinematics:
 Next, we ask the global inverse question: given a target pose $T_{\text{target}}$, how do we find **all** joint configurations $q$ that reach it—and why is even exact IK still not motion planning?
 
 ## Run it
+
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#02-forward-kinematics): *The Jacobian: what the elbow singularity costs*, narrated, with captions.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/02_forward_kinematics.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/02_forward_kinematics.ipynb) *(the first visit downloads about 55 MB)*
 

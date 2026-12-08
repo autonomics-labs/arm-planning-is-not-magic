@@ -68,8 +68,10 @@ it, then only visits neighbouring boxes that *could* hold something closer than 
 * In low dimensions a query visits a handful of boxes, roughly log n work instead of n.
 * In high dimensions almost every box is "close enough" to visit, and the k-d tree degrades to brute force with
   extra bookkeeping. The rule of thumb is that it pays off while n is much larger than 2^d.
-* It splits on coordinates, so it assumes plain Euclidean distance on those coordinates. A joint that wraps
-  around (+179° is next to −179°) or a weighted joint metric breaks that assumption.
+* It splits on coordinates, so a plain k-d tree assumes Euclidean distance on them. A joint that wraps around
+  (+179° is next to −179°) needs a periodic tree: SciPy's `cKDTree(angles % (2 * np.pi), boxsize=2 * np.pi)`. A
+  weighted joint metric needs each coordinate scaled by the square root of its weight first. A general metric, one
+  that only exists as `distance(a, b)` (poses, mixed state spaces), needs a structure like GNAT.
 * The common implementations, such as SciPy's `cKDTree`, are built once for a fixed set of points. A planner's
   tree grows by one node per iteration, and rebuilding after every node costs more than brute force.
 
@@ -105,7 +107,7 @@ including a plain linear search.
 * For small trees (hundreds of nodes) brute force wins: no structure to build or maintain.
 * For big trees in a handful of dimensions a spatial index wins by orders of magnitude, but only if it can grow
   with the tree.
-* For general state spaces (wrapped angles, poses) you need a structure that only uses the distance function.
+* For general state spaces (poses, mixed spaces) you need a structure that only uses the distance function.
   That is why OMPL defaults to GNAT.
 
 ---
@@ -275,7 +277,8 @@ Answer each question in your head first, then open it.
 3. **When coordinates lie.** A continuous joint at +3.1 rad is 0.08 rad from one at −3.1 rad. Build a k-d tree on
    raw angles for the points `[-3.1]` and `[2.0]` and query `[3.1]`: which point does it return, and which is
    really closer? Explain why a GNAT, which only calls `distance(a, b)`, gets this right if you give it a
-   wrap-around distance, and why a k-d tree cannot.
+   wrap-around distance, and why a *plain* k-d tree cannot. Then build it with `boxsize=2 * np.pi` on the angles
+   taken modulo 2π: what changes?
 
 ---
 

@@ -22,5 +22,8 @@ repos:
         name: optimize images (lossless)
         entry: python tools/optimize_images.py
         language: python
-        additional_dependencies: ["pyoxipng==9.1.1", "pillow==13.0.0"]
+        # Pillow 13 needs Python 3.11+, and contributors may use 3.10 (CONTRIBUTING): pre-commit builds every hook's
+        # environment before running any, so without the 3.10 pin no hook runs there at all.
+        additional_dependencies: ["pyoxipng==9.1.1", "pillow==13.0.0; python_version >= '3.11'",
+                                  "pillow==12.3.0; python_version < '3.11'"]
         files: \.(png|ipynb)$

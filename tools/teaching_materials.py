@@ -18,6 +18,7 @@ printed: they are in the chapter and the deck's notes) and the exercises. --pdf 
 
 import argparse
 import html
+import os
 import re
 import sys
 from pathlib import Path
@@ -26,7 +27,18 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 CHAPTER = re.compile(r"(\d\d)_[a-z0-9_]+\.md")
 SITE = "https://autonomics-labs.github.io/arm-planning-is-not-magic"
-WIDGETS = f"{SITE}/assets/widgets/widgets.js"
+
+
+def _major() -> str:
+    """This checkout's major version ("1" for 1.4.1), from pyproject.toml."""
+    found = re.search(r'^version = "(\d+)\.', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)
+    return found.group(1) if found else "1"
+
+
+# The site is versioned: the bundle lives in the release's major version folder (/v1/ for 1.x, which keeps serving
+# 1.x after 2.0 ships, as tools/release_assets.py's site_url says). /latest/ only redirects pages, and the
+# unversioned path is a 404 (#143).
+WIDGETS = f"{SITE}/v{_major()}/assets/widgets/widgets.js"
 SKIP = {"Run it", "Check yourself", "What Comes Next", "At a glance", "Further reading"}
 NOTE_MAX = 1800
 
@@ -192,6 +204,15 @@ def _section_slide(title: str, body: str, assets: str) -> str:
     return "\n".join(out) + _notes(" ".join(t for k, t in bs if k in ("p", "li")))
 
 
+def assets_for(out: Path | None) -> str:
+    """The docs folder (for figures) as a deck at `out` links it: relative to the deck's folder, wherever that is.
+    With no `out` (the deck is printed), relative to the current folder."""
+    try:
+        return Path(os.path.relpath(DOCS, (out.parent if out else Path()).resolve())).as_posix()
+    except ValueError:      # on Windows, a deck on another drive: no relative path there
+        return DOCS.as_posix()
+
+
 def deck(path: Path, assets: str = "../../docs", widgets: str = WIDGETS) -> str:
     ch = chapter(path)
     out = [
@@ -261,6 +282,18 @@ def _md(text: str) -> str:
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
 
 
+def _no_install(nn: str) -> str:
+    """Where this chapter's notebook runs without an install: the browser beta (no account) where it can, else Colab."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import build_lite
+
+    if any(nb.startswith(nn) for nb in build_lite.IN_BROWSER):
+        return "<p>No install? Use the chapter's \u201cRun in your browser\u201d badge (no account) or Colab.</p>"
+    if any(nb.startswith(nn) for nb in build_lite.NEEDS_INSTALL):
+        return "<p>No install? Use the chapter's \u201cOpen in Colab\u201d badge (a Google account).</p>"
+    return ""
+
+
 def handout(path: Path) -> str:
     ch, e = chapter(path), html.escape
     nn = ch["nn"]
@@ -273,8 +306,7 @@ def handout(path: Path) -> str:
         + "".join(f"<li>{_md(g)}</li>" for g in ch["goals"]) + "</ul>",
         "<h2>Before you start (2 minutes)</h2><pre>python -m exercises list          # the course is installed\n"
         f"python -m exercises check {nn}      # shows checks waiting: that's expected"
-        + (f"\n{e(ch['run'])}" if ch["run"] else "") + "</pre>"
-        "<p>No install? Each chapter page has an \u201cOpen in Colab\u201d button for its notebook.</p>",
+        + (f"\n{e(ch['run'])}" if ch["run"] else "") + "</pre>" + _no_install(nn),
         "<h2>Predict, then run</h2><p>For each experiment, write your prediction <b>before</b> you run the cell. "
         "A wrong prediction you can explain is worth more than a right guess.</p>",
         "<table><tr><th style='width:34%'>Experiment: what to change</th><th style='width:36%'>My prediction "
@@ -307,6 +339,19 @@ def print_pdf(pages: list) -> None:
         browser.close()
 
 
+def write_handouts(folder: Path, pdf: bool = True) -> list:
+    """Every numbered chapter's handout into ``folder``: lab<NN>.html, and lab<NN>.pdf if ``pdf``. Returns the files,
+    in chapter order (the PDFs when printed). The release attaches the PDFs (tools/release_assets.py)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    pages = [(folder / f"lab{CHAPTER.match(page.name).group(1)}.html", page) for page in chapters()]
+    for out, page in pages:
+        out.write_text(handout(page), encoding="utf-8")
+    if not pdf:
+        return [out for out, _ in pages]
+    print_pdf([(out, out.with_suffix(".pdf")) for out, _ in pages])
+    return [out.with_suffix(".pdf") for out, _ in pages]
+
+
 # --- command line ---------------------------------------------------------------------------------------------------
 
 def chapters() -> list:
@@ -319,7 +364,7 @@ def main(argv=None) -> int:
     d = sub.add_parser("deck", help="draft a Marp slide deck")
     d.add_argument("chapter", type=Path)
     d.add_argument("-o", "--out", type=Path, help="default: print it")
-    d.add_argument("--assets", default="../../docs", help="the docs folder, relative to the deck (for figures)")
+    d.add_argument("--assets", help="the docs folder, relative to the deck (for figures); default: found from -o")
     d.add_argument("--widgets", default=WIDGETS, help="the widgets bundle URL ('' for none)")
     h = sub.add_parser("handout", help="a printable lab handout (HTML, optionally PDF)")
     h.add_argument("chapter", type=Path, nargs="?")
@@ -329,7 +374,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     if args.what == "deck":
-        text = deck(args.chapter, args.assets, args.widgets)
+        text = deck(args.chapter, args.assets if args.assets is not None else assets_for(args.out), args.widgets)
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(text, encoding="utf-8")
@@ -337,18 +382,17 @@ def main(argv=None) -> int:
             sys.stdout.write(text)
         return 0
 
-    pages = chapters() if args.all else [args.chapter] if args.chapter else parser.error("which chapter? (or --all)")
-    targets = []
-    for page in pages:
-        out = args.out / f"lab{CHAPTER.match(page.name).group(1)}.html" if args.all else args.out
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(handout(page), encoding="utf-8")
-        if args.pdf:
-            targets.append((out, out.with_suffix(".pdf") if args.pdf is True or args.all else Path(args.pdf)))
-        print(f"{out}")
-    if targets:
-        print_pdf(targets)
-        print(f"printed {len(targets)} PDF(s)")
+    if args.all:
+        written = write_handouts(args.out, pdf=bool(args.pdf))
+        print("\n".join(map(str, written)))
+        return 0
+    if not args.chapter:
+        parser.error("which chapter? (or --all)")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(handout(args.chapter), encoding="utf-8")
+    print(args.out)
+    if args.pdf:
+        print_pdf([(args.out, args.out.with_suffix(".pdf") if args.pdf is True else Path(args.pdf))])
     return 0
 
 

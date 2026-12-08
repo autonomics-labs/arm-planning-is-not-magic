@@ -33,7 +33,7 @@ ships one for the UR5 (`ur_moveit_config`). Each file holds a step you wrote in 
 | Capsules + joint housings (04) | `ShapeCollisionManager` | FCL (default) on each link's `<collision>` mesh | URDF, planning scene |
 | Skipped self-collision pairs (04) | `self_collision_pairs` (always-touching pairs, worked out exactly) | `<disable_collisions>` from the Setup Assistant (sampled: 10,000 poses by default) | SRDF |
 | Obstacles (00, 04) | `visualization/scene.py` `Scene` | `CollisionObject`s in the planning scene; `.scene` text files | runtime, `.scene` |
-| Edge resolution, tunnelling (04, 05) | `edge_step` (0.05 rad in `OMPLPlanner`) | `longest_valid_segment_fraction` (or `maximum_waypoint_distance`); MoveIt has no continuous checking either | `ompl_planning.yaml` |
+| Edge resolution, tunnelling (04, 05) | `edge_step` (0.05 rad in `OMPLPlanner`) | `longest_valid_segment_fraction` (or `maximum_waypoint_distance`); MoveIt's default OMPL + FCL pipeline has no continuous checking either (its Bullet backend can check continuously between two states, but planning doesn't use it) | `ompl_planning.yaml` |
 | RRT, RRT-Connect, RRT\*, PRM (05) | `planners/scratch.py` (the exported step and goal bias), `planners/ompl.py` | OMPL `planner_configs` (`range` = step size, `goal_bias`); `planner_id` per request | `ompl_planning.yaml` |
 | Nearest neighbours ([A3](A3_nearest_neighbours.md)) | `Tree.nearest` (brute force) | OMPL's GNAT, nothing to set | — |
 | Shortcutting (06) | `core/path_smoothing.py` | OMPL's path simplification, after planning | pipeline |
@@ -118,8 +118,8 @@ This is chapter 04's lesson inside a production stack: resolution is a choice, n
   the units sometimes don't (edge resolution, step size).
 - A correct comparison needs the same scene, the same limits, and two collision models that both enclose the real
   arm. The exporter gives you the first two; #86 gave the course the third.
-- Neither world checks motion continuously. MoveIt's defaults trust the edge resolution and re-check only waypoints,
-  so a returned path can still clip an obstacle. Choose the resolution for your obstacles, then check what you execute.
+- Neither this course nor MoveIt's default pipeline checks motion continuously. MoveIt's defaults trust the edge
+  resolution and re-check only waypoints, so a returned path can still clip an obstacle. Choose the resolution for your obstacles, then check what you execute.
 
 ---
 
@@ -185,8 +185,8 @@ Answer each question in your head first, then open it.
 <summary><strong>MoveIt's last step is called ValidateSolution. Why can a returned path still clip an obstacle?</strong></summary>
 
 **It re-checks the trajectory's waypoints, not the motion between them.** The edges were checked at the planning
-resolution, then time parameterization rounded the corners. Nothing checks the final curve continuously, in MoveIt or
-in this course.
+resolution, then time parameterization rounded the corners. Nothing checks the final curve continuously, in MoveIt's
+default pipeline or in this course.
 
 </details>
 

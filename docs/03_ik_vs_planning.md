@@ -32,6 +32,7 @@ IK solves:
 $$
 q \;\text{such that}\; f(q) = x_{ee}
 $$
+
 That’s it.
 
 No motion. No time. No obstacles.
@@ -51,6 +52,7 @@ Inverse kinematics maps:
 $$
 x \rightarrow \{q_1, q_2, \dots, q_n\}
 $$
+
 ### Visual intuition
 
 ```
@@ -88,6 +90,7 @@ For most robot arms:
 $$
 q = [\theta_1, \theta_2]
 $$
+
 A single (x, y) can often be reached by **two** joint configurations.
 
 Typical industrial 6‑DOF arms (spherical-wrist arms and the UR family) have:
@@ -293,6 +296,8 @@ The next missing piece is obvious:
 That is the job of **collision checking**.
 
 ## Run it
+
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#03-ik-vs-planning): *IK is not planning*, narrated, with captions.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/03_ik_solutions.ipynb) *(the first visit downloads about 55 MB)*
 

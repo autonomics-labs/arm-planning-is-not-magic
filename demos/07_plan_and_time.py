@@ -48,8 +48,8 @@ def main():
     robot = robot_model(args.robot)
     q_start = np.array([0.0, -1.2, 1.2, -1.57, -1.57, 0.0])
     scene = Scene([SceneObstacle(Sphere(center=np.array([0.5, 0.42, 0.45]), radius=0.08))])
-    # Computed from the arm's reach (exactly 1 for the UR5). Demo 00's bigger scene uses hand-tuned factors instead,
-    # because the UR3e's thick capsules need its obstacles a little further out (see SCENE_SCALE there).
+    # Computed from the arm's reach (exactly 1 for the UR5). Demo 00's bigger scene starts from the same factors and
+    # moves its obstacles a little further when an arm's thick capsules need it (fit_scale there).
     scene = scene.scaled(scene_scale(robot, q_start))
     robot.set_collision_manager(ShapeCollisionManager(robot, scene.collision_shapes))
     state_space = JointStateSpace(robot)

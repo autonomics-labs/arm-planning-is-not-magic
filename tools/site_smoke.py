@@ -17,7 +17,14 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
   * the course's own stricter rules, which axe's spacing allowance would let pass:
     - a link standing in a table cell is less than 24 px tall, or overlaps another link in its cell (#92);
     - a widget's slider is less than 24 px tall (#93);
-    - two navigation landmarks share a name, e.g. Material's unnamed code-block <nav>s (#92).
+    - two navigation landmarks share a name, e.g. Material's unnamed code-block <nav>s (#92);
+  * a page's text has a command that can't run: a `….git@ref` URL anywhere but in pip's `git+https://…` form, which
+    `git clone` reads as a repository that doesn't exist (#140);
+  * a page's prose (outside code and the maths' own TeX source) shows a raw `$$`: a display formula that wasn't
+    rendered because it doesn't stand as its own paragraph (#141);
+  * a formula's MathML, which screen readers read, has a script or fraction with the wrong number of parts, e.g.
+    a `max` subscript written as KaTeX's operator: a name and a function sign, three children in an <msub> that
+    takes two (#147).
 
 On a versioned site (tools/versioned_site.py: versions.json at the root):
   * the redirect stubs (/ and /latest/) are checked as redirects: each must land on a page that loads;
@@ -30,7 +37,9 @@ Exit code 0 means the site is healthy; the report lists each problem with its pa
 
 import argparse
 import json
+import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 from static_server import serve
@@ -167,6 +176,72 @@ def axe_problems(browser, pages: list) -> list:
 KEEP = "?from=smoke#smoke"
 
 
+class _PageText(HTMLParser):
+    """A page's text as a reader sees it (code blocks included, scripts and styles not), and its prose alone: that text
+    outside code, preformatted blocks and the TeX source KaTeX keeps in each formula's MathML <annotation>."""
+
+    HIDDEN = ("script", "style")
+    NOT_PROSE = ("code", "pre", "kbd", "samp", "annotation")
+    PARTS = {"msub": 2, "msup": 2, "mfrac": 2, "mroot": 2, "munder": 2, "mover": 2, "msubsup": 3, "munderover": 3}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.text, self.prose, self._open = [], [], {tag: 0 for tag in self.HIDDEN + self.NOT_PROSE}
+        self.bad_mathml = []         # (element, children, the formula's TeX)
+        self._math = []              # the MathML elements open, each with its count of children so far
+        self._wrong, self._tex = [], ""
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._open:
+            self._open[tag] += 1
+        if tag == "math" or self._math:
+            if self._math:
+                self._math[-1][1] += 1
+            self._math.append([tag, 0])
+
+    def handle_endtag(self, tag):
+        if self._open.get(tag):
+            self._open[tag] -= 1
+        while self._math and tag in (t for t, _ in self._math):
+            element, children = self._math.pop()
+            if children != self.PARTS.get(element, children):
+                self._wrong.append((element, children))
+            if element == tag:
+                break
+        if tag == "math":
+            self.bad_mathml += [(element, children, self._tex) for element, children in self._wrong]
+            self._wrong, self._tex = [], ""
+
+    def handle_data(self, data):
+        if self._open["annotation"]:
+            self._tex += data
+        if any(self._open[tag] for tag in self.HIDDEN):
+            return
+        self.text.append(data)
+        if not any(self._open[tag] for tag in self.NOT_PROSE):
+            self.prose.append(data)
+
+
+def text_problems(html: str, maths: bool = True) -> list:
+    """What a page tells a reader that can't be right, read from its HTML alone (no browser needed).
+
+    `maths=False` skips the raw-`$$` rule, for a release folder: its text comes from its tag, which can't change."""
+    reader = _PageText()
+    reader.feed(html)
+    text, prose = "".join(reader.text), "".join(reader.prose)
+    # pip takes `git+https://….git@v1.4.0`; git clone takes `--branch v1.4.0` and reads `….git@v1.4.0` as a repo (#140).
+    problems = [f"text: {url}.git@ is not a repository URL (git clone --branch <tag> <url> is)"
+                for url in re.findall(r"(\S*)\.git@", text) if "git+" not in url]
+    # A rendered formula leaves no `$$` behind; one that wasn't rendered shows its source (#141).
+    if maths:
+        problems += [f"text: unrendered display maths: {' '.join(m.split())[:80]}"
+                     for m in re.findall(r"\$\$.*?(?:\$\$|$)", prose, flags=re.S)]
+        # Screen readers read the MathML, so it must say the formula the page shows (#147).
+        problems += [f"maths: <{element}> has {children} parts, not {_PageText.PARTS[element]}, in {tex.strip()[:80]}"
+                     for element, children, tex in reader.bad_mathml]
+    return problems
+
+
 def deep_link_problems(site_dir: Path) -> list:
     """On a versioned site, every page of the latest release must be reachable at /latest/<page>/, the address to link
     to, and at the old unversioned /<page>/ (README and video links, bookmarks, search results): a redirect stub to it
@@ -248,7 +323,11 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                 current = rel.split("/")[0] not in frozen
                 if current:
                     errors += [f"a11y: {problem}" for problem in page.evaluate(CHECK_PAGE_A11Y)]
-                    if not versioned or rel.split("/")[0] == "dev":
+                    own = not versioned or rel.split("/")[0] == "dev"   # built from this tree
+                    # Only those pages are held to the maths rule, as to axe; clone URLs come from today's site_prep,
+                    # so the latest release is held to that one too.
+                    errors += text_problems(html.read_text(encoding="utf-8"), maths=own)
+                    if own:
                         axe_pages.append(url)
                 for tag in WIDGETS:
                     for i, widget in enumerate(page.evaluate(CHECK_WIDGET, tag)):

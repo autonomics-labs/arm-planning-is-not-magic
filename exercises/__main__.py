@@ -6,6 +6,7 @@ import importlib
 import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 try:
@@ -24,10 +25,12 @@ _MISSING = re.compile(r"module 'exercises\.(?:solutions\.)?\w+' has no attribute
 class _Tally:
     """Collects pass / fail / not-started counts from a pytest run, plus import errors and missing functions."""
 
-    def __init__(self):
+    def __init__(self, module=None):   # progress (exercises/progress.py) needs only the counts
+        self.module = module
         self.passed = self.failed = self.todo = 0
         self.import_errors = []     # pytest's report text for each module that failed to import
         self.missing = set()        # functions a check asked for that the exercise file doesn't define
+        self.hints = []             # one line per failing check: its hint, or the error and where it happened
 
     def pytest_collectreport(self, report):
         if report.failed:           # a check module imports the exercise file, so a SyntaxError lands here
@@ -42,6 +45,22 @@ class _Tally:
             else:
                 self.failed += 1
                 self.missing.update(_MISSING.findall(str(report.longrepr)))
+                self.hints.append(_hint(report, self.module))
+
+
+def _hint(report, module):
+    """A failing check in one line, as a screen reader or a quick reader wants it (#160): the check's own hint, without
+    pytest's `assert ... where ...` explanation, or an error with the line of the exercise file it came from."""
+    crash = getattr(report.longrepr, "reprcrash", None)
+    message = crash.message if crash else str(report.longrepr)
+    if message.startswith("AssertionError: "):
+        return message[len("AssertionError: "):].split("\nassert ")[0].strip()
+    if message.startswith("assert "):          # a bare assert without a hint
+        return message.splitlines()[0]
+    first = message.splitlines()[0]
+    if crash and Path(crash.path).name == f"{module}.py":   # an error raised in the learner's own file: say where
+        return f"line {crash.lineno}: {first}"
+    return first
 
 
 def _where(error_text, module):
@@ -58,12 +77,13 @@ def _where(error_text, module):
 
 def _run_checks(title, module, test_file, what) -> bool:
     """Run one check file and print a verdict for exercises/<module>.py. True when every check passes."""
-    tally = _Tally()
+    tally = _Tally(module)
     print(f"\n=== {title}: exercises/{module}.py ===")
     code = pytest.main([str(test_file), "-q", "--no-header", "-p", "no:cacheprovider",
-                        "--tb=line", "-rN"], plugins=[tally])
+                        "--tb=no", "-rN"], plugins=[tally])     # each failure is printed once, below
     ran = tally.passed + tally.failed + tally.todo
     if tally.import_errors:
+        print(tally.import_errors[0])   # the traceback pytest doesn't print with --tb=no
         print(f"✗ exercises/{module}.py could not be imported, so none of its checks ran.")
         print(f"  {_where(tally.import_errors[0], module)}")
         print("  Fix that (the full traceback is above) and run again.")
@@ -71,6 +91,8 @@ def _run_checks(title, module, test_file, what) -> bool:
         print(f"✗ No checks ran for {what} (pytest exit code {int(code)}). "
               "Please report this as a bug.")
     elif tally.failed:
+        for hint, count in Counter(tally.hints).items():   # the same error from every check is printed once
+            print(f"  ✗ {hint}" + (f" ({count} checks)" if count > 1 else ""))
         for name in sorted(tally.missing):
             print(f"✗ exercises/{module}.py has no function {name}(). Did you rename or delete it?")
         print(f"✗ {tally.failed} check(s) failing. Read the hints above, fix, and run again.")

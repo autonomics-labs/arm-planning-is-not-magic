@@ -147,9 +147,39 @@ Their own programs use built-in motion commands with blending. When you stream s
 KUKA RSI, ABB EGM), they expect a smooth, fixed-rate stream. A jump is either filtered, which adds lag, or stops
 the robot with a following-error or limit fault.
 
+### Your own robot: the file to send
+
+Whatever the interface, send what the parameterizer computed: positions, velocities and accelerations at each time
+stamp, so the controller interpolates the planned curve instead of guessing it. `parameterization.trajectory_export`
+writes them out ([chapter 07](07_path_vs_trajectory.md)). This saves demo 10's motion:
+
+```python
+import importlib
+
+import numpy as np
+
+from core.robot_model import UR5RobotModel
+from parameterization import ToppraTimeParameterizer
+from parameterization.trajectory_export import save_csv, save_joint_trajectory
+
+demo = importlib.import_module("demos.10_tracking_controller")  # this chapter's 3-waypoint motion and limits
+v_max, a_max = np.full(6, demo.V_MAX), np.full(6, demo.A_MAX)
+t, q, qd, qdd = ToppraTimeParameterizer(v_max, a_max).compute(demo.WAYPOINTS, derivatives=True)
+names = [joint.name for joint in UR5RobotModel().kinematics.joints]
+save_joint_trajectory("plan.json", t, q, qd, qdd, joint_names=names)  # ROS 2 trajectory_msgs/JointTrajectory fields
+save_csv("plan.csv", t, q, qd, qdd, joint_names=names)  # one row per time stamp: s, rad, rad/s, rad/s²
+print(f"{len(t)} points over {t[-1]:.2f} s")
+```
+
+`plan.json` uses the message's own field names, so a ROS 2 node can fill a `JointTrajectory` from it. `plan.csv`
+suits a vendor's streaming interface or your own: resample it at the controller's rate. Either way, check the joint
+order and the units (radians) against your robot's driver before the first run.
+
 ---
 
 ## Run it
+
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#10-controllers-and-execution): *Feedforward, feedback, and the delay no gain fixes*, narrated, with captions.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/10_controllers_and_execution.ipynb) *(the first visit downloads about 55 MB)*
 The companion notebook, [10_controllers_and_execution.ipynb](../notebooks/10_controllers_and_execution.ipynb), takes

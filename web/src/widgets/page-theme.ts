@@ -367,23 +367,34 @@ export function tapToEdit(root: ShadowRoot): () => void {
  */
 export class Announcer {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private clearTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSpoken = "";
   private lastKind: string | null = null;
 
-  constructor(private readonly region: HTMLElement, private readonly delayMs = 500) {}
+  /**
+   * `clearAfterMs` after speaking, the region is emptied (#160): a message left in it is read a second time by
+   * anyone reading the widget line by line, next to the visible readout that says the same. Emptying a live region
+   * isn't announced.
+   */
+  constructor(private readonly region: HTMLElement, private readonly delayMs = 500, private readonly clearAfterMs = 5000) {}
 
   /** Announce `message` after things settle. */
   say(message: string): void {
-    this.cancel();
+    this.cancelPending();
     this.timer = setTimeout(() => this.sayNow(message), this.delayMs);
   }
 
   /** Announce right away (for direct answers to a key press, e.g. "Obstacle 1 selected"). */
   sayNow(message: string): void {
-    this.cancel();
+    this.cancelPending();
     if (message === this.lastSpoken) return;
     this.lastSpoken = message;
     this.region.textContent = message;
+    if (this.clearTimer !== null) clearTimeout(this.clearTimer);
+    this.clearTimer = setTimeout(() => {
+      this.region.textContent = "";
+      this.clearTimer = null;
+    }, this.clearAfterMs);
   }
 
   /** Remember `message` as already known, without speaking it (e.g. the state shown when the page loads). */
@@ -401,7 +412,14 @@ export class Announcer {
     this.lastKind = kind;
   }
 
+  /** Drop anything still to be said or cleared (the widget is going away). */
   cancel(): void {
+    this.cancelPending();
+    if (this.clearTimer !== null) clearTimeout(this.clearTimer);
+    this.clearTimer = null;
+  }
+
+  private cancelPending(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
   }

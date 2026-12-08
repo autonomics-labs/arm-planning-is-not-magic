@@ -177,9 +177,9 @@ jobs:
         run: python tools/export_fixtures.py --check
 
   videos-list:
-    # Weekly only: the course's copy of the videos site's list (tools/videos.json), which the site build links each
-    # chapter's video from, still matches the live one. Never on a pull request, so a new video can't block
-    # unrelated work. To fix: python tools/refresh_videos.py, then commit tools/videos.json.
+    # Weekly only: the course's copy of the videos site's list (tools/videos.json), which each chapter's "Watch the video"
+    # line is written from, still matches the live one. Never on a pull request, so a new video can't block
+    # unrelated work. To fix: python tools/refresh_videos.py, then commit tools/videos.json and the chapters it updates.
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     steps:
@@ -272,7 +272,13 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Leaderboard sandbox, real Docker (an honest entry scores as on the host; a hostile one is contained)
+      # These tests skip without Docker, so inside the container above they never run: here, on the runner, they must
+      # run. A skip fails the step (a renamed image would otherwise turn the security tests into silent skips).
+      - name: Sandboxes, real Docker (leaderboard entries and the kit's grading; hostile code is contained)
         run: |
+          set -o pipefail   # a failing test must fail the step through `| tee` (run's default shell has no pipefail)
           pip install -e ".[test]"
-          SANDBOX_IMAGE=arm-planning-is-not-magic:ci python -m pytest tests/test_sandbox.py -v
+          SANDBOX_IMAGE=arm-planning-is-not-magic:ci python -m pytest -v -rs tests/test_sandbox.py \
+            "tests/test_instructor_kit.py::test_a_symlink_or_a_fifo_left_by_student_code_cannot_reach_the_host" \
+            | tee sandbox-tests.log
+          if grep -q "SKIPPED" sandbox-tests.log; then echo "::error::a real-Docker sandbox test was skipped"; exit 1; fi

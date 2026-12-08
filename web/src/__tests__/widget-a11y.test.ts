@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // Accessibility behaviour of the widgets (.agent-coord/a11y-audit.md): dark mode follows the page in every browser,
 // every pointer interaction has a keyboard path, and screen readers hear verdict changes, not every frame.
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mockCanvas } from "./canvas-mock";
-import type { CSpaceTwinElement } from "../widgets/cspace-twin";
+import { describeCObstacles, type CSpaceTwinElement } from "../widgets/cspace-twin";
 import type { EdgeTunnelElement } from "../widgets/edge-tunnel";
 import type { PathSmoothingElement } from "../widgets/path-smoothing";
 import { Announcer, followPageScheme } from "../widgets/page-theme";
@@ -39,6 +39,27 @@ describe("followPageScheme", () => {
     document.body.setAttribute("data-md-color-scheme", "default");
     await Promise.resolve();
     expect(host.hasAttribute("data-dark")).toBe(true); // no longer watching
+  });
+});
+
+describe("Announcer, read line by line", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("empties its region after speaking, so the message isn't read twice next to the readout (#160)", () => {
+    vi.useFakeTimers();
+    const region = document.createElement("p");
+    const announcer = new Announcer(region, 500, 3000);
+    announcer.sayNow("Collision");
+    expect(region.textContent).toBe("Collision");
+    vi.advanceTimersByTime(3100);
+    expect(region.textContent).toBe("");
+    announcer.sayNow("Free");
+    announcer.cancel(); // the widget went away: nothing is left to clear later
+    vi.advanceTimersByTime(3100);
+    expect(region.textContent).toBe("Free");
+    vi.useRealTimers();
   });
 });
 
@@ -102,6 +123,47 @@ describe("<cspace-twin> keyboard", () => {
     key(ws, "ArrowUp");
     expect(el.getState().q[1]).toBeCloseTo(before.q[1] + 0.05, 9);
     expect(el.getState().obstacles[1].cy).toBeCloseTo(before.obstacles[1].cy, 9);
+  });
+});
+
+describe("<cspace-twin> for a screen reader (#160)", () => {
+  afterEach(() => {   // even when a check fails, so the tests after it don't run on fake timers
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("says what a key press on a plot did: the pose, or what the moved obstacle's C-obstacles block", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => setTimeout(() => f(0), 0));
+    document.body.innerHTML = `<cspace-twin data-q="0.1,0.2"></cspace-twin>`;
+    const el = document.querySelector("cspace-twin") as CSpaceTwinElement;
+    const ws = el.shadowRoot!.getElementById("ws-canvas")!;
+    const said = () => el.shadowRoot!.getElementById("announce")!.textContent;
+    vi.advanceTimersByTime(600);
+
+    key(ws, "ArrowRight");
+    vi.advanceTimersByTime(600);
+    expect(said()).toMatch(/^Shoulder 0\.15 rad, elbow 0\.20 rad\. (Free: clearance|Collision)/);
+
+    key(ws, "o");
+    expect(said()).toMatch(/selected/);
+    key(ws, "ArrowLeft");
+    vi.advanceTimersByTime(600);
+    expect(said()).toMatch(
+      /^Obstacle 1 at \(-?\d\.\d\d, -?\d\.\d\d\) m\. C-obstacles cover \d+ % of C-space\. At \d+ % of shoulder angles no elbow angle is free; at \d+ % of elbow angles no shoulder angle is free\.$/,
+    );
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("counts the blocked shoulder angles (columns) and elbow angles (rows) of the grid", () => {
+    const occupied = new Uint8Array(16);
+    for (let r = 0; r < 4; r++) occupied[r * 4] = 1; // every elbow angle collides at the first shoulder angle
+    for (let c = 0; c < 4; c++) occupied[2 * 4 + c] = 1; // every shoulder angle collides at the third elbow angle
+    expect(describeCObstacles({ n: 4, min: -Math.PI, max: Math.PI, occupied })).toBe(
+      "C-obstacles cover 44 % of C-space. At 25 % of shoulder angles no elbow angle is free; " +
+        "at 25 % of elbow angles no shoulder angle is free.",
+    );
   });
 });
 

@@ -162,6 +162,8 @@ straight line.
 
 ## Run it
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#11-constrained-motion): *Constrained motion: keep the cup upright (optional)*, narrated, with captions.
+
 ```bash
 python demos/11_constrained_motion.py                # four straight lines, the upright cup, the tray (about 10 s)
 python demos/11_constrained_motion.py --projection   # also OMPL's projection space (slow: about a minute)

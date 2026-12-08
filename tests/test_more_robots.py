@@ -4,6 +4,7 @@ and planners as the UR5, with Universal Robots' own collision meshes inside thei
 import importlib.util
 import math
 import os
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -72,14 +73,17 @@ def _dh_fk(model, q):
 
 
 def test_registry_names_and_ur5_unchanged():
-    assert set(ROBOTS) == {"ur5", "ur3e", "ur10e"}
+    """The three shipped arms and the UR5's model stay as they are; another arm may join (CONTRIBUTING, "How to add a
+    robot"), and then it loads and its name round-trips like theirs."""
+    assert {"ur5", "ur3e", "ur10e"} <= set(ROBOTS)
     assert [robot_model(n).name for n in ("ur5", "ur3e", "ur10e")] == ["UR5", "UR3e", "UR10e"]
     assert isinstance(robot_model("ur5"), UR5RobotModel) and UR5RobotModel().name == "UR5"
     assert all(isinstance(robot_model(n), URDFRobotModel) for n in ROBOTS)
     np.testing.assert_array_equal(robot_model("ur5").fk(np.full(6, 0.3)), UR5RobotModel().fk(np.full(6, 0.3)))
     with pytest.raises(ValueError, match="ur3e"):
         robot_model("panda")
-    assert [robot_model(robot_model(n).name).name for n in ROBOTS] == ["UR5", "UR3e", "UR10e"]   # names round-trip
+    names = [robot_model(n).name for n in ROBOTS]
+    assert [robot_model(name).name for name in names] == names                                   # names round-trip
 
 
 def test_name_falls_back_to_the_file_name(tmp_path):
@@ -158,7 +162,7 @@ def _demo00():
 def test_demo00_scene_scaled_to_each_arm_still_needs_a_detour(model):
     demo = _demo00()
     robot = robot_model(model)
-    scene = demo.SCENE if model == "ur5" else demo.SCENE.scaled(demo.SCENE_SCALE[model])
+    scene = demo.SCENE.scaled(demo.fit_scale(robot))               # any arm in ROBOTS: no table to extend
     margin = robot_model(model)
     margin.set_collision_manager(ShapeCollisionManager(margin, scene.collision_shapes, link_radii=robot.link_radii + 0.005))
     assert not margin.in_collision(demo.Q_START) and not margin.in_collision(demo.Q_GOAL)   # >= 5 mm clear
@@ -167,6 +171,27 @@ def test_demo00_scene_scaled_to_each_arm_still_needs_a_detour(model):
     assert sum(straight) >= 10                                         # the direct move is blocked
     path = ScratchPlanner(JointStateSpace(robot), "RRT-Connect", seed=1).plan(demo.Q_START, demo.Q_GOAL, timeout=10.0)
     assert path is not None
+
+
+
+def test_demo00_scale_is_the_arms_reach_wherever_that_keeps_the_task():
+    """fit_scale only moves away from scene_scale (the arm's reach and height) when the task needs it: the UR5 keeps
+    exactly its scene and the UR10e its reach, while the UR3e's thick capsules need the obstacles a little further."""
+    demo = _demo00()
+    assert demo.fit_scale(robot_model("ur5")) == (1.0, 1.0, 1.0)
+    for model in ("ur10e", "ur3e"):
+        robot = robot_model(model)
+        reach = tuple(round(float(k), 3) for k in scene_scale(robot, demo.Q_START))
+        assert demo.task_holds(robot, demo.SCENE.scaled(reach)) == (demo.fit_scale(robot) == reach)
+    assert demo.fit_scale(robot_model("ur10e")) == (1.428, 1.428, 1.567)
+
+def test_demo00_runs_on_an_arm_added_only_to_robots(monkeypatch, capsys):
+    """Registering an arm in ROBOTS is enough for `--robot`: demo 00 fits its scene, with no table to extend."""
+    demo = _demo00()
+    monkeypatch.setitem(ROBOTS, "spare-ur3e", ROBOTS["ur3e"])
+    monkeypatch.setattr(sys, "argv", ["00_start_here.py", "--headless", "--robot", "spare-ur3e"])
+    demo.main()
+    assert "Robot: UR3e (scene scaled by" in capsys.readouterr().out
 
 
 def test_scene_scale_follows_the_tool():
@@ -184,3 +209,15 @@ def test_demo07_runs_with_robot_flag(model):
                             cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=300)
     assert result.returncode == 0, result.stderr
     assert "smoothed" in result.stdout and "No path found" not in result.stdout
+
+
+@pytest.mark.parametrize("model", ROBOTS)
+def test_each_arm_ships_with_its_urdf_meshes_and_licence(model):
+    """pyproject.toml packages every arm in ROBOTS with its URDF and mesh licence (CONTRIBUTING, "How to add a
+    robot", step 4): a new arm left out would install without its model."""
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    licences = re.search(r"^license-files = \[(.*?)\]", pyproject, re.M | re.S).group(1)
+    assert f'"robots/{model}/meshes/LICENSE"' in licences
+    data = re.search(rf'^"robots\.{model}" = \[(.*?)\]', pyproject, re.M | re.S)
+    assert data and '"*.urdf"' in data.group(1) and '"meshes/LICENSE"' in data.group(1)
+    assert (ROBOTS[model].parent / "__init__.py").exists()

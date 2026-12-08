@@ -14,7 +14,7 @@ GitHub repositories, `gh`, and the course's own checker. No service needs to sta
 | Feedback for students on every push | `instructor/exercise-checks.yml` (installed by `template`) | [2](#2-students-get-feedback-on-every-push) |
 | A gradebook at the deadline | `instructor/classroom.sh collect` → `tools/grade_class.py` → `grades.csv` | [3](#3-grade-at-the-deadline) |
 | Something to project | `tools/teaching_materials.py deck` (Marp slides, live widgets) | [4](#4-slides) |
-| Something to hand out in the lab | `tools/teaching_materials.py handout` (2-page A4 sheets) | [5](#5-lab-handouts) |
+| Something to hand out in the lab | the release's `-handouts.zip`, or `tools/teaching_materials.py handout` (2-page A4 sheets) | [5](#5-lab-handouts) |
 | A plan for public solutions | grade understanding, not completion | [6](#6-the-answers-are-public-what-to-grade) |
 
 You need `git`, the [GitHub CLI](https://cli.github.com) (`gh auth login`), Python 3.10+, and the course installed
@@ -29,8 +29,8 @@ Use a GitHub organisation for the class (free), so student repos stay private an
 
 ```bash
 # 1. The class template: the course at a release, without the course's own CI, plus the feedback workflow.
-instructor/classroom.sh template v1.4.1 my-class-template
-cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v1.4.1)"
+instructor/classroom.sh template v1.4.2 my-class-template
+cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v1.4.2)"
 gh repo create my-class-org/class-template --private --source . --push
 #    then on GitHub: Settings > General > tick "Template repository"
 
@@ -39,7 +39,7 @@ instructor/classroom.sh repos my-class-org class-template roster.csv            
 APPLY=1 instructor/classroom.sh repos my-class-org class-template roster.csv    # does it
 ```
 
-Pin the whole term to one release (`v1.4.1` above), so the chapters, checks and par numbers can't change under your
+Pin the whole term to one release (`v1.4.2` above), so the chapters, checks and par numbers can't change under your
 students mid-term.
 
 ## 2. Students get feedback on every push
@@ -55,7 +55,7 @@ record of when work was pushed.
 ## 3. Grade at the deadline
 
 ```bash
-COURSE_REF=v1.4.1 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
+COURSE_REF=v1.4.2 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
   instructor/classroom.sh collect my-class-org roster.csv 2027-02-10T23:59:00+01:00 01,02 submissions/
 ```
 
@@ -118,7 +118,7 @@ of practice, not of understanding.
 To grade folders you already have (any LMS export works: one folder per student, each with an `exercises/` folder):
 
 ```bash
-python tools/grade_class.py --course path/to/course-at-v1.4.1 --chapters 05,06 --csv grades.csv submissions/*/
+python tools/grade_class.py --course path/to/course-at-v1.4.2 --chapters 05,06 --csv grades.csv submissions/*/
 ```
 
 ## 4. Slides
@@ -130,7 +130,9 @@ npx @marp-team/marp-cli@4.5.1 --no-stdin --html 05_sampling_based_planning.md   
 npx @marp-team/marp-cli@4.5.1 --no-stdin --html --allow-local-files --pdf 05_sampling_based_planning.md   # handout PDF
 ```
 
-Generate decks to a folder outside the course checkout (nothing generated is committed here). A deck has:
+Generate decks to a folder outside the course checkout (nothing generated is committed here). A deck links the
+chapter's figures from the checkout, relative to wherever `-o` writes it, so keep the checkout where it was (or pass
+`--assets` with the docs folder's path from the deck). A deck has:
 
 - the chapter's goals;
 - one slide per section (its opening sentence and a few points; the **whole section text in the speaker notes**);
@@ -139,17 +141,23 @@ Generate decks to a folder outside the course checkout (nothing generated is com
 - the exercises and their check command.
 
 Where a chapter has an interactive widget, the **HTML deck runs the live widget** inside the slide (loaded from the
-course website, so the lecture room needs a network). PDF and image exports show the widget's figure instead.
-[Marp](https://marp.app) decks are plain Markdown: edit them in any editor, or preview them with the Marp extension for
-VS Code.
+course website's folder for this major version, `/v1/`, so the lecture room needs a network). PDF and image exports
+show the widget's figure instead. [Marp](https://marp.app) decks are plain Markdown: edit them in any editor, or
+preview them with the Marp extension for VS Code.
 
 **A generated deck is a draft.** Plan on about 30 minutes per chapter to cut, reorder and add your own examples.
 Write the deck into your own teaching folder and edit it there.
 
 ## 5. Lab handouts
 
+**Ready to print:** every release has them as PDFs, nothing to install:
+[the latest release](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases/latest) → `arm-planning-is-not-magic-<version>-handouts.zip` (lab01.pdf … lab11.pdf, one
+double-sided A4 sheet each; its `HANDOUTS.txt` lists them). Take the release your term is pinned to.
+
+To make them yourself, e.g. after editing a chapter:
+
 ```bash
-python tools/teaching_materials.py handout --all -o handouts/ --pdf     # lab01.pdf … lab10.pdf, 2 A4 pages each
+python tools/teaching_materials.py handout --all -o handouts/ --pdf     # lab01.pdf … lab11.pdf, 2 A4 pages each
 ```
 
 - **Front:** the goals, a two-minute machine check (the exact commands), and every "Break it" experiment as a row:
@@ -158,7 +166,9 @@ python tools/teaching_materials.py handout --all -o handouts/ --pdf     # lab01.
 
 The answers are **not** printed. They're in the chapter and in the deck's speaker notes. Print one sheet per
 student per lab (double-sided) and collect it: it is the "prediction journal" of the teaching guide, on paper.
-Students without an install can follow the lab in Colab from each chapter's "Open in Colab" button.
+Students without an install can follow the lab from the badges under each chapter's "Run it": in the browser
+(beta), with no account, for chapters 01–07 and 10; or in Colab, with a Google account, for all ten. See the teaching
+guide's [Lab setup](../docs/teaching_guide.md#lab-setup).
 
 ## 6. The answers are public: what to grade
 

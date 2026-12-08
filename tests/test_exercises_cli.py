@@ -44,6 +44,30 @@ def test_an_import_error_fails_with_the_line(tmp_path):
     assert "checks pass" not in out
 
 
+def test_a_wrong_answer_prints_each_hint_once_without_pytest_internals(tmp_path):
+    """One line per failing check, as a screen reader reads it (#160): the hint, not pytest's `assert ... where ...`."""
+    def wrong_delay_error(src):
+        return src.replace('raise NotImplementedError("TODO: implement delay_error()")', "return peak_velocity")
+
+    code, out = run_check(tmp_path, wrong_delay_error)
+    assert code == 1, out
+    assert out.count("2 rad/s for 30 ms covers 0.06 rad.") == 1, out
+    assert "  ✗ 2 rad/s for 30 ms covers 0.06 rad." in out
+    assert "where" not in out and "<function" not in out and "AssertionError" not in out, out
+
+
+def test_an_error_in_the_learners_code_is_printed_once_with_its_line(tmp_path):
+    def type_error(src):
+        return src.replace('raise NotImplementedError("TODO: implement delay_error()")', 'return peak_velocity + "s"')
+
+    code, out = run_check(tmp_path, type_error)
+    assert code == 1, out
+    line = next(i for i, text in enumerate(type_error((EXERCISES / LEARNER).read_text()).splitlines(), 1)
+                if 'peak_velocity + "s"' in text)
+    hints = [text for text in out.splitlines() if text.startswith("  ✗ ")]
+    assert len(hints) == 1 and hints[0].startswith(f"  ✗ line {line}: TypeError:"), out
+
+
 def test_a_missing_function_fails_and_is_named(tmp_path):
     def delete_delay_error(src):
         return re.sub(r"\ndef delay_error\(.*?(?=\ndef |\Z)", "\n", src, flags=re.S)
