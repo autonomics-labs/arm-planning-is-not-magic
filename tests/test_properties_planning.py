@@ -55,9 +55,8 @@ def test_planner_paths_are_valid_and_reproducible(scene, q_start, q_goal, seed, 
 
     # Smoothing may cut corners and round them, but never into an obstacle or past a limit.
     lower, upper = robot.joint_limits()
-    np.random.seed(seed)     # shortcut_smoothing draws from NumPy's global generator
     smoothed = smooth_path(path, collision_check=robot.in_collision, step_size=EDGE_STEP,
-                           joint_limits=(lower, upper))
+                           joint_limits=(lower, upper), rng=seed)
     assert np.array_equal(smoothed[0], q_start) and np.array_equal(smoothed[-1], q_goal)
     assert np.all(smoothed >= lower) and np.all(smoothed <= upper)
     assert _edges_are_free(space, list(smoothed), EDGE_STEP)

@@ -134,8 +134,6 @@ from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPLPlanner
 
-np.random.seed(1)  # shortcutting is randomized; seed it for a repeatable run
-
 # 1. A UR5 and a sphere it must reach around
 robot = UR5RobotModel()
 robot.set_collision_manager(ShapeCollisionManager(robot, [Sphere(center=[0.5, 0.42, 0.45], radius=0.08)]))
@@ -149,7 +147,8 @@ raw = OMPLPlanner(space, "RRT-Connect", seed=1).plan(q_start, q_goal, timeout=2.
 # 3. Post-process: shortcut the zig-zag, then fit a smooth curve that is
 #    re-checked against collisions and joint limits
 in_collision = lambda q: not space.is_valid(q)
-short = shortcut_smoothing(raw, collision_check=in_collision, max_iterations=500)
+short = shortcut_smoothing(raw, collision_check=in_collision, max_iterations=500,
+                           rng=np.random.default_rng(1))  # random pairs: seeded, so the run repeats
 curve = smooth_path(short, collision_check=in_collision, shortcut_iterations=0,
                     joint_limits=robot.joint_limits())
 
@@ -169,8 +168,8 @@ With those seeds, on macOS arm64 with OMPL 2.0.1, you should see:
 ```text
                 waypoints    length  stop at each  one curve
 raw RRT-Connect       227 11.23 rad       55.88 s     7.95 s
-shortcut                3  3.66 rad        3.20 s     3.24 s
-smooth_path           100  3.76 rad       21.09 s     3.21 s
+shortcut                3  3.39 rad        3.03 s     3.07 s
+smooth_path           100  3.50 rad       20.40 s     3.03 s
 ```
 
 On another OS or CPU the same seeds can give a different raw path, and with it every number. The pattern stays the
@@ -179,8 +178,8 @@ same.
 Read the right-hand columns first. The same geometry takes **55.9 s** if the arm stops at each of the raw path's 227
 waypoints, but **8.0 s** if TOPP-RA times it as one smooth curve, which is the default. Waypoints are geometry, not
 places to stop. Shortcutting then removes the detours, leaving 3 waypoints. `smooth_path` rounds the remaining corner
-and re-checks the curve against obstacles and joint limits. Its 100 samples would mean 100 stops (21.1 s), but as one
-curve they take 3.2 s: **about 2.5× faster than the raw path timed the same way** (8.0 s), and more than 15× faster than
+and re-checks the curve against obstacles and joint limits. Its 100 samples would mean 100 stops (20.4 s), but as one
+curve they take 3.0 s: **about 2.6× faster than the raw path timed the same way** (8.0 s), and more than 15× faster than
 stopping at each raw waypoint. Change the seeds and the numbers change, because sampling
 planners are random. *Why* the raw path looks like that, how to smooth it without hitting anything, and why the arm
 needs time parameterization at all is what this repo teaches.

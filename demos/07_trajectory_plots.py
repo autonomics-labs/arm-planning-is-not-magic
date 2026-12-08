@@ -93,8 +93,7 @@ def main():
 
     # Shortcut first: this repo's Ruckig wrapper stops at every waypoint, so timing the raw
     # zig-zag would compare one smooth TOPP-RA curve against dozens of Ruckig stops.
-    np.random.seed(0)
-    path = shortcut_smoothing(path, robot.in_collision, max_iterations=100)
+    path = shortcut_smoothing(path, robot.in_collision, max_iterations=100, rng=np.random.RandomState(0))
     print(f"    Shortcut to {len(path)} waypoints (Ruckig stops at each one)")
 
     # ---------------------------

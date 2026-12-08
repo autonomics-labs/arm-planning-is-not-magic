@@ -10,11 +10,30 @@ Feed the result to ``ToppraTimeParameterizer`` and the robot sweeps through
 wide, rounded corners instead of stopping at each waypoint.
 """
 
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple, Union
 
 import numpy as np
 
 from core.robot_model import euclidean_distance
+
+# What a randomized step takes as `rng`: a NumPy Generator, an int seed, or None for fresh entropy (a different run
+# every time). A legacy ``np.random.RandomState(n)`` is accepted too: it makes the same picks ``np.random.seed(n)``
+# used to, so a result published from a seeded global generator can still be reproduced exactly.
+RNG = Union[np.random.Generator, np.random.RandomState, int, None]
+
+
+def make_rng(rng: RNG = None):
+    """The generator `rng` stands for: an int or None becomes ``np.random.default_rng(rng)``; a Generator or a
+    RandomState is used as it is. No randomized step here reads NumPy's global generator."""
+    if rng is None or isinstance(rng, (int, np.integer)):
+        return np.random.default_rng(rng)
+    return rng
+
+
+def _integer(rng, low: int, high: int) -> int:
+    """One integer in [low, high), from a Generator (``integers``) or a RandomState (``randint``)."""
+    draw = rng.integers if hasattr(rng, "integers") else rng.randint
+    return int(draw(low, high))
 
 
 def shortcut_smoothing(
@@ -22,6 +41,7 @@ def shortcut_smoothing(
     collision_check: Callable[[np.ndarray], bool],
     max_iterations: int = 100,
     step_size: float = 0.05,
+    rng: RNG = None,
 ) -> List[np.ndarray]:
     """
     Shortcut-based path smoothing.
@@ -34,6 +54,8 @@ def shortcut_smoothing(
         collision_check: Function that returns True if configuration is in collision
         max_iterations: Maximum smoothing iterations
         step_size: Step size for collision checking along shortcuts
+        rng: Where the random waypoint pairs come from: ``np.random.default_rng(seed)`` (or just the seed) for a
+            repeatable result, None for a different one each run. See ``RNG``.
 
     Returns:
         Smoothed path with fewer waypoints
@@ -42,6 +64,7 @@ def shortcut_smoothing(
     if len(path) <= 2:
         return path
 
+    rng = make_rng(rng)
     smoothed = [np.array(q) for q in path]
 
     for _ in range(max_iterations):
@@ -49,8 +72,8 @@ def shortcut_smoothing(
             break
 
         # Random indices
-        i = np.random.randint(0, len(smoothed) - 2)
-        j = np.random.randint(i + 2, len(smoothed))
+        i = _integer(rng, 0, len(smoothed) - 2)
+        j = _integer(rng, i + 2, len(smoothed))
 
         # Check if direct connection is collision-free
         if _is_path_clear(smoothed[i], smoothed[j], collision_check, step_size):
@@ -168,6 +191,7 @@ def smooth_path(
     spline_points: int = 100,
     step_size: float = 0.05,
     joint_limits: Optional[Tuple[np.ndarray, np.ndarray]] = None,
+    rng: RNG = None,
 ) -> np.ndarray:
     """
     Full path smoothing pipeline: shortcut, then a checked smooth curve.
@@ -187,6 +211,8 @@ def smooth_path(
         step_size: Step size for collision checking
         joint_limits: Optional ``(lower, upper)`` arrays, e.g.
             ``robot.joint_limits()``; the curve must stay inside them
+        rng: The shortcutting's random generator (see ``shortcut_smoothing``):
+            a seed or ``np.random.default_rng(seed)`` repeats a result
 
     Returns:
         Smoothed path as numpy array. If the curve hits an obstacle or a limit,
@@ -204,7 +230,7 @@ def smooth_path(
 
     # Step 1: Shortcut smoothing (needs a collision checker to know what's allowed)
     if collision_check is not None and shortcut_iterations > 0:
-        path = shortcut_smoothing(path, is_invalid, shortcut_iterations, step_size)
+        path = shortcut_smoothing(path, is_invalid, shortcut_iterations, step_size, rng=rng)
 
     # Step 2: Fit a smooth curve through the remaining waypoints
     smoothed = spline_smoothing(path, spline_points)

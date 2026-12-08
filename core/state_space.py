@@ -41,12 +41,12 @@ class JointStateSpace:
     # ------------------------------------------------------------------
 
     def sample_uniform(self, rng: Optional[np.random.Generator] = None) -> np.ndarray:
-        """Uniform random sample in joint limits."""
+        """Uniform random sample in joint limits, from `rng` (None: a fresh generator, never NumPy's global one)."""
         # Exercise hook (doc 01): clamp or bias `lower` / `upper` here to see how
         # C-space sampling restrictions affect from-scratch planners.
         lower, upper = self.lower, self.upper
         if rng is None:
-            return np.random.uniform(lower, upper)
+            rng = np.random.default_rng()
         return rng.uniform(lower, upper)
 
     # ------------------------------------------------------------------
