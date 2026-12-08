@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **The three 3D videos show viser:** start here, chapter 11 and the capstone were re-recorded in the viser viewer on course 2.0.0; the course's copy of the videos list (`tools/videos.json`) follows the videos site.
 
 ## [2.0.0] - 2026-12-08
 
