@@ -118,7 +118,12 @@ def test_notebook_plots_become_files_with_their_titles_as_alt_text(tmp_path):
     assert "![Plot: C-space (rad)](01_demo_files/01_demo_1_0.png)" in markdown  # brackets would break the image
     assert (out_dir / "01_demo_files" / "01_demo_1_0.png").exists()
     assert markdown.startswith("---\nsearch:\n  exclude: true\n---\n")  # notebooks stay out of search
-    assert "[Download this notebook](" in markdown
+    # Download saves the notebook itself, served from the site next to its plots (not GitHub's HTML page for it).
+    assert '[Download this notebook (.ipynb)](01_demo_files/01_demo.ipynb.json){ .md-button download="01_demo.ipynb" }' \
+        in markdown
+    assert (out_dir / "01_demo_files" / "01_demo.ipynb.json").read_bytes() == path.read_bytes()
+    assert prep._rewrite("[x](01_demo_files/01_demo.ipynb.json)", "notebooks/01_demo.md") == \
+        "[x](01_demo_files/01_demo.ipynb.json)"                                # the link survives site_prep's rewrite
 
 
 def test_prepare_builds_a_complete_tree(tmp_path):

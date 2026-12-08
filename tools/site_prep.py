@@ -384,11 +384,17 @@ def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
         return f"![{alt}]("
 
     body = re.sub(r"!\[png\]\(", with_alt, body)
-    source = f"{REPO_URL}/blob/{ref}/{NOTEBOOK_DIR}/{path.name}"
+    # The notebook itself, served next to its plots, so "Download" saves the .ipynb (a same-origin `download` link;
+    # GitHub's page for it is HTML, and its raw file opens as text) at the version this site was built from. Stored as
+    # .ipynb.json, or the engine would render it as one more page; the link's `download` name saves it as .ipynb.
+    download = out_dir / f"{path.stem}_files" / f"{path.name}.json"
+    download.parent.mkdir(parents=True, exist_ok=True)
+    download.write_bytes(path.read_bytes())
     # A notebook repeats its chapter's terms in code and printouts, so without this its page outranks the chapter
     # that teaches the idea (tools/search_eval.py measures it). Theme-specific front matter; other engines ignore it.
     front_matter = NOTEBOOK_FRONT_MATTER
-    return f"{front_matter}[Download this notebook]({source}){{ .md-button }}\n\n{body}"
+    return (f"{front_matter}[Download this notebook (.ipynb)]({path.stem}_files/{path.name}.json)"
+            f'{{ .md-button download="{path.name}" }}\n\n{body}')
 
 
 def _prepare(out: Path, ref: str = "master", root: Path = ROOT) -> Path:
