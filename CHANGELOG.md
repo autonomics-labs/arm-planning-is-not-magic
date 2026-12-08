@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+What a class can rely on, and how to report a security problem. Nothing in the course content changes.
+
+- **A support window for classes:** pin your class to the newest `v1.5.x` and finish the term on it. Only fixes ship as `v1.5.x`, none of them changes a check's inputs, an exercise's answer, a challenge's par or the chapters' order, and 1.5.x keeps getting fixes for six months after 1.6.0. MAINTAINING says so, and the README, the teaching guide and the instructor kit link to it.
+- **SECURITY.md:** how to report a way out of the grading or challenge sandbox, or a faked grade or score, privately through GitHub's private vulnerability reporting, and what is in and out of scope. The issue form links it.
+- **`python -m exercises progress` shows the whole main path:** chapter 12 is listed after chapter 10 as reading only, and the summary counts the 10 chapters with exercises on the path 00–10 and 12.
+
 
 ## [1.5.0] - 2026-12-08
 
