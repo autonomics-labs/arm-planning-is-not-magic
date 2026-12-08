@@ -616,7 +616,7 @@ def draw_08_toppra_phase(out_path: Path) -> None:
     ax_vel.axhline(-v_max[0], color="black", ls="--", lw=1.2)
     ax_vel.set_xlabel("Time [s]")
     ax_vel.set_ylabel("Joint velocity [rad/s]")
-    ax_vel.set_title("Joint velocities stay under v_max: acceleration, not velocity, is what binds")
+    ax_vel.set_title("Joint velocities stay under v_max: acceleration, not velocity, is the active limit")
     ax_vel.legend(fontsize=8, ncol=2)
     ax_vel.grid(alpha=0.25)
 

@@ -146,6 +146,21 @@ def test_chapters_07_to_09_use_plain_words_for_the_active_limit():
                      doc("glossary.md"), re.M)
 
 
+
+def test_the_chapters_companions_use_the_same_plain_words():
+    """Notebooks 07-09 (their text, plot titles and legends) and the figures drawn for chapters 07-09."""
+    import json
+
+    for name in ("07_path_vs_trajectory", "08_timing_comparison", "09_ruckig_vs_toppra"):
+        cells = json.loads((ROOT / "notebooks" / f"{name}.ipynb").read_text(encoding="utf-8"))["cells"]
+        text = flat(" ".join("".join(cell["source"]) for cell in cells))
+        found = [idiom for idiom in IDIOMS if re.search(idiom, text)]
+        assert not found, f"notebook {name}: {found}"
+    figures = (ROOT / "tools" / "make_figures.py").read_text(encoding="utf-8")
+    titles = " ".join(re.findall(r"""set_title\(\s*f?["'](.*?)["']""", figures))
+    assert not [idiom for idiom in IDIOMS if re.search(idiom, titles)]
+
+
 # --- #155: chapter 02 states the linear algebra it uses, and the glossary defines it ---------------------------------
 
 LINEAR_ALGEBRA = ("Condition number", "Cross product (a × b)", "Rank", "Singular values (SVD)", "Transpose (Aᵀ)")
