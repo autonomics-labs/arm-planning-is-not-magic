@@ -100,12 +100,37 @@ def course_exercise_files(course: Path) -> set[str]:
     return {p.name for p in (course / "exercises").glob("*.py") if STUDENT_FILE.fullmatch(p.name)}
 
 
+CACHES = ("__pycache__", ".pytest_cache", ".hypothesis", ".mypy_cache", ".ruff_cache")
+
+
+def tracked_exercises(course: Path) -> list[str]:
+    """The course's exercises/ files as git tracks them (paths relative to the course), or [] when the course isn't a
+    git checkout (classroom.sh's copy is a `git archive`, which holds only those files anyway)."""
+    try:
+        listing = subprocess.run(["git", "-C", str(course), "ls-files", "-z", "--", "exercises"],
+                                 capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [rel for rel in listing.stdout.decode().split("\0") if rel] if listing.returncode == 0 else []
+
+
 def work_folder(course: Path, student: Path | None, into: Path) -> Path:
     """A clean folder with the course's exercises package and pytest settings, plus the student's own files."""
     # Contents only, not permissions: the course copy may be read-only (classroom.sh), and the student's files go on
     # top of its stubs. The caller makes the finished folder read-only (read_only).
-    shutil.copytree(course / "exercises", into / "exercises", ignore=shutil.ignore_patterns("__pycache__"),
-                    copy_function=shutil.copyfile)
+    # From a checkout (`--course path/to/course`), only the files git tracks: its caches (.hypothesis, .pytest_cache,
+    # possibly another user's and unreadable) would stop the copy, and an untracked file of yours would reach every
+    # student's folder.
+    tracked = tracked_exercises(course)
+    if tracked:
+        for rel in tracked:
+            src = course / rel
+            if src.is_file() and not src.is_symlink():
+                (into / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, into / rel)
+    else:
+        shutil.copytree(course / "exercises", into / "exercises", ignore=shutil.ignore_patterns(*CACHES),
+                        copy_function=shutil.copyfile)
     for folder in [into / "exercises", *(into / "exercises").rglob("*")]:
         if folder.is_dir():
             folder.chmod(0o755)
