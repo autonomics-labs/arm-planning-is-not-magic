@@ -541,7 +541,16 @@ def terminal_image(blocks, path, width_chars=None):
             color = "#7ee787"
         fig.text(0.02, 1 - (i + 1) / (len(lines) + 1), text, family="monospace", fontsize=10,
                  color=color, va="center")
-    save_png(fig, path, facecolor=fig.get_facecolor())
+    # A few flat colours and anti-aliased text: 256 colours (median cut, no dithering, as the gallery thumbnails) look
+    # the same at half the bytes, which the home page's byte budget needs (tools/site_budget.py).
+    from io import BytesIO
+
+    from PIL import Image
+
+    buffer = BytesIO()
+    fig.savefig(buffer, format="png", facecolor=fig.get_facecolor())
+    image = Image.open(buffer).convert("RGB")
+    save_png(image.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE), path)
     plt.close(fig)
 
 
