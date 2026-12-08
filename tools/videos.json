@@ -1,0 +1,244 @@
+[
+ {
+  "id": "00-start-here",
+  "chapter": "00",
+  "title": "Start here: plan, smooth, time, execute",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/#what-youll-see",
+  "course_link_text": "See the start-here planning walkthrough",
+  "shows": "demos/00_start_here.py running in the Meshcat viewer, course v1.1.1",
+  "duration_s": 23.7,
+  "mp4_kb": 448,
+  "webm_kb": 442,
+  "status": "narrated",
+  "narration": [
+   "Three obstacles block the turn. Over, under, or around?",
+   "RRT-Connect found a path right away.",
+   "Shortcut and smoothed into one curve.",
+   "TOPP-RA times it under the UR5's limits. Now the arm moves.",
+   "Was your prediction right?",
+   "Explore each stage: C-space, collisions, RRT, smoothing, timing."
+  ]
+ },
+ {
+  "id": "01-configuration-space",
+  "chapter": "01",
+  "title": "Configuration space: where obstacles really live",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/",
+  "shows": "The Chapter 01 configuration-space twin widget on the course site",
+  "duration_s": 25.2,
+  "mp4_kb": 624,
+  "webm_kb": 658,
+  "status": "narrated",
+  "narration": [
+   "A two-link arm on the left, and its C-space on the right.",
+   "Drag an obstacle to the base. Which vanish first: columns or rows?",
+   "Watch the orange columns widen: for those shoulder angles, no elbow angle helps.",
+   "Once the obstacle sits on the base, every configuration is forbidden."
+  ]
+ },
+ {
+  "id": "02-forward-kinematics",
+  "chapter": "02",
+  "title": "The Jacobian: what the elbow singularity costs",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/02_forward_kinematics/",
+  "shows": "The Chapter 02 Jacobian velocity-ellipse widget on the course site",
+  "duration_s": 31.6,
+  "mp4_kb": 702,
+  "webm_kb": 806,
+  "status": "narrated",
+  "narration": [
+   "The Jacobian maps joint speeds to tool speeds: this ellipse.",
+   "Predict: straighten the elbow. Which way can the tool no longer move?",
+   "The ellipse flattens to a line: the tool can no longer move straight out.",
+   "The plain inverse asks nearly eleven radians per second. The UR5 allows about three.",
+   "Now raise the damping.",
+   "The joints stay slow, but the tool barely moves: bounded speed, lost accuracy."
+  ]
+ },
+ {
+  "id": "03-ik-vs-planning",
+  "chapter": "03",
+  "title": "IK is not planning",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/03_ik_vs_planning/",
+  "shows": "The Chapter 03 UR5 inverse-kinematics viewer on the course site",
+  "duration_s": 32.7,
+  "mp4_kb": 1412,
+  "webm_kb": 1370,
+  "status": "narrated",
+  "narration": [
+   "IK asks: which joint angles put the UR5 tool on those target axes?",
+   "Predict: how many different arm shapes reach this exact pose?",
+   "Eight. Up to eight exact IK solutions.",
+   "Shoulder left or right, elbow up or down, wrist flipped or not. Every branch hits zero millimetres.",
+   "IK says where you can end up, not how to get there safely. That is planning."
+  ]
+ },
+ {
+  "id": "04-collision-checking",
+  "chapter": "04",
+  "title": "Collision checking and tunnelling",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/04_collision_checking/",
+  "shows": "The Chapter 04 collision-checking widget on the course site",
+  "duration_s": 43.0,
+  "mp4_kb": 1797,
+  "webm_kb": 1290,
+  "status": "narrated",
+  "narration": [
+   "A planner checks straight edges by sampling.",
+   "Checking every half radian, do the samples catch this thin wall?",
+   "No. Every sample is free, yet the arm sweeps straight through the wall. That is tunnelling.",
+   "Shrink the step to 0.20 radians: sequential checking catches it in four checks.",
+   "Bisection takes seven checks here.",
+   "At 0.05 radians: bisection seven, sequential eleven. Neither always wins."
+  ]
+ },
+ {
+  "id": "05-sampling-based-planning",
+  "chapter": "05",
+  "title": "RRT and a narrow passage",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/05_sampling_based_planning/",
+  "shows": "The Chapter 05 sampling-planner widget on the course site",
+  "duration_s": 19.3,
+  "mp4_kb": 488,
+  "webm_kb": 509,
+  "status": "narrated",
+  "narration": [
+   "Two disks with a thin gap. Predict: will RRT squeeze through?",
+   "Watch the tree spread into the wide open space first.",
+   "No: forty-three nodes, two hundred forty-two checks, and it went around both disks."
+  ]
+ },
+ {
+  "id": "06-path-smoothing",
+  "chapter": "06",
+  "title": "Shortcut first, then fit the curve",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/06_path_smoothing/",
+  "shows": "The Chapter 06 path-smoothing widget on the course site",
+  "duration_s": 28.8,
+  "mp4_kb": 1072,
+  "webm_kb": 935,
+  "status": "narrated",
+  "narration": [
+   "Raw RRT paths zig-zag.",
+   "Fit a smooth B-spline with zero shortcuts: will it stay collision-free?",
+   "No. A curve through every corner overshoots into the obstacle, so the re-check rejects it.",
+   "Twenty shortcuts cut the path from 7.9 to 5.9 radians. Now the spline is valid."
+  ]
+ },
+ {
+  "id": "07-path-vs-trajectory",
+  "chapter": "07",
+  "title": "Do more waypoints make the robot slower?",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/07_path_vs_trajectory/",
+  "shows": "The Chapter 07 trajectory-scrubber widget on the course site, course v1.4.0",
+  "duration_s": 26.0,
+  "mp4_kb": 549,
+  "webm_kb": 629,
+  "status": "narrated",
+  "narration": [
+   "One path, timed three ways: same geometry, three clocks.",
+   "Predict: four times the waypoints. Which timing gets slower?",
+   "Only stopping at each waypoint: seven point four seconds becomes fifteen.",
+   "One smooth curve still takes two point two.",
+   "Waypoints cost time only when the robot stops at them."
+  ]
+ },
+ {
+  "id": "08-toppra",
+  "chapter": "08",
+  "title": "TOPP-RA: which limit sets the time?",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/08_toppra/",
+  "shows": "The Chapter 08 TOPP-RA timing widget on the course site",
+  "duration_s": 31.7,
+  "mp4_kb": 805,
+  "webm_kb": 831,
+  "status": "narrated",
+  "narration": [
+   "TOPP-RA plots path speed against path position.",
+   "From 2.2 seconds, double the speed limit: half the time?",
+   "2.19 seconds. Almost no change. In the bend, acceleration caps the speed.",
+   "Double acceleration instead: 1.7 seconds. Where the curves touch, that limit sets the pace."
+  ]
+ },
+ {
+  "id": "09-ruckig-vs-toppra",
+  "chapter": "09",
+  "title": "Where does Ruckig's extra time go?",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/09_ruckig_vs_toppra/",
+  "shows": "The Chapter 09 Ruckig-versus-TOPP-RA widget on the course site, course v1.4.0",
+  "duration_s": 31.8,
+  "mp4_kb": 800,
+  "webm_kb": 982,
+  "status": "narrated",
+  "narration": [
+   "TOPP-RA takes one point two seconds here. Ruckig, two point six.",
+   "Predict: how much of that is the jerk limit, and how much is the stop?",
+   "Let the jerk limit go to a thousand.",
+   "One point six seven: TOPP-RA's time when it stops midway. The rest is the stop.",
+   "Now a very tight jerk limit.",
+   "Four and a half seconds: ramping the acceleration gently costs time."
+  ]
+ },
+ {
+  "id": "10-controllers-and-execution",
+  "chapter": "10",
+  "title": "Feedforward, feedback, and the delay no gain fixes",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/10_controllers_and_execution/",
+  "shows": "The Chapter 10 tracking-controller widget on the course site, course v1.3.0",
+  "duration_s": 37.9,
+  "mp4_kb": 906,
+  "webm_kb": 1007,
+  "status": "narrated",
+  "narration": [
+   "With feedforward, the arm stays within three hundredths of a degree.",
+   "Predict: turn feedforward off. How much worse does it get?",
+   "Sixteen times worse. Feedback only acts once there's an error.",
+   "Now make the feedback much stiffer.",
+   "Stiffer feedback helps: zero point one four degrees.",
+   "Feedforward back on. Add thirty milliseconds of latency.",
+   "Two point six degrees: the arm trails the plan by speed times delay. More gain doesn't fix that."
+  ]
+ },
+ {
+  "id": "11-constrained-motion",
+  "chapter": "11",
+  "title": "Constrained motion: keep the cup upright (optional)",
+  "optional": true,
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/11_constrained_motion/",
+  "shows": "Demo 11's straight tool lines A and D in the Meshcat viewer, course v1.3.0",
+  "duration_s": 38.6,
+  "mp4_kb": 1000,
+  "webm_kb": 989,
+  "status": "narrated",
+  "narration": [
+   "Optional chapter eleven: keep a cup upright along a straight tool line.",
+   "IK every five millimetres. The whole line completes, cup upright.",
+   "Predict: reach farther out. Do small tool steps still mean small joint steps?",
+   "Near full reach, the elbow straightens. The same tool steps demand more and more joint motion.",
+   "Seventy-seven percent. The next step would exceed the joint-jump guard.",
+   "Keep the guard. Stop short, change the tool orientation, or move the line."
+  ]
+ },
+ {
+  "id": "capstone-pick-and-place",
+  "chapter": "Capstone",
+  "title": "Pick, carry, place (optional)",
+  "optional": true,
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/capstone/",
+  "shows": "The capstone reference solution in the Meshcat viewer, public scene seed 0, course v1.3.0",
+  "duration_s": 41.7,
+  "mp4_kb": 886,
+  "webm_kb": 802,
+  "status": "narrated",
+  "narration": [
+   "Optional capstone: pick a cup off a shelf, then place it on a table.",
+   "The reference passes. Predict: does collision-free also mean spill-free?",
+   "Choose a grasp and approach straight. The held cup joins the collision model.",
+   "Plan the transfer, then time and track it. All seven stages complete.",
+   "The referee says valid on this public scene.",
+   "Yet the cup tips a hundred and six degrees.",
+   "No-spill needs every variant within ten degrees. Keeping it upright is chapter eleven's challenge."
+  ],
+  "course_link_text": "Read the optional capstone on the course site"
+ }
+]

@@ -86,6 +86,9 @@ test.
   has toppra wheels for Linux x86_64 only. When toppra publishes macOS and ARM wheels, delete this workflow, and the
   C-compiler notes in `docs/00_setup.md` and the README's install line, in one PR.
 - **Traffic archive** does nothing without the `TRAFFIC_TOKEN` secret, and its log says so.
+- **CI's `videos-list` job** runs only on this schedule. It fails when the videos site's list of videos has changed
+  (a new or retitled video) since the course's copy, `tools/videos.json`. Run `python tools/refresh_videos.py`, then
+  commit the file: the next site build links each chapter to its video.
 
 ## 2. Every month: the challenge
 

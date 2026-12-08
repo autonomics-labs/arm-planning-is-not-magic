@@ -176,6 +176,19 @@ jobs:
       - name: Web golden fixtures in web/fixtures match the Python code
         run: python tools/export_fixtures.py --check
 
+  videos-list:
+    # Weekly only: the course's copy of the videos site's list (tools/videos.json), which the site build links each
+    # chapter's video from, still matches the live one. Never on a pull request, so a new video can't block
+    # unrelated work. To fix: python tools/refresh_videos.py, then commit tools/videos.json.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: tools/videos.json matches the videos site's list
+        run: python3 tools/refresh_videos.py --check   # standard library only
+
   web:
     runs-on: ubuntu-latest
     steps:
