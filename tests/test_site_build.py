@@ -318,6 +318,7 @@ def test_prepared_pages_reference_no_off_site_image(tmp_path):
     "![lic][l]\n\n[l]: https://img.shields.io/badge/a-b-blue",                     # a reference-style image
     "![l]\n\n[l]: https://img.shields.io/badge/a-b-blue",                          # a shortcut reference
     "<img src='https://img.shields.io/badge/a-b-blue' alt='x'>",                   # single quotes
+    "<img alt=x src=https://img.shields.io/badge/a-b-blue>",                       # no quotes
 ])
 def test_every_way_of_writing_a_badge_image_gets_the_local_copy(page):
     out = prep.localize_badges(page, "index.md", "1.3.0", {})
@@ -331,6 +332,17 @@ def test_an_off_site_srcset_fails_and_links_stay_links():
     for page in ("[docs][d]\n\n[d]: https://docs.example.com/page", "[a](https://example.com/x.png)",
                  "Write `src=\"https://example.com\"` in prose."):
         assert prep.localize_badges(page, "index.md", "1.3.0", {}) == page
+
+
+@pytest.mark.parametrize("page", [
+    '<img src="local.png" srcset="https://example.com/a.png 2x">',                # after a local src
+    '<img alt="x" src="a.png" srcset="b.png 2x, https://example.com/a.png 3x">',  # later in a srcset
+    "<img src=https://example.com/a.png alt=x>",                                    # no quotes
+    '<IMG ALT="x"\n     SRC="https://example.com/a.png">',                          # upper case, over two lines
+])
+def test_an_off_site_image_anywhere_in_the_tag_fails(page):
+    with pytest.raises(ValueError, match=r"off-site image https://example\.com/a\.png: "):
+        prep.localize_badges(page, "index.md", "1.3.0", {})
 
 
 def test_a_formula_that_becomes_too_wide_after_load_is_reachable_by_keyboard(tmp_path):

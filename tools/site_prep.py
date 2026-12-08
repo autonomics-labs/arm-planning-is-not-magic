@@ -52,7 +52,9 @@ _ALT = r"!\[(?:[^\[\]]|\[[^\]]*\])*\]"
 _MD_IMAGE = re.compile(_ALT + r"\(\s*<?(https?://[^\s)>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)")
 _MD_IMAGE_REF = re.compile(r"!\[((?:[^\[\]]|\[[^\]]*\])*)\](?:\[([^\]]*)\])?")
 _REF_DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*<?(https?://[^\s>]+)>?", re.M)
-_HTML_IMAGE = re.compile(r"<(?:img|source)\b[^>]*?\b(?:src|srcset)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
+_HTML_IMAGE = re.compile(r"<(?:img|source)\b[^>]*>", re.I)
+# Every src and srcset attribute in such a tag, its value in either quotes or none (data-src and the like aren't).
+_HTML_IMAGE_URL = re.compile(r"(?<![\w-])(?:src|srcset)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s\"'>]+))", re.I)
 _SHIELDS_STATIC = re.compile(r"https://img\.shields\.io/badge/([^?]+)")
 _SHIELDS_COLORS = {"brightgreen": "#4c1", "green": "#97ca00", "yellowgreen": "#a4a61d", "yellow": "#dfb317",
                    "orange": "#fe7d37", "red": "#e05d44", "blue": "#007ec6", "lightgrey": "#9f9f9f", "grey": "#555"}
@@ -204,8 +206,8 @@ def localize_badges(markdown: str, page_src: str, version: str, badges: dict) ->
     markdown = _REF_DEFINITION.sub(lambda m: swap(m, 2) if m.group(1).strip().lower() in image_labels else m.group(0),
                                    markdown)
 
-    def html_image(match):
-        group = 1 if match.group(1) is not None else 2
+    def html_image_url(match):
+        group = next(g for g in (1, 2, 3) if match.group(g) is not None)
         candidates = [c.strip() for c in match.group(group).split(",")]
         remote = [c.split()[0] for c in candidates if c.split() and re.match(r"https?://", c.split()[0])]
         if not remote:
@@ -214,7 +216,8 @@ def localize_badges(markdown: str, page_src: str, version: str, badges: dict) ->
             raise ValueError(f"{page_src}: off-site image {remote[0]}: make it a local file")
         return swap(match, group)
 
-    return _HTML_IMAGE.sub(html_image, markdown)
+    # Every attribute of the tag, not only its first: a local src doesn't excuse an off-site srcset after it.
+    return _HTML_IMAGE.sub(lambda tag: _HTML_IMAGE_URL.sub(html_image_url, tag.group(0)), markdown)
 
 
 def _version(root: Path) -> str:
