@@ -53,7 +53,7 @@ $$|q_i'(s)|\,\dot s \le \dot q_{i,\max}$$
 
 This yields:
 
-$$\dot s \le \dot s_{\max}(s)$$
+$$\dot s \le \dot s_{\text{max}}(s)$$
 
 This defines a **velocity limit curve** along the path.
 
@@ -65,14 +65,14 @@ No timing may exceed it.
 
 Acceleration limits impose:
 
-$$\ddot s_{\min}(s, \dot s) \le \ddot s \le \ddot s_{\max}(s, \dot s)$$
+$$\ddot s_{\text{min}}(s, \dot s) \le \ddot s \le \ddot s_{\text{max}}(s, \dot s)$$
 
 These bounds depend on:
 
 * Path curvature (the $q''(s)\,\dot s^2$ term)
 * Current speed
 
-Above some speed the interval $[\ddot s_{\min}, \ddot s_{\max}]$ is empty: the curvature term alone already exceeds
+Above some speed the interval $[\ddot s_{\text{min}}, \ddot s_{\text{max}}]$ is empty: the curvature term alone already exceeds
 an acceleration limit. That speed, over all $s$, is the **maximum velocity curve** (Bobrow et al. 1985; Shin & McKay
 1985). On a bend it is lower than the velocity limit curve of section 3, and it is usually the **active limit**: the one the motion actually reaches.
 

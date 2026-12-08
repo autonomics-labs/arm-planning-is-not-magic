@@ -21,7 +21,10 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
   * a page's text has a command that can't run: a `….git@ref` URL anywhere but in pip's `git+https://…` form, which
     `git clone` reads as a repository that doesn't exist (#140);
   * a page's prose (outside code and the maths' own TeX source) shows a raw `$$`: a display formula that wasn't
-    rendered because it doesn't stand as its own paragraph (#141).
+    rendered because it doesn't stand as its own paragraph (#141);
+  * a formula's MathML, which screen readers read, has a script or fraction with the wrong number of parts, e.g.
+    a `max` subscript written as KaTeX's operator: a name and a function sign, three children in an <msub> that
+    takes two (#147).
 
 On a versioned site (tools/versioned_site.py: versions.json at the root):
   * the redirect stubs (/ and /latest/) are checked as redirects: each must land on a page that loads;
@@ -179,20 +182,39 @@ class _PageText(HTMLParser):
 
     HIDDEN = ("script", "style")
     NOT_PROSE = ("code", "pre", "kbd", "samp", "annotation")
+    PARTS = {"msub": 2, "msup": 2, "mfrac": 2, "mroot": 2, "munder": 2, "mover": 2, "msubsup": 3, "munderover": 3}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.text, self.prose, self._open = [], [], {tag: 0 for tag in self.HIDDEN + self.NOT_PROSE}
+        self.bad_mathml = []         # (element, children, the formula's TeX)
+        self._math = []              # the MathML elements open, each with its count of children so far
+        self._wrong, self._tex = [], ""
 
     def handle_starttag(self, tag, attrs):
         if tag in self._open:
             self._open[tag] += 1
+        if tag == "math" or self._math:
+            if self._math:
+                self._math[-1][1] += 1
+            self._math.append([tag, 0])
 
     def handle_endtag(self, tag):
         if self._open.get(tag):
             self._open[tag] -= 1
+        while self._math and tag in (t for t, _ in self._math):
+            element, children = self._math.pop()
+            if children != self.PARTS.get(element, children):
+                self._wrong.append((element, children))
+            if element == tag:
+                break
+        if tag == "math":
+            self.bad_mathml += [(element, children, self._tex) for element, children in self._wrong]
+            self._wrong, self._tex = [], ""
 
     def handle_data(self, data):
+        if self._open["annotation"]:
+            self._tex += data
         if any(self._open[tag] for tag in self.HIDDEN):
             return
         self.text.append(data)
@@ -214,6 +236,9 @@ def text_problems(html: str, maths: bool = True) -> list:
     if maths:
         problems += [f"text: unrendered display maths: {' '.join(m.split())[:80]}"
                      for m in re.findall(r"\$\$.*?(?:\$\$|$)", prose, flags=re.S)]
+        # Screen readers read the MathML, so it must say the formula the page shows (#147).
+        problems += [f"maths: <{element}> has {children} parts, not {_PageText.PARTS[element]}, in {tex.strip()[:80]}"
+                     for element, children, tex in reader.bad_mathml]
     return problems
 
 

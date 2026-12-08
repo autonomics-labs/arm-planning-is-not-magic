@@ -414,3 +414,19 @@ def test_site_smoke_fails_display_maths_left_as_source(monkeypatch):
                 '<annotation encoding="application/x-tex">R $$</annotation></semantics></math></span></div>'
                 "<p>Write <code>$$ … $$</code> on lines of their own.</p><pre><code>echo $$</code></pre>")
     assert smoke.text_problems(rendered) == []
+
+
+def test_site_smoke_fails_mathml_that_states_a_different_formula(monkeypatch):
+    """KaTeX writes `s_{\\max}` as an <msub> with three children (#147): what a screen reader gets is not the formula."""
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    smoke = _load("site_smoke")
+
+    def formula(sub, tex):
+        return (f'<span class="katex"><math><semantics><mrow><msub><mi>s</mi>{sub}</msub><mo>≤</mo></mrow>'
+                f'<annotation encoding="application/x-tex">{tex}</annotation></semantics></math></span>')
+
+    good = formula('<mtext>max</mtext>', r"s_{\text{max}}") + formula('<mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow>', "s_{i+1}")
+    assert smoke.text_problems(good) == []
+    bad = formula('<mi>max</mi><mo>\u2061</mo>', r"s_{\max} \le 1")
+    assert smoke.text_problems(good + bad) == [r"maths: <msub> has 3 parts, not 2, in s_{\max} \le 1"]
+    assert smoke.text_problems(bad, maths=False) == []
