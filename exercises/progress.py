@@ -18,7 +18,8 @@ import pytest
 from exercises import CHAPTERS, class_seed, use_solutions
 from exercises.__main__ import HERE, _Tally, _where
 
-MAIN_PATH = [f"{n:02d}" for n in range(1, 11)]   # chapters 01-10; anything else in CHAPTERS is optional
+MAIN_PATH = [f"{n:02d}" for n in range(1, 11)]   # the main path's chapters with exercises; anything else in CHAPTERS is optional
+READING_ONLY = ("12", "To a production robot")   # the main path's last chapter has no exercise
 
 
 def title(module: str) -> str:
@@ -132,7 +133,8 @@ def _progress() -> int:
             done += [nn] if ok else []
             first_open = first_open or (None if ok else nn)
         if nn == MAIN_PATH[-1]:
-            print(f"  Main path (01-10): {len(done)} of {len(MAIN_PATH)} chapters done.")
+            print(f"  {READING_ONLY[0]}  {READING_ONLY[1][:34]:34s} · reading only, no checks")
+            print(f"  Main path (00-10 and 12): {len(done)} of the {len(MAIN_PATH)} chapters with exercises done.")
     capstone = HERE / ("solutions" if use_solutions() else "") / "my_capstone.py"
     if (HERE / "checks" / "test_capstone.py").exists():
         _, line = status(tally(HERE / "checks" / "test_capstone.py"), "my_capstone")
@@ -145,7 +147,7 @@ def _progress() -> int:
     print()
     for line in challenge_lines():
         print(line)
-    done = ("the main path's exercises are done. Finish with chapter 12 (reading only), then try the challenges, "
-            "or an optional chapter.")
-    print(f"\nNext: {'chapter ' + first_open + '  (python -m exercises check ' + first_open + ')' if first_open else done}")
+    finished = (f"the main path's exercises are done. Finish with chapter {READING_ONLY[0]} (reading only), then try the "
+                "challenges, or an optional chapter.")
+    print(f"\nNext: {'chapter ' + first_open + '  (python -m exercises check ' + first_open + ')' if first_open else finished}")
     return 0
