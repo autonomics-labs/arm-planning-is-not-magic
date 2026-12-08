@@ -2,7 +2,7 @@
 
 ## Setup
 
-Use **Python 3.10–3.13** and Git; see [chapter 00](docs/00_setup.md) for platform requirements.
+Use **Python 3.10–3.13** (what CI tests) and Git; see [chapter 00](docs/00_setup.md) for platform requirements.
 On macOS, the system `python3` may be 3.9: use an installed supported Python (3.12 below), and install
 Command Line Tools with `xcode-select --install` if needed for TOPP-RA's source build. On macOS and ARM Linux,
 pip currently builds TOPP-RA 0.6.3; it is covered by CI while newer compatible wheels are unavailable.
