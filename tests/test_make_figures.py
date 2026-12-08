@@ -103,3 +103,24 @@ def test_figures_written_elsewhere_never_touch_the_committed_gallery(tmp_path, m
     assert mf.main() == 0
     assert (tmp_path / "out" / mf.FIGURES[key][0]).exists()
     assert not gallery.exists() or not any(gallery.iterdir())
+
+
+def test_a_c_space_band_that_crosses_an_edge_is_marked_on_both_edges():
+    """-pi and +pi are the same angle: a C-obstacle band that runs off one edge of a C-space figure comes back on the
+    opposite one, and the figure marks each such crossing with a matching pair of arrowheads (and says why)."""
+    mf = _load_make_figures()
+    assert mf._runs(np.array([0, 1, 1, 0, 1], dtype=bool)) == [(1, 2), (4, 4)]
+    from tools.export_fixtures import Planar2LinkRobot, cspace_scenes
+
+    T1, T2, occ = mf._cspace_obstacle_grid(Planar2LinkRobot(cspace_scenes()["two_disks"]["obstacles"]), n=220)
+    fig, ax = mf.plt.subplots()
+    mf._cspace_axes(ax, T1, T2, occ)
+    markers = [line for line in ax.lines if line.get_marker() in (">", "^")]
+    # Chapter 01's figure: the two tall bands cross theta2 = +-pi, and the right-hand one crosses theta1 = +-pi.
+    assert sorted(m.get_marker() for m in markers) == [">", "^", "^"]
+    for m in markers:   # one arrowhead on each of the two opposite edges
+        xs, ys = m.get_data()
+        assert sorted(np.abs(xs if m.get_marker() == ">" else ys)) == pytest.approx([np.pi, np.pi])
+    assert "same angle" in mf.WRAP_LABEL
+    assert [t.get_text() for t in ax.get_xticklabels()][0] == r"$-\pi$"
+    mf.plt.close(fig)

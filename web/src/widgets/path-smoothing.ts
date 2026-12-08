@@ -8,7 +8,7 @@ import {
   SmoothPathResult,
 } from "../core/smoothing";
 import {
-  armPx, clearCanvas, cObstacleBitmap, cross, disk, drawGrid, focusRing, polyline, SquareView, squareView,
+  armPx, clearCanvas, cObstacleBitmap, cross, disk, drawGrid, focusRing, polyline, SquareView, squareView, wrapMarkers,
   strokePath,
 } from "./canvas-kit";
 import { Announcer, prefersReducedMotion, sliderRow, themeColors, WIDGET_CSS } from "./page-theme";
@@ -692,6 +692,7 @@ export class PathSmoothingElement extends Widget {
     }
     clearCanvas(ctx);
     ctx.drawImage(this.csBufferCanvas, 0, 0, this.csCanvas.width, this.csCanvas.height);
+    wrapMarkers(ctx, view, this.grid, c.cobs);
     drawGrid(ctx, view, [-Math.PI / 2, 0, Math.PI / 2], c.grid);
 
     const res = this.result;

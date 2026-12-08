@@ -6,6 +6,15 @@ All notable changes to this project will be documented in this file.
 
 - **The README's first screen is easier to scan:** its four answers (what you'll learn, what's different, whether you can try it now, whether it is for you) each have their own heading, with short bullets under them. The facts are the same. The first is titled "What will I learn?", so that its link doesn't take the anchor of the "What you'll learn" checklist further down.
 - Replace the README hero, gallery views and social preview with viser captures of the same URDF scenes and plans, including tool and goal axes; keep the capture command reproducible with a tool-only viser requirement.
+- **C-space plots show that the angles wrap round:** where a C-obstacle band runs off one edge of a [−π, π]² plot and comes back on the opposite edge, matching arrowheads now mark both ends, the axes are ticked in fractions of π, and chapters 01, 05 and 06 say why (−π and +π are the same angle). This holds in the figures and in the interactive C-space widgets. Notebook 05 says its square doesn't wrap.
+- **Every figure checked, and the real problems fixed:**
+  - Chapter 09's Ruckig jerk no longer shows a spike above its limit. It came from differencing unevenly spaced samples, so the figure now uses Ruckig's own velocity and acceleration.
+  - Notebook 07's legend now gives the real durations: it read 17.59 s where the run takes 17.63 s. Its fourth panel shows the fastest joint, which is the one that reaches v_max.
+  - Legends no longer cover the data they describe (chapters 02, 08 and A1, notebooks 02, 03 and 10).
+  - Chapter 05's figure has a key, and lines that differed only by red and green also differ in style.
+  - Joints that move identically are named once in the tracking-error plot, and are dashed in notebooks 08 and 10.
+  - The README's terminal captures show today's output, including demo 05's settings block.
+  - Chapter 06's alt text describes the figure that is there.
 
 
 ## [1.5.1] - 2026-12-08

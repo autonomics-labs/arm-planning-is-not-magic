@@ -1,7 +1,7 @@
 import { CHAPTER01_PRESET } from "../core/index";
 import { CircleObstacle, CSpaceGrid, Planar2LinkArm, Vec2, wrapToPi } from "../core/planar2link";
 import {
-  armPx, clearCanvas, cObstacleBitmap, cross, crosshair, disk, drawGrid, focusRing, polyline, SquareView, squareView,
+  armPx, clearCanvas, cObstacleBitmap, cross, crosshair, disk, drawGrid, focusRing, polyline, SquareView, squareView, wrapMarkers,
 } from "./canvas-kit";
 import { Announcer, sliderRow, ThemeColors, themeColors, WIDGET_CSS } from "./page-theme";
 import { arrowNudge, define, Widget } from "./widget";
@@ -446,6 +446,7 @@ export class CSpaceTwinElement extends Widget {
     const { width: W, height: H } = this.csCanvas;
     clearCanvas(ctx, palette.bg);
     ctx.drawImage(this.csBufferCanvas, 0, 0, W, H); // live C-obstacle bitmap
+    wrapMarkers(ctx, this.csView, this.grid, palette.cobs);
     drawGrid(ctx, this.csView, [0], palette.grid); // zero crosshairs
 
     // Axis ticks (-pi, 0, +pi)

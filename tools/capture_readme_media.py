@@ -509,16 +509,26 @@ def run(command, cwd=REPO, env=None):
     return [line for line in lines if not line.startswith(("Info:", "Debug:", "Warning:", "Error:   Random"))]
 
 
+TERMINAL_COLUMNS = 120
+
+
 def terminal_image(blocks, path, width_chars=None):
     """Draw [(prompt, output_lines), ...] like a terminal: dark background, monospace."""
     import matplotlib
     matplotlib.use("Agg")
+    import textwrap
+
     import matplotlib.pyplot as plt
 
     lines = []
     for prompt, output in blocks:
         lines.append(("$ " + prompt, "#7ee787"))
-        lines += [(line, "#e6edf3") for line in output]
+        for line in output:
+            # Wrap as a TERMINAL_COLUMNS-wide terminal would, so one long line (demo 05's settings) can't make the
+            # image twice as wide as the table and shrink everything when it's shown at a fixed width.
+            indent = " " * (len(line) - len(line.lstrip()) + 2)
+            wrapped = textwrap.wrap(line, TERMINAL_COLUMNS, subsequent_indent=indent, break_on_hyphens=False) or [""]
+            lines += [(part, "#e6edf3") for part in wrapped]
         lines.append(("", "#e6edf3"))
     lines = lines[:-1]
     width_chars = width_chars or max(len(text) for text, _ in lines)
@@ -581,12 +591,21 @@ def capture_controller():
         q_actual = demo.simulate(*demo.what_the_controller_receives(t, q_plan, 0.0, 0.0),
                                  model_error=0.1, **kwargs)
         error = np.degrees(np.abs(q_actual - q_plan))
-        ax.plot(t, error, linewidth=1.5)
+        # Joints whose errors are identical share one line: drawn separately, only the last would show, under a
+        # legend that lists them all (on this plan joints 2, 3 and 5 move alike).
+        groups = []
+        for j in range(error.shape[1]):
+            same = next((g for g in groups if np.allclose(error[:, g[0]], error[:, j], rtol=0, atol=1e-9)), None)
+            groups.append([j]) if same is None else same.append(j)
+        for g in groups:
+            names = ", ".join(str(j + 1) for j in g)
+            ax.plot(t, error[:, g[0]], linewidth=1.5, color=f"C{g[0]}",
+                    label=f"joint {names}" if len(g) == 1 else f"joints {names} (the same)")
         ax.set_title(f"{title}: max {error.max():.2f}°")
         ax.set_xlabel("time [s]")
         ax.grid(alpha=0.3)
     axes[0].set_ylabel("|actual − planned| [deg]")
-    axes[0].legend([f"joint {j + 1}" for j in range(6)], fontsize=8, ncol=3, loc="upper left")
+    axes[0].legend(fontsize=8, ncol=2, loc="upper left")
     fig.suptitle("demos/10_tracking_controller.py: tracking error per joint", fontsize=11)
     fig.tight_layout()
     save_png(fig, OUT / "tracking_controller.png")

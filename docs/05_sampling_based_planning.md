@@ -212,9 +212,10 @@ PRM works best when:
 * Environment is mostly static
 * Many planning queries are needed
 
-<planner-stepper data-preset="chapter05"><img src="figures/05_sampling_planners.png" alt="Comparison of RRT, RRT-Connect, RRT*, and PRM trees and roadmaps on the same 2-DOF C-space problem"></planner-stepper>
+<planner-stepper data-preset="chapter05"><img src="figures/05_sampling_planners.png" alt="Four panels on the same 2-joint C-space with two curved C-obstacle bands: the RRT tree, the two RRT-Connect trees, the RRT* tree with its rewired edges, and the lazy PRM's sampled milestones, each with its path from the start to the goal and its length, node count and collision checks in the title. A key below names every colour."></planner-stepper>
 
 *What to notice: on the identical 2-DOF C-space problem, RRT pushes outward into empty space via Voronoi bias, RRT-Connect grows two trees toward each other, RRT\* rewires parents to shorten path cost, and Lazy PRM samples milestones, then collision-checks only the edges along the path A\* proposes (its unchecked roadmap edges are not drawn).*
+A C-obstacle band that leaves one edge returns on the opposite edge (the matching arrowheads): −π and +π are the same angle (*Torus* in the [glossary](glossary.md)). These planners still treat the square as a box, so no tree edge crosses from one side to the other.
 
 ---
 

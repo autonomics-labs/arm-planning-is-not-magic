@@ -6,7 +6,7 @@ import {
 } from "../core/index";
 import { CSpaceGrid, Planar2LinkArm, Vec2, wrapToPi } from "../core/planar2link";
 import {
-  armPx, clearCanvas, cObstacleBitmap, cross, disk, drawGrid, focusRing, polyline, SquareView, squareView,
+  armPx, clearCanvas, cObstacleBitmap, cross, disk, drawGrid, focusRing, polyline, SquareView, squareView, wrapMarkers,
 } from "./canvas-kit";
 import { Announcer, sliderRow, ThemeColors, themeColors, WIDGET_CSS } from "./page-theme";
 import { arrowNudge, define, Widget } from "./widget";
@@ -360,6 +360,7 @@ export class EdgeTunnelElement extends Widget {
     const toPx = (q: Vec2): Vec2 => this.csView.toPx(...q);
     clearCanvas(ctx, palette.bg);
     ctx.drawImage(this.csBufferCanvas, 0, 0, this.csCanvas.width, this.csCanvas.height);
+    wrapMarkers(ctx, this.csView, this.grid, palette.cobs);
     drawGrid(ctx, this.csView, [0], palette.grid); // axis zero lines
 
     // Draw continuous reference path segment colored per fine validity

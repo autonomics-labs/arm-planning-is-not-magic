@@ -130,11 +130,12 @@ This is why:
 
 Even a simple circular obstacle can carve out complex forbidden regions.
 
-<cspace-twin data-preset="chapter01"><img src="figures/01_cspace_2link_twin.png" alt="Left: a 2-link arm and two round obstacles in the workspace, with a free pose in blue and a colliding pose in red. Right: the same scene in C-space, where the obstacles become two tall curved bands (the small corner patch is the right-hand band wrapping round from θ1 = +π to −π), the two bands split the free space into two separate pieces, and each arm pose is a single point."></cspace-twin>
+<cspace-twin data-preset="chapter01"><img src="figures/01_cspace_2link_twin.png" alt="Left: a 2-link arm and two round obstacles in the workspace, with a free pose in blue and a colliding pose in red. Right: the same scene in C-space, where the obstacles become two tall curved bands (the small corner patch is the right-hand band wrapping round from θ1 = +π to −π, and matching arrowheads on opposite edges mark where each band continues), the two bands split the free space into two separate pieces, and each arm pose is a single point."></cspace-twin>
 
 *What to notice:* the red pose (on the website, press **Test hit** to jump to it) collides because its **forearm** (the second link) passes through the right-hand disk, while its hand is outside it.
 In C-space that pose is one red cross inside a curved region, so the planner only has to ask "is this point inside?".
 The tall vertical bands are the poses where the *first* link hits a disk, whatever the elbow does.
+A band that leaves one edge of the square returns on the opposite edge, where a matching arrowhead marks it: −π and +π are the same angle (section 4, and *Torus* in the [glossary](glossary.md)).
 
 ---
 

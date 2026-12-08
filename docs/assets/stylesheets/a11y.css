@@ -114,6 +114,7 @@ dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
 
 /* L14: white figure cards glare less on the dark page. */
 [data-md-color-scheme="slate"] .md-typeset img[src*="figures/"],
+[data-md-color-scheme="slate"] .md-typeset img[src*="tracking_controller"],
 [data-md-color-scheme="slate"] .md-typeset .jp-RenderedImage img { filter: brightness(0.9); }
 
 /* The theme draws no focus ring on the version menu's button and links (outline: none), so a keyboard user couldn't
