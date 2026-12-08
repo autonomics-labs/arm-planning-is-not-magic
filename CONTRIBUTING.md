@@ -123,6 +123,33 @@ no step run and the note "The job was not acquired by Runner of type hosted". Th
 when runners are free. Because the leg is a separate workflow, it can't keep `CI` from passing, so it can't stop
 Post-Merge from tagging a release.
 
+## What a change may touch
+
+The course is finished, and it stays maintainable by keeping each change small. **A new concept touches 3–5 files,
+in one language:**
+
+| # | Place | When |
+|---|---|---|
+| 1 | The Python implementation (`core/`, `planners/`, `parameterization/`) **and its unit test** in `tests/` | always, unless the concept is prose only |
+| 2 | **One section of its chapter**: the text, the `Run it` command, a "Check your understanding" question | always |
+| 3 | **One exercise and its check** in `exercises/` | only for a skill to practise, not just to know |
+| 4 | A cell in the chapter's **existing** notebook, or a flag on an existing demo | optional |
+| 5 | One line in `CHANGELOG.md` | always |
+
+**It doesn't get** a new widget or TypeScript port (the widgets are frozen), golden fixtures, a notebook or demo of
+its own, a video, a site tool, a CI job or a new dependency. The browser notebooks, the instructor kit, the versioned
+docs and the videos are frozen too: fix them, don't grow them.
+
+If a concept really needs one of those, **open an issue first**. Say which learner it helps, with evidence, and what
+it costs: files, CI minutes, dependencies, and the places a later change will have to touch. The default answer is no.
+Replacing a tool with a simpler one is welcome when the old one goes in the same PR.
+
+Before you open the PR:
+- [ ] The change touches only the places above (or an issue agreed on more).
+- [ ] Every number in the text comes from running the code.
+- [ ] Nothing new to keep in step: no second list of something that already has one, no generated file without
+      its check.
+
 ## How to Add an Exercise
 
 Exercises live in `exercises/` (see its README). To add one for chapter NN:
