@@ -198,11 +198,9 @@ docker ps -a --filter ancestor=arm-planning-is-not-magic:latest   # containers l
 
 ## 5. What not to do
 
-- **Don't remove anything deprecated before 2.0.0, and don't ship 2.0's removals until the docs keep 1.x.**
-  - The 1.x names keep working and warn with `FutureWarning` ([Upgrading to 2.0](docs/migration-2.0.md)).
-  - Before tagging 2.0.0, build the versioned site (`python tools/versioned_site.py --out site`). Check that it has
-    `/v1/` built from the newest 1.x tag next to `/v2/`, and that `/latest/` points at `/v2/`. Readers of 1.x, and
-    every 1.x PDF, link into `/v1/`.
+- **Don't tag a new major release until the docs keep the previous one.** Before tagging 2.0.0 (or any X.0.0), build
+  the versioned site (`python tools/versioned_site.py --out site`). Check that it has `/v1/` built from the newest 1.x
+  tag next to `/v2/`, and that `/latest/` points at `/v2/`. Readers of 1.x, and every 1.x PDF, link into `/v1/`.
 - **Don't rename or renumber a page** of the main path (00–10, 12), the appendices or the notebooks.
   - Its address is in the wiki, the videos site, every released PDF and people's bookmarks.
   - The redirects at `/<page>/` and `/latest/<page>/` exist only for pages the latest release still has.
