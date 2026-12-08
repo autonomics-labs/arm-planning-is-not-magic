@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+Corrections and clearer pages, from a round of simulated reader testing. Chapters 00–10 stay the main course path, with the same times.
+
+These issues came from **simulated persona testing**: AI agents role-played a range of readers (students, a researcher, a MoveIt engineer, instructors, a screen-reader user, a reader whose first language isn't English) against the 1.4 site and repository. They are not reports from real users. Each finding was checked against its source, or reproduced, before it was fixed.
+
+- **Claims checked against their sources:**
+  - chapter 08 states TOPP-RA's optimality with the paper's conditions (a fine enough grid; within O(Δ) where a joint turns around) (fixes #148);
+  - appendix A1 says its CHOMP simplifies the paper's objective, and how (fixes #149);
+  - appendix A4 says it is MoveIt's default pipeline, not MoveIt, that has no continuous collision checking (fixes #150);
+  - chapters 08 and 09 say it is TOPP-RA's path acceleration that is piecewise constant, not the joints' (fixes #151);
+  - appendix A3 shows how a k-d tree handles a joint that wraps around and a weighted metric (fixes #152).
+- **Easier to read:** chapters 07–09 use plain words instead of idioms such as "what binds" (fixes #154), and chapter 02 says which linear algebra it uses, with free refreshers and glossary entries for the transpose, cross product, rank, singular values and condition number (fixes #155).
+- **Formulas:** five display formulas in chapters 02 and 03 that showed as raw `$$` text now render (fixes #141); page translators leave formulas alone (fixes #146); `max` and `min` subscripts no longer break the MathML that screen readers read (fixes #147).
+- **Screen readers:** the chapter 01 and 02 widgets say what a key press changed, once, and chapter 01's twin says how much of C-space the obstacles block; headings no longer end in "¶"; the version menu shows keyboard focus; `python -m exercises check` prints one plain line per failing check (fixes #160).
+- **Setup:** the Windows route works as written, with WSL2 step by step and a Docker route that doesn't need `make` (fixes #142); the course site's Quickstart clones the release instead of a URL that doesn't exist (fixes #140); contributors on Python 3.10 can run pre-commit again (fixes #159).
+- **Your own UR arm:** demo 00 fits its scene to any UR arm, so a new arm needs no edit to the demos or the tests, and CONTRIBUTING says how to add one (fixes #156, #159).
+- **Chapter 10** shows how to write the trajectory file a real robot's controller reads (fixes #153).
+- **For instructors:** the lab-setup table offers the browser notebooks, which need no install and no account (fixes #145); each release has the lab handouts as PDFs, `-handouts.zip` (fixes #144); generated lecture decks load the widgets and their figures (fixes #143).
+- **Video links on GitHub:** each chapter's "Watch the video" line is now in its Markdown, written from the same list as the site's, so a chapter read on GitHub shows it too.
+- **The README's first screen** says what you'll learn, what's different here, how to try it now in your browser, and who it's for, before the animation; the animation's long caption is folded under it.
+- **Grading's sandbox test now runs in CI:** the instructor kit's test that a student's symlink or FIFO can't reach the host needs Docker, so CI skipped it; it now runs with the image CI builds, and that step fails if it is skipped. `classroom.sh collect` gives each student a fresh work folder.
+
 
 ## [1.4.1] - 2026-12-08
 
