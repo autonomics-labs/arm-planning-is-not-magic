@@ -29,8 +29,8 @@ Use a GitHub organisation for the class (free), so student repos stay private an
 
 ```bash
 # 1. The class template: the course at a release, without the course's own CI, plus the feedback workflow.
-instructor/classroom.sh template v1.5.1 my-class-template
-cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v1.5.1)"
+instructor/classroom.sh template v2.0.0 my-class-template
+cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v2.0.0)"
 gh repo create my-class-org/class-template --private --source . --push
 #    then on GitHub: Settings > General > tick "Template repository"
 
@@ -39,7 +39,7 @@ instructor/classroom.sh repos my-class-org class-template roster.csv            
 APPLY=1 instructor/classroom.sh repos my-class-org class-template roster.csv    # does it
 ```
 
-Pin the whole term to one release (`v1.5.1` above), so the chapters, checks and par numbers can't change under your
+Pin the whole term to one release (`v2.0.0` above), so the chapters, checks and par numbers can't change under your
 students mid-term. Within `v2.0.x` only fixes ship, and none changes a check, an answer or a par number
 ([the support window](../MAINTAINING.md#the-support-window)): moving to the newest `v2.0.x` mid-term is safe.
 
@@ -56,7 +56,7 @@ record of when work was pushed.
 ## 3. Grade at the deadline
 
 ```bash
-COURSE_REF=v1.5.1 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
+COURSE_REF=v2.0.0 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
   instructor/classroom.sh collect my-class-org roster.csv 2027-02-10T23:59:00+01:00 01,02 submissions/
 ```
 
@@ -119,7 +119,7 @@ of practice, not of understanding.
 To grade folders you already have (any LMS export works: one folder per student, each with an `exercises/` folder):
 
 ```bash
-python tools/grade_class.py --course path/to/course-at-v1.5.1 --chapters 05,06 --csv grades.csv submissions/*/
+python tools/grade_class.py --course path/to/course-at-v2.0.0 --chapters 05,06 --csv grades.csv submissions/*/
 ```
 
 ## 4. Slides

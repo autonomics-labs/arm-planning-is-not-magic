@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [2.0.0] - 2026-12-08
+
 The 3D viewer is now viser, and the names deprecated since 1.1.0 are gone. The chapters, notebooks, exercises, checks and challenges are unchanged.
 
 ### Breaking
