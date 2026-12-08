@@ -181,3 +181,27 @@ def test_chapter_02_states_its_linear_algebra_and_the_glossary_defines_it():
     who = readme.split("**Is it for me?**")[1].split("<div")[0]                  # the answer on the first screen
     assert "Python and NumPy basics and vectors" in who
     assert "chapter 02 adds matrix products, the transpose and the cross product" in who
+
+
+# --- Chapter 07's table: what TOPP-RA's max_deviation can move the tool by ----------------------------------------
+
+def test_chapter_07_bounds_toppras_deviation_with_the_ur5s_largest_position_gain():
+    """max_deviation bounds the joint-space norm of the deviation, so the tool can move up to σ_max(J_v) times it."""
+    import numpy as np
+    from scipy.optimize import minimize
+
+    from core.robot_model import UR5RobotModel
+
+    robot = UR5RobotModel()
+    lower, upper = robot.joint_limits()
+
+    def gain(q, h=1e-6):
+        p = robot.fk(q)[:3, 3]
+        jv = np.column_stack([(robot.fk(q + h * e)[:3, 3] - p) / h for e in np.eye(6)])
+        return np.linalg.svd(jv, compute_uv=False)[0]
+
+    qs = np.random.default_rng(0).uniform(lower, upper, size=(2000, 6))
+    start = max(qs, key=gain)
+    best = -minimize(lambda q: -gain(q), start, bounds=list(zip(lower, upper))).fun
+    row = flat(doc("07_path_vs_trajectory.md")).split('| TOPP-RA, `mode="smooth"`')[1].split("\n")[0]
+    assert f"at most about {best * 10:.0f} mm (the UR5's largest position gain is about {best:.2f} m per rad" in row
