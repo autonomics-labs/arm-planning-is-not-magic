@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.4.2] - 2026-12-08
+
 Corrections and clearer pages, from a round of simulated reader testing. Chapters 00–10 stay the main course path, with the same times.
 
 These issues came from **simulated persona testing**: AI agents role-played a range of readers (students, a researcher, a MoveIt engineer, instructors, a screen-reader user, a reader whose first language isn't English) against the 1.4 site and repository. They are not reports from real users. Each finding was checked against its source, or reproduced, before it was fixed.
