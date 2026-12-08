@@ -19,7 +19,9 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
     - a widget's slider is less than 24 px tall (#93);
     - two navigation landmarks share a name, e.g. Material's unnamed code-block <nav>s (#92);
   * a page's text has a command that can't run: a `….git@ref` URL anywhere but in pip's `git+https://…` form, which
-    `git clone` reads as a repository that doesn't exist (#140).
+    `git clone` reads as a repository that doesn't exist (#140);
+  * a page's prose (outside code and the maths' own TeX source) shows a raw `$$`: a display formula that wasn't
+    rendered because it doesn't stand as its own paragraph (#141).
 
 On a versioned site (tools/versioned_site.py: versions.json at the root):
   * the redirect stubs (/ and /latest/) are checked as redirects: each must land on a page that loads;
@@ -172,33 +174,47 @@ KEEP = "?from=smoke#smoke"
 
 
 class _PageText(HTMLParser):
-    """A page's text, as a reader sees it (code blocks included), without its scripts and styles."""
+    """A page's text as a reader sees it (code blocks included, scripts and styles not), and its prose alone: that text
+    outside code, preformatted blocks and the TeX source KaTeX keeps in each formula's MathML <annotation>."""
+
+    HIDDEN = ("script", "style")
+    NOT_PROSE = ("code", "pre", "kbd", "samp", "annotation")
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.text, self._hidden = [], 0
+        self.text, self.prose, self._open = [], [], {tag: 0 for tag in self.HIDDEN + self.NOT_PROSE}
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
-            self._hidden += 1
+        if tag in self._open:
+            self._open[tag] += 1
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style") and self._hidden:
-            self._hidden -= 1
+        if self._open.get(tag):
+            self._open[tag] -= 1
 
     def handle_data(self, data):
-        if not self._hidden:
-            self.text.append(data)
+        if any(self._open[tag] for tag in self.HIDDEN):
+            return
+        self.text.append(data)
+        if not any(self._open[tag] for tag in self.NOT_PROSE):
+            self.prose.append(data)
 
 
-def text_problems(html: str) -> list:
-    """What a page tells a reader that can't be right, read from its HTML alone (no browser needed)."""
+def text_problems(html: str, maths: bool = True) -> list:
+    """What a page tells a reader that can't be right, read from its HTML alone (no browser needed).
+
+    `maths=False` skips the raw-`$$` rule, for a release folder: its text comes from its tag, which can't change."""
     reader = _PageText()
     reader.feed(html)
-    text = "".join(reader.text)
+    text, prose = "".join(reader.text), "".join(reader.prose)
     # pip takes `git+https://….git@v1.4.0`; git clone takes `--branch v1.4.0` and reads `….git@v1.4.0` as a repo (#140).
-    return [f"text: {url}.git@ is not a repository URL (git clone --branch <tag> <url> is)"
-            for url in re.findall(r"(\S*)\.git@", text) if "git+" not in url]
+    problems = [f"text: {url}.git@ is not a repository URL (git clone --branch <tag> <url> is)"
+                for url in re.findall(r"(\S*)\.git@", text) if "git+" not in url]
+    # A rendered formula leaves no `$$` behind; one that wasn't rendered shows its source (#141).
+    if maths:
+        problems += [f"text: unrendered display maths: {' '.join(m.split())[:80]}"
+                     for m in re.findall(r"\$\$.*?(?:\$\$|$)", prose, flags=re.S)]
+    return problems
 
 
 def deep_link_problems(site_dir: Path) -> list:
@@ -282,8 +298,11 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                 current = rel.split("/")[0] not in frozen
                 if current:
                     errors += [f"a11y: {problem}" for problem in page.evaluate(CHECK_PAGE_A11Y)]
-                    errors += text_problems(html.read_text(encoding="utf-8"))
-                    if not versioned or rel.split("/")[0] == "dev":
+                    own = not versioned or rel.split("/")[0] == "dev"   # built from this tree
+                    # Only those pages are held to the maths rule, as to axe; clone URLs come from today's site_prep,
+                    # so the latest release is held to that one too.
+                    errors += text_problems(html.read_text(encoding="utf-8"), maths=own)
+                    if own:
                         axe_pages.append(url)
                 for tag in WIDGETS:
                     for i, widget in enumerate(page.evaluate(CHECK_WIDGET, tag)):

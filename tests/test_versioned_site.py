@@ -401,3 +401,16 @@ def test_site_smoke_fails_a_clone_url_with_a_tag_glued_on(monkeypatch):
     broken = f'<pre><code><span class="n">git</span> clone <span>{repo}.git@v1.4.0</span>\ncd x</code></pre>'
     assert smoke.text_problems(broken) == [f"text: {repo}.git@ is not a repository URL (git clone --branch <tag> <url> is)"]
     assert smoke.text_problems(f"<script>const u = '{repo}.git@v1';</script>") == []   # not text a reader sees
+
+
+def test_site_smoke_fails_display_maths_left_as_source(monkeypatch):
+    """A `$$` block that isn't its own paragraph is shown as TeX source (#141); code and KaTeX's annotation may hold `$$`."""
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    smoke = _load("site_smoke")
+    raw = "<li><p>As a matrix (<code>_rpy_to_matrix</code>):\n$$\nR(\\text{roll}) = R_z R_y R_x\n$$</p></li>"
+    assert smoke.text_problems(raw) == ["text: unrendered display maths: $$ R(\\text{roll}) = R_z R_y R_x $$"]
+    assert smoke.text_problems(raw, maths=False) == []             # a release folder's text is its tag's
+    rendered = ('<div class="arithmatex" translate="no"><span class="katex"><math><semantics><mi>R</mi>'
+                '<annotation encoding="application/x-tex">R $$</annotation></semantics></math></span></div>'
+                "<p>Write <code>$$ … $$</code> on lines of their own.</p><pre><code>echo $$</code></pre>")
+    assert smoke.text_problems(rendered) == []

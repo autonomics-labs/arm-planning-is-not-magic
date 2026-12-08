@@ -32,6 +32,7 @@ IK solves:
 $$
 q \;\text{such that}\; f(q) = x_{ee}
 $$
+
 That’s it.
 
 No motion. No time. No obstacles.
@@ -51,6 +52,7 @@ Inverse kinematics maps:
 $$
 x \rightarrow \{q_1, q_2, \dots, q_n\}
 $$
+
 ### Visual intuition
 
 ```
@@ -88,6 +90,7 @@ For most robot arms:
 $$
 q = [\theta_1, \theta_2]
 $$
+
 A single (x, y) can often be reached by **two** joint configurations.
 
 Typical industrial 6‑DOF arms (spherical-wrist arms and the UR family) have:

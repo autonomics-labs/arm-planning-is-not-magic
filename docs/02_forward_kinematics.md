@@ -57,14 +57,18 @@ Notice that $T_{A,B}$ rotates $p_{B,C}$ into frame $A$ before adding $p_{A,B}$. 
 In URDF files, every joint defines two things:
 
 1. A static `<origin xyz="..." rpy="..."/>` transform from parent link to joint frame. URDF's `rpy` (roll, pitch, yaw) are **fixed-axis** angles: rotate about the fixed $x$ by roll, then the fixed $y$ by pitch, then the fixed $z$ by yaw (extrinsic X-Y-Z, which is the same rotation as intrinsic Z-Y'-X''). As a matrix, $R = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})$ (`_rpy_to_matrix` in `core/kinematics/urdf_kinematics.py`):
-   $$
-   R(\text{roll}, \text{pitch}, \text{yaw}) = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})
-   $$
+
+    $$
+    R(\text{roll}, \text{pitch}, \text{yaw}) = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})
+    $$
+
 2. A revolute `<axis xyz="..."/>` unit vector $\hat{a}$ about which joint $i$ rotates by angle $q_i$, using **Rodrigues' rotation formula** (`_axis_rotation`):
-   $$
-   R(\hat{a}, q_i) = I + \sin(q_i)\,[\hat{a}]_\times + (1 - \cos q_i)\,(\hat{a}\hat{a}^T - I)
-   $$
-   where $[\hat{a}]_\times v = \hat{a} \times v$.
+
+    $$
+    R(\hat{a}, q_i) = I + \sin(q_i)\,[\hat{a}]_\times + (1 - \cos q_i)\,(\hat{a}\hat{a}^T - I)
+    $$
+
+    where $[\hat{a}]_\times v = \hat{a} \times v$.
 
 Combining the static origin with the joint rotation gives the single-joint transform:
 
@@ -182,9 +186,11 @@ $$
 * The columns $u_k$ of $U$ are the principal directions of the ellipsoid in task space.
 * The singular values $\sigma_k$ are the semi-axis lengths: how much end-effector speed you get per unit joint speed along $u_k$.
 * **Yoshikawa's manipulability index** (Yoshikawa 1985) is proportional to the ellipsoid's volume (the volume is $\frac{\pi^3}{6}\prod_k \sigma_k$):
-  $$
-  w(q) = \sqrt{\det\bigl(J(q)\,J(q)^T\bigr)} = \prod_{k=1}^{6} \sigma_k
-  $$
+
+    $$
+    w(q) = \sqrt{\det\bigl(J(q)\,J(q)^T\bigr)} = \prod_{k=1}^{6} \sigma_k
+    $$
+
 * **Condition number** $\kappa(J) = \sigma_1 / \sigma_6$ measures how lopsided the ellipsoid is ($\kappa = 1$ means equally nimble in every direction; $\kappa \to \infty$ means nearly stuck).
 
 > **Honest caveat on units:** $J$ stacks linear velocity ($\text{m/s}$) above angular velocity ($\text{rad/s}$), so $\sigma_k$ and $w(q)$ depend on your choice of length unit (meters vs millimeters). In practice, people often inspect the translational $3 \times 6$ block $J_v$ and rotational $3 \times 6$ block $J_\omega$ separately, or scale lengths by a characteristic arm reach ($\sim 0.8\text{ m}$). Zero singular values, however, are unit-independent: rank loss is purely geometric.
