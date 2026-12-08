@@ -180,8 +180,10 @@ collect)
       rm -f "$out/grades.csv" "$out/grades.md"
       exit 1
     fi
-    work="$vault/work"
-    rm -rf "${work:?}"
+    # A new folder for each student, never the previous student's path: the sandbox bind-mounts it, and nothing of
+    # one student's container (a mount, or a cache of a path deleted and recreated a moment ago, as Docker's file
+    # sharing on macOS may keep) should be able to reach the next. A suspected cause of an empty /course there.
+    work=$(mktemp -d "$vault/work.XXXXXX")
     mkdir -p "$work/course" "$work/$user"   # the grader names a row after its folder
     tar -xf "$vault/course.tar" -C "$work/course"
     tar -xf "$vault/$user.tar" -C "$work/$user"

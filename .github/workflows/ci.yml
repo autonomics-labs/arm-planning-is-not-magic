@@ -272,7 +272,13 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Leaderboard sandbox, real Docker (an honest entry scores as on the host; a hostile one is contained)
+      # These tests skip without Docker, so inside the container above they never run: here, on the runner, they must
+      # run. A skip fails the step (a renamed image would otherwise turn the security tests into silent skips).
+      - name: Sandboxes, real Docker (leaderboard entries and the kit's grading; hostile code is contained)
         run: |
+          set -o pipefail   # a failing test must fail the step through `| tee` (run's default shell has no pipefail)
           pip install -e ".[test]"
-          SANDBOX_IMAGE=arm-planning-is-not-magic:ci python -m pytest tests/test_sandbox.py -v
+          SANDBOX_IMAGE=arm-planning-is-not-magic:ci python -m pytest -v -rs tests/test_sandbox.py \
+            "tests/test_instructor_kit.py::test_a_symlink_or_a_fifo_left_by_student_code_cannot_reach_the_host" \
+            | tee sandbox-tests.log
+          if grep -q "SKIPPED" sandbox-tests.log; then echo "::error::a real-Docker sandbox test was skipped"; exit 1; fi
