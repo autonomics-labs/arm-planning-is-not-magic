@@ -98,6 +98,8 @@ def test_every_badge_and_note_is_the_one_build_lite_defines(page):
     for notebook in build_lite.IN_BROWSER:
         for line in (line for line in lines if COLAB.format(nb=notebook) in line):
             assert build_lite.BADGE.format(nb=notebook) in line, f"{page.name}: no browser badge next to Colab"
+            if page.parent.name == "docs":   # a chapter page says what tapping it costs, right after it
+                assert build_lite.BADGE.format(nb=notebook) + build_lite.SIZE_NOTE in line, f"{page.name}: no size note"
     for notebook, why in build_lite.NEEDS_INSTALL.items():
         if COLAB.format(nb=notebook) in text and page.parent.name == "docs":
             assert build_lite.NOTE.format(why=why) in text, f"{page.name}: the note for {notebook} is missing"
