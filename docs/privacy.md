@@ -20,7 +20,9 @@
 ## Running the code
 
 `pip install`, the demos, the notebooks and `python -m exercises` send nothing anywhere: there is no telemetry in this
-course. The Meshcat demos open a viewer on your own machine (`127.0.0.1`).
+course. The 3D demos open a viewer on your own machine (`127.0.0.1`, port 8080). Its web page is served by that
+viewer, from the copy installed with it (viser), and requests nothing from any other server: no fonts, scripts or
+images from elsewhere. Its share button, which would publish the view through viser's relay server, is turned off.
 
 **In your browser (beta, `/lite/`),** Python and every package come from this site: nothing is requested from any
 other server. The notebooks run on your device, and your edits stay in your browser's storage.

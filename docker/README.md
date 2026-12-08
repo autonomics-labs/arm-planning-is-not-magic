@@ -47,9 +47,10 @@ From the `docker/` directory on the host, `make demo` runs demos 07_plan_and_tim
 `make test` runs the full test suite (OMPL included). Both start a throwaway container, so `make up` isn't needed.
 Inside a shell (`make shell`), run any demo the same way as without Docker, e.g. `python3 demos/04_collision_checking.py`.
 
-**Meshcat (demos 00, 03, 05_planners_meshcat):** inside the container Meshcat listens on port 7000, which
-docker-compose maps to **7001** on the host. Open http://127.0.0.1:7001/static/ in your browser, not the URL the demo
-prints.
+**The 3D viewer (demos 00, 03, 05_planners_3d):** inside the container it listens on port 8080 on every interface
+(docker-compose sets `VISER_HOST=0.0.0.0`), and docker-compose publishes it on the host's `127.0.0.1:8080` only. Open
+the URL the demo prints, http://localhost:8080. If 8080 was busy, the demo moves to the next port, which isn't
+published: stop whatever holds 8080 and run it again.
 
 ## Development Workflow
 
@@ -74,7 +75,7 @@ docker compose build
 - **Base Image**: Ubuntu 22.04
 - **Python**: 3.10+
 - **System Packages**: OMPL (libompl-dev), Eigen3, build tools
-- **Python Packages**: numpy, scipy, toppra, ruckig, matplotlib, ompl (pip wheel), meshcat, pytest
+- **Python Packages**: numpy, scipy, toppra, ruckig, matplotlib, ompl (pip wheel), viser (the 3D viewer), pytest
 
 ## Troubleshooting
 

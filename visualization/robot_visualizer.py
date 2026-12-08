@@ -6,7 +6,7 @@ as a stick figure driven by the robot model's URDF link positions, useful for:
 - Animating trajectories
 - Debugging planning results
 
-For interactive 3D browser visualization, see MeshcatVisualizer.
+For interactive 3D browser visualization, see visualization.viser_visualizer.ViserVisualizer.
 """
 
 from typing import Optional, Tuple

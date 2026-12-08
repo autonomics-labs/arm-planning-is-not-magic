@@ -1,4 +1,4 @@
-"""Print pip constraints that pin each runtime dependency to the lowest version pyproject.toml allows.
+"""Print pip constraints that pin each runtime dependency, and the 3D viewer's, to the lowest version allowed.
 
     python .github/scripts/minimums.py > minimums.txt && pip install -c minimums.txt -e ".[all,test]"
 
@@ -14,9 +14,10 @@ PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
 
 def minimums(text: str) -> list:
     block = text.split("\ndependencies = [", 1)[1].split("]", 1)[0]
+    block += text.partition("\nviser = [")[2].split("\n", 1)[0]    # the [viser] extra (one line), if any
     pins = []
     for spec in re.findall(r'"([^"]+)"', block):
-        match = re.fullmatch(r"([A-Za-z0-9_.-]+)>=([0-9][0-9A-Za-z.]*)", spec)
+        match = re.fullmatch(r"([A-Za-z0-9_.-]+)(?:\[[a-z,]+\])?>=([0-9][0-9A-Za-z.]*)(?:,<[0-9.]+)?", spec)
         if not match:
             raise SystemExit(f"{PYPROJECT.name}: {spec!r} has no plain lower bound to test")
         pins.append(f"{match[1]}=={match[2]}")

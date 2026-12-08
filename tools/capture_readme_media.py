@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Regenerate the README's screenshots and hero GIF from the real code.
 
-Every image the README shows is a capture of this repo running: viser renders the URDF, the demos' scenes
-and their planned motion in a headless Chromium. Terminal images are the real output of the commands they name.
-The demos themselves still use Meshcat; only the README media use viser.
+Every image the README shows is a capture of this repo running: the demos' own 3D viewer
+(visualization/viser_visualizer.py) draws the URDF, the scenes and their planned motion, rendered in a headless
+Chromium. Terminal images are the real output of the commands they name.
 
 Setup (once):
 
-    pip install -e ".[all]" playwright pyoxipng "viser[urdf]==1.1.1"
+    pip install -e ".[all]" playwright pyoxipng
     # Install ffmpeg and gifsicle too (e.g. brew install ffmpeg gifsicle).
     python -m playwright install chromium
 
@@ -24,7 +24,7 @@ What it writes to docs/assets/:
     hero.mp4                    the same animation as a video, which the docs site plays (needs ffmpeg)
     hero_still.png              one frame of it, labels included: the README's reduced-motion fallback
     start_here_viser.png        an unlabelled mid-motion frame from the hero
-    planners_viser.png          demos/05_planners_meshcat.py: several planners' paths overlaid (viser)
+    planners_viser.png          demos/05_planners_3d.py: several planners' paths overlaid (viser)
     compare_planners.png        terminal output of `python demos/05_compare_planners.py`
     exercises_check.png         terminal output of `python -m exercises check 05`, first with a classic bug
                                 planted in a temporary copy (your own exercise file is never touched), then
@@ -80,54 +80,27 @@ def save_png(image_or_figure, path, **savefig_kw):
 
 
 # ---------------------------------------------------------------------------
-# Viser in a headless browser (tool-only dependency; the demos still use Meshcat)
+# The demos' 3D viewer, rendered in a headless browser
 # ---------------------------------------------------------------------------
 
 class ViserCamera:
-    """One URDF scene and its offscreen client renderer; no GUI or corner axes in captures."""
+    """The demos' 3D viewer on one scene, and a headless browser rendering it; no panel or corner axes in captures."""
 
     def __init__(self, robot, scene, playwright, q_start, q_goal, *, size=(800, 533),
                  position=None, target=None, fov=None):
-        import viser
-        from viser.extras import ViserUrdf
-
-        from core.collision_manager import Box, Sphere
+        from visualization.viser_visualizer import ViserVisualizer
 
         self.robot, self.size = robot, size
         self.browser = None
-        self.server = viser.ViserServer(host="127.0.0.1", port=0, verbose=False)
+        self.viz = ViserVisualizer(urdf_path=str(robot.kinematics.urdf_path), fk=robot.kinematics,
+                                   open_browser=False, port=0)
         try:
-            server = self.server
-            server.scene.set_up_direction("+z")
-            server.gui.configure_theme(dark_mode=False, show_logo=False, show_share_button=False)
+            self.server = server = self.viz._server
             server.scene.world_axes.visible = False
-            self.arm = ViserUrdf(server, Path(robot.kinematics.urdf_path), root_node_name="/robot")
-            names = [joint.name for joint in robot.kinematics.joints]
-            self.order = [names.index(name) for name in self.arm.get_actuated_joint_names()]
-            self.arm.update_cfg(q_start[self.order])
-            server.scene.add_grid("/floor", width=2.4, height=2.4, cell_size=0.1, section_size=0.5,
-                                  cell_color=(215, 222, 231), section_color=(177, 188, 202))
-            for i, obstacle in enumerate(scene.obstacles):
-                shape = obstacle.shape
-                color = tuple(round(c * 255) for c in obstacle.color[:3])
-                common = dict(position=tuple(shape.center), color=color, opacity=obstacle.color[3])
-                if isinstance(shape, Box):
-                    server.scene.add_box(f"/obstacles/{i}", dimensions=tuple(shape.size), **common)
-                elif isinstance(shape, Sphere):
-                    server.scene.add_icosphere(f"/obstacles/{i}", radius=shape.radius, **common)
-                else:
-                    raise ValueError(f"No capture geometry for {type(shape).__name__}")
-            start, goal = robot.fk(q_start), robot.fk(q_goal)
-            server.scene.add_icosphere("/start_marker", radius=0.025, position=tuple(start[:3, 3]),
-                                       color=(0, 204, 204))
-            server.scene.add_frame("/goal_frame", axes_length=0.16, axes_radius=0.007, origin_radius=0.014,
-                                   origin_color=(240, 210, 0), **self.pose(goal))
-            ring = np.array([[0.085 * np.cos(t), 0.085 * np.sin(t), 0.0]
-                             for t in np.linspace(0, 2 * np.pi, 64, endpoint=False)])
-            server.scene.add_spline_catmull_rom("/goal_frame/ring", points=ring, closed=True, thickness=4.0,
-                                               thickness_units="screen", color=(240, 190, 0))
-            self.tcp = server.scene.add_frame("/tcp_frame", axes_length=0.105, axes_radius=0.004,
-                                              origin_radius=0.009, origin_color=(255, 100, 0), **self.pose(start))
+            scene.draw(self.viz)
+            self.viz.add_marker(tuple(robot.fk(q_start)[:3, 3]), color=(0.0, 0.8, 0.8), size=0.025)
+            self.viz.set_goal(robot.fk(q_goal))                  # the goal frame (its readout is panel-only)
+            self.viz.set_joint_positions(q_start)
             server.initial_camera.position = position or HERO_CAMERA
             server.initial_camera.look_at = target or HERO_TARGET
             server.initial_camera.fov = fov or HERO_FOV
@@ -139,7 +112,7 @@ class ViserCamera:
                                          device_scale_factor=1)
             self.errors = []
             page.on("pageerror", lambda error: self.errors.append(str(error)))
-            page.goto(f"http://127.0.0.1:{server.get_port()}", wait_until="domcontentloaded")
+            page.goto(self.viz.url, wait_until="domcontentloaded")
             page.wait_for_selector("canvas")
             page.wait_for_timeout(5000)  # meshes, environment lighting and shaders finish loading
             self.client = next(iter(server.get_clients().values()))
@@ -151,17 +124,8 @@ class ViserCamera:
             self.close()
             raise
 
-    @staticmethod
-    def pose(T):
-        from viser.transforms import SO3
-
-        return dict(position=tuple(T[:3, 3]), wxyz=tuple(SO3.from_matrix(T[:3, :3]).wxyz))
-
     def set_configuration(self, q):
-        pose = self.pose(self.robot.fk(q))
-        with self.server.atomic():
-            self.arm.update_cfg(q[self.order])
-            self.tcp.position, self.tcp.wxyz = pose["position"], pose["wxyz"]
+        self.viz.set_joint_positions(q)                         # the arm and its TCP frame, together
 
     def path(self, name, points, color, *, thickness=7.0, visible=True):
         return self.server.scene.add_line_segments(name, points=np.stack([points[:-1], points[1:]], axis=1),
@@ -184,7 +148,7 @@ class ViserCamera:
             if self.browser is not None:
                 self.browser.close()
         finally:
-            self.server.stop()
+            self.viz.close()
 
     def __enter__(self):
         return self
@@ -431,7 +395,7 @@ def capture_hero(playwright):
 
 
 # ---------------------------------------------------------------------------
-# 2. Several planners overlaid: demos/05_planners_meshcat.py
+# 2. Several planners overlaid: demos/05_planners_3d.py
 # ---------------------------------------------------------------------------
 
 def capture_planners(playwright):
@@ -442,7 +406,7 @@ def capture_planners(playwright):
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
     from planners import OMPL_AVAILABLE, benchmark
 
-    demo = load_demo("05_planners_meshcat")
+    demo = load_demo("05_planners_3d")
     robot = demo.UR5OneTurn(collision_manager=None)  # the demo's planning bounds: one turn per joint
     demo.SCENE.apply_collision(robot)
     space = JointStateSpace(robot)

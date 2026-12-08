@@ -50,7 +50,7 @@ PIPLITE_WHEELS = (   # what the kernel installs with piplite, served from /lite/
 CACHE_DIR = Path.home() / ".cache" / "arm-planning-is-not-magic" / "lite"
 SITE = "https://autonomics-labs.github.io/arm-planning-is-not-magic"
 
-NO_BROWSER_BUILD = ("ruckig", "toppra", "ompl", "meshcat")   # pip packages Pyodide can't load
+NO_BROWSER_BUILD = ("ruckig", "toppra", "ompl", "viser")   # pip packages Pyodide can't load
 IN_BROWSER = (
     "01_configuration_space", "02_forward_kinematics", "03_ik_solutions", "04_collision_checking",
     "05_rrt_step_by_step", "06_path_smoothing", "07_path_vs_trajectory", "10_controllers_and_execution",

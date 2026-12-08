@@ -47,7 +47,7 @@ def test_a_notebook_left_out_really_imports_a_package_the_browser_lacks(notebook
 
 
 # What the browser can't load is made unimportable; then every import a notebook runs is run, from a copy staged
-# exactly as the build stages it. A course module that imports Ruckig, toppra, OMPL or Meshcat at its top level,
+# exactly as the build stages it. A course module that imports Ruckig, toppra, OMPL or viser at its top level,
 # directly or through another module (as demo 10 is imported by notebook 10), fails here and not in a learner's
 # browser. Course modules must come from the staged copy, not the editable install: a file the build forgets to
 # stage fails too.

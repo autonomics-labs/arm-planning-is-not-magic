@@ -304,8 +304,8 @@ That is the job of **collision checking**.
 ```bash
 pip install -e ".[notebooks]"                     # once: Jupyter and the notebook extras
 jupyter notebook notebooks/03_ik_solutions.ipynb   # hands-on branch & residual plots
-python demos/03_ik_goal_meshcat.py                 # browser 3D: IK goal -> plan around obstacles
-python demos/03_ik_goal_meshcat.py --headless      # non-interactive terminal summary
+python demos/03_ik_goal_3d.py                 # browser 3D: IK goal -> plan around obstacles
+python demos/03_ik_goal_3d.py --headless      # non-interactive terminal summary
 ```
 
 > [!TIP]

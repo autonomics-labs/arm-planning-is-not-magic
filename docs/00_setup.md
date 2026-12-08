@@ -32,7 +32,7 @@ pip install -e ".[all]"
 ```
 
 That's everything: the core libraries (numpy, scipy, TOPP-RA, Ruckig, matplotlib), the OMPL planners, and the
-Meshcat browser visualizer. OMPL installs from a prebuilt `pip` wheel. On Linux x86-64 everything is a wheel; on macOS and ARM Linux,
+3D browser viewer (viser). OMPL installs from a prebuilt `pip` wheel. On Linux x86-64 everything is a wheel; on macOS and ARM Linux,
 pip builds TOPP-RA's small C extension from source, so you need a C compiler (on a Mac: `xcode-select --install`). The `-e`
 (editable) flag means edits to `core/`, `planners/` and so on take effect without reinstalling.
 
@@ -42,8 +42,8 @@ pip builds TOPP-RA's small C extension from source, so you need a C compiler (on
 |---|---|---|
 | *(none)* `pip install -e .` | numpy, scipy, toppra, ruckig, matplotlib | kinematics, collision checking, smoothing, time parameterization |
 | `planning` | `ompl` | the OMPL planners (`planners/`) and every demo that plans |
-| `meshcat` | `meshcat` | browser 3D visualization (demos 00, 03 and 05_planners_meshcat) |
-| `all` | `planning` + `meshcat` + `pytest` | everything above plus the exercise checks (`python -m exercises check NN`): the recommended install |
+| `viser` | `viser[urdf]` | the 3D browser viewer (demos 00, 03 and 05_planners_3d) |
+| `all` | `planning` + `viser` + `pytest` | everything above plus the exercise checks (`python -m exercises check NN`): the recommended install |
 | `notebooks` | Jupyter (`notebook`), `ipykernel`, `nbmake`, pinned matplotlib | running and testing the Jupyter notebooks |
 | `test` / `dev` | pytest, coverage / test + all + notebooks + lint tools | contributing (see [CONTRIBUTING.md](../CONTRIBUTING.md)) |
 
@@ -85,7 +85,7 @@ Ubuntu in WSL2 has its own Python. The course doesn't use a Python you installed
 4. **In Ubuntu**, the [Linux steps above](#install-linux-and-macos), unchanged. Ubuntu 22.04 and 24.04 (Python 3.10
     and 3.12) both work.
 
-A demo's 3D viewer is a web page: open the URL it prints (`http://127.0.0.1:7000/static/`) in your Windows browser.
+A demo's 3D viewer is a web page: open the URL it prints (`http://localhost:8080`) in your Windows browser.
 WSL2 forwards it.
 
 ---
@@ -93,7 +93,7 @@ WSL2 forwards it.
 ## Docker (fallback)
 
 Use it on Windows without WSL2, on macOS older than 15 (OMPL's macOS wheels need 15 or newer), or anywhere else pip
-finds no wheel. The image includes OMPL and Meshcat. Install [Docker Desktop](https://docs.docker.com/get-docker/)
+finds no wheel. The image includes OMPL and the 3D viewer. Install [Docker Desktop](https://docs.docker.com/get-docker/)
 (on Linux, Docker Engine), then from the repo root, in any terminal (PowerShell too):
 
 ```bash
@@ -103,9 +103,8 @@ docker compose up -d                    # start the container
 docker compose exec arm-planning bash   # open a shell inside it
 ```
 
-In that shell, run everything as without Docker, e.g. `python3 demos/00_start_here.py`. **The 3D viewer:** inside the
-container it listens on port 7000, which is **7001** on your computer. Open http://localhost:7001/static/, not the
-URL the demo prints (that one is the container's). `docker compose down` stops the container.
+In that shell, run everything as without Docker, e.g. `python3 demos/00_start_here.py`. **The 3D viewer:** it listens on
+port 8080, which docker-compose publishes on your computer: open the URL the demo prints, http://localhost:8080. `docker compose down` stops the container.
 
 On Linux and macOS, [`docker/Makefile`](../docker/Makefile) wraps these as `make build`, `make up`, `make shell` and
 `make down`. `make demo` (demos 07_plan_and_time and 05_compare_planners) and `make test` (the test suite) each run in
@@ -125,9 +124,10 @@ enabled (`-DOMPL_BUILD_PYBINDINGS=ON`). See https://ompl.kavrakilab.org/installa
 Each demo is numbered after its chapter; the [course map](../README.md#course-map) lists them all. Every demo
 takes `--headless` (no browser, no plot windows), which is how CI runs them.
 
-The Meshcat demos start a small web server for the 3D view, on port 7000 or the next free one. Meshcat makes it listen
-on every network interface, not only your own machine, so on a shared or public network (a café, a conference) other
-people could open the same view. Run those demos on a network you trust, or use `--headless`.
+The 3D demos (00, 03 and 05_planners_3d) start a small web server for the 3D view, on port 8080 or the next free
+one, and print its address. It listens on this machine only (`127.0.0.1`). To open it from another machine, set
+`VISER_HOST=0.0.0.0` before the demo, and only on a network you trust (not a café or a conference): anyone on it
+could open the same view.
 
 ---
 
@@ -139,7 +139,7 @@ people could open the same view. Run those demos on a network you trust, or use 
 python demos/00_start_here.py
 ```
 
-Open the `==> Open in browser: http://127.0.0.1:…/static/` link it prints. The UR5 plans a 90° swing around a slab,
+Open the `==> Open in browser: http://localhost:8080` link it prints. The UR5 plans a 90° swing around a slab,
 a pillar and a sphere, then plays the motion back. That is a harder scene than the one-sphere example on the
 [home page](../README.md#your-first-plan-step-by-step), so its numbers differ from that example's. Add `--headless` to run it without a browser. The very first run
 in a fresh environment can pause for 20–30 s while Matplotlib builds its font cache; that happens once.

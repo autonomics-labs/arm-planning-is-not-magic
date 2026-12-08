@@ -7,7 +7,7 @@ production OMPL C++ bindings (``planners.PLANNERS``) and reports success rate
 plus median and interquartile range (IQR) of planning time, path length, and
 trajectory duration.
 
-The problem is the one demos/05_planners_meshcat.py draws: swing the UR5 base a quarter turn while a
+The problem is the one demos/05_planners_3d.py draws: swing the UR5 base a quarter turn while a
 10 cm sphere blocks the straight joint-space line, so every planner really has to plan around it.
 
 Planning bounds: one turn per joint (-pi..pi, ``UR5OneTurn``), not the URDF's -2pi..2pi that demo 00 and the
@@ -29,7 +29,7 @@ from planners import OMPL_AVAILABLE, SCRATCH_PLANNERS, benchmark, print_comparis
 
 
 class UR5OneTurn(UR5RobotModel):
-    """The UR5 planned inside one turn per joint (-pi..pi), as in demos/05_planners_meshcat.py.
+    """The UR5 planned inside one turn per joint (-pi..pi), as in demos/05_planners_3d.py.
 
     Same poses as the URDF's -2pi..2pi, but a 2**5 = 32x smaller box to sample, which is what gives
     single-tree RRT and RRT* a fair chance against bidirectional RRT-Connect.

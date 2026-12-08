@@ -12,7 +12,7 @@ Open a notebook in `notebooks/` and choose **Run → Run All Cells**.
   check it against the real toppra to within 1e-5. It's a teaching port, not a replacement: install toppra for real
   work.
 - **No OMPL and no 3D viewer.** The notebooks use the course's from-scratch planners, so none of them needs OMPL.
-  The Meshcat demos are install-only.
+  The 3D viewer's demos are install-only.
 - **Two notebooks aren't here.** `08_timing_comparison` uses the real toppra's solver internals, which the teaching
   port doesn't have, and `09_ruckig_vs_toppra` is about Ruckig, which has no browser build. Run them in Google Colab
   (the badge on each chapter page) or after `pip install -e ".[all]"`.

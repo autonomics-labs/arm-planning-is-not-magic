@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Demo 03: Meshcat Browser-Based Visualization with Obstacle Avoidance.
+Demo 03: An IK Goal in the 3D Viewer, with Obstacle Avoidance.
 
-Uses Meshcat for browser-based 3D visualization — no display server required,
+Uses the 3D viewer (viser) in the browser: no display server required,
 just open the printed URL in any browser.
 
 Features demonstrated:
-- Meshcat browser-based 3D visualization
-- UR5 model loaded from the URDF (core.kinematics.urdf_visuals)
+- The 3D viewer, with the tool's frame (RGB axes), the goal pose's frame and the TCP-vs-goal error
+- UR5 model loaded from its URDF and meshes
 - Exact UR analytical IK for goal pose specification
 - Shared ``Scene`` keeping collision shapes and drawn obstacles identical
 - Path smoothing and TOPP-RA trajectory playback with EE trail
 
-Run with: python demos/03_ik_goal_meshcat.py
+Run with: python demos/03_ik_goal_3d.py
 """
 
 import argparse
@@ -28,12 +28,7 @@ from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPL_AVAILABLE, ScratchPlanner
 from visualization.scene import HeadlessVisualizer, Scene, SceneObstacle
-
-try:
-    from visualization.meshcat_visualizer import MeshcatVisualizer
-except ImportError:
-    MeshcatVisualizer = None
-
+from visualization.viser_visualizer import VISER_AVAILABLE, ViserVisualizer
 
 UR5_VELOCITY_LIMITS = np.array([3.15, 3.15, 3.15, 3.2, 3.2, 3.2])
 UR5_ACCEL_LIMITS = np.array([2.0, 2.0, 2.0, 2.0, 2.0, 2.0])
@@ -60,16 +55,16 @@ SCENE = Scene(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Meshcat 3D visualization demo")
-    parser.add_argument("--headless", action="store_true", help="Run non-interactively without Meshcat/input()")
+    parser = argparse.ArgumentParser(description="An IK goal in the 3D viewer")
+    parser.add_argument("--headless", action="store_true", help="Run non-interactively, without the viewer or input()")
     args = parser.parse_args()
     headless = args.headless or bool(os.environ.get("HEADLESS"))
 
-    if not headless and MeshcatVisualizer is None:
-        print("ERROR: meshcat not installed. Install with: pip install -e '.[meshcat]'")
+    if not headless and not VISER_AVAILABLE:
+        print('ERROR: viser not installed. Install with: pip install -e ".[viser]"')
         raise SystemExit(1)
 
-    print("=== Demo 03: IK goal in Meshcat ===\n")
+    print("=== Demo 03: IK goal in the 3D viewer ===\n")
 
     robot = UR5RobotModel()
     SCENE.apply_collision(robot)
@@ -77,7 +72,7 @@ def main():
     ik_solver = IKSolver(robot)
     state_space = JointStateSpace(robot)
 
-    viz_cm = HeadlessVisualizer() if headless else MeshcatVisualizer(open_browser=True, fk=fk)
+    viz_cm = HeadlessVisualizer() if headless else ViserVisualizer(open_browser=True, fk=fk)
     with viz_cm as viz:
         print(f"==> Open in browser: {viz.url}")
         if not headless:
@@ -103,6 +98,7 @@ def main():
             print("IK failed — using fallback goal config")
             q_goal = SAFE_START_CONFIGS[1]
 
+        viz.set_goal(T_goal)                       # the goal pose's frame, and the tool's distance from it
         print(f"Start config: {np.round(q_start, 3)}")
         print(f"Goal config:  {np.round(q_goal, 3)}")
 

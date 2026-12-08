@@ -1,7 +1,7 @@
 """Shared 3D obstacle scene and headless visualizer helpers for demos.
 
 Defining obstacles once via ``Scene`` guarantees the exact same shapes checked
-by ``ShapeCollisionManager`` are drawn in ``MeshcatVisualizer``.
+by ``ShapeCollisionManager`` are drawn in ``ViserVisualizer``.
 """
 
 from dataclasses import dataclass, field
@@ -9,21 +9,7 @@ from typing import Callable, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
-from core._deprecation import deprecated
 from core.collision_manager import Box, Cylinder, ShapeCollisionManager, Sphere
-
-# Visualizer methods deprecated in 1.1.0 and removed in 2.0.0, with their replacements. MeshcatVisualizer and
-# HeadlessVisualizer both warn from this table, so the two always say the same thing.
-DEPRECATED_METHODS = {
-    "get_end_effector_pose()": "the robot model's forward kinematics, e.g. robot.fk(q)",
-    "visualize_trajectory_path()": "visualize_path(trajectory, show_waypoints=False)",
-    "add_text()": "add_marker() for the dot, and print() for the label",
-}
-
-
-def warn_deprecated_method(visualizer: str, method: str) -> None:
-    """Warn that ``visualizer.method`` goes in 2.0.0 (called first thing in the deprecated method)."""
-    deprecated(f"{visualizer}.{method}", DEPRECATED_METHODS[method], stacklevel=4)
 
 ShapeType = Union[Box, Sphere, Cylinder]
 
@@ -39,7 +25,7 @@ class SceneObstacle:
 
 @dataclass
 class Scene:
-    """Single source of truth for workspace obstacles used by collision + Meshcat."""
+    """Single source of truth for workspace obstacles used by collision + the 3D viewer."""
 
     obstacles: List[SceneObstacle] = field(default_factory=list)
     floor: Optional[Box] = None
@@ -106,64 +92,49 @@ class Scene:
 
 
 class HeadlessVisualizer:
-    """No-op MeshcatVisualizer drop-in for ``--headless`` runs (no ZMQ server or sleeps)."""
+    """No-op ViserVisualizer drop-in for ``--headless`` runs (no server, no sleeps)."""
 
     def __init__(self):
         self._count = 0
-        self._last_ee = (np.zeros(3), np.eye(3))
 
     @property
     def url(self) -> str:
         return "(headless)"
 
     def set_joint_positions(self, q: np.ndarray) -> None:
-        if len(q) != 6:
-            raise ValueError(f"Expected 6 joints, got {len(q)}")
+        pass
 
     def visualize_configuration(self, q: np.ndarray, duration: float = 0.0) -> None:
         self.set_joint_positions(q)
-
-    def get_end_effector_pose(self) -> Tuple[np.ndarray, np.ndarray]:
-        """Deprecated (removed in 2.0.0): use the model's forward kinematics, e.g. ``robot.fk(q)``."""
-        warn_deprecated_method("HeadlessVisualizer", "get_end_effector_pose()")
-        return self._last_ee
 
     def visualize_trajectory(self, trajectory: np.ndarray, **_kwargs) -> None:
         if len(trajectory) > 0:
             self.set_joint_positions(trajectory[-1])
 
+    def set_goal(self, T_goal, **_kwargs) -> str:
+        return "headless/goal"
+
     def visualize_path(self, path, **_kwargs) -> None:
         pass
-
-    def visualize_trajectory_path(self, trajectory, **_kwargs) -> str:
-        """Deprecated (removed in 2.0.0): use ``visualize_path(trajectory, show_waypoints=False)``."""
-        warn_deprecated_method("HeadlessVisualizer", "visualize_trajectory_path()")
-        return "headless/path"
 
     def clear_path(self) -> None:
         pass
 
-    def add_box(self, center, size, color=(0.8, 0.2, 0.2, 0.7)) -> str:
+    def _name(self, kind: str) -> str:
         self._count += 1
-        return f"headless/box_{self._count}"
+        return f"headless/{kind}_{self._count}"
+
+    def add_box(self, center, size, color=(0.8, 0.2, 0.2, 0.7)) -> str:
+        return self._name("box")
 
     def add_sphere(self, center, radius, color=(0.2, 0.8, 0.2, 0.7)) -> str:
-        self._count += 1
-        return f"headless/sphere_{self._count}"
+        return self._name("sphere")
 
     def add_cylinder(self, center, radius, height, color=(0.2, 0.2, 0.8, 0.7)) -> str:
-        self._count += 1
-        return f"headless/cylinder_{self._count}"
+        return self._name("cylinder")
 
     def add_marker(self, position, color=(1, 0, 0), size=0.05, lifetime=0) -> str:
-        self._count += 1
-        return f"headless/marker_{self._count}"
-
-    def add_text(self, text, position, color=(1, 1, 1), size=1.5, lifetime=0) -> str:
-        """Deprecated (removed in 2.0.0): use ``add_marker()`` for the dot, and ``print()`` for the label."""
-        warn_deprecated_method("HeadlessVisualizer", "add_text()")
-        self._count += 1
-        return f"headless/text_{self._count}"
+        return self._name("marker")
 
     def remove_body(self, path: str) -> None:
         pass

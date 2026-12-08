@@ -286,12 +286,12 @@ jupyter notebook notebooks/05_rrt_step_by_step.ipynb
 ```
 
 
-Then benchmark the readable NumPy algorithms (`planners/scratch.py`) side-by-side against OMPL C++ (`planners/ompl.py`), or overlay their 6-DOF paths in Meshcat:
+Then benchmark the readable NumPy algorithms (`planners/scratch.py`) side-by-side against OMPL C++ (`planners/ompl.py`), or overlay their 6-DOF paths in the 3D viewer:
 
 ```bash
 python demos/05_compare_planners.py --backend both
 python demos/05_compare_planners.py --backend scratch
-python demos/05_planners_meshcat.py --execute
+python demos/05_planners_3d.py --execute
 ```
 
 ### Reading a planner comparison

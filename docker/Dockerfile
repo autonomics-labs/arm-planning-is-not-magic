@@ -43,12 +43,9 @@ RUN python3 -c "import ompl" 2>/dev/null || pip install --no-cache-dir ompl || e
 # pyproject.toml's numpy lower bound (1.26.4, the last 1.x) comes from.
 RUN pip install --no-cache-dir "numpy<2"
 
-# Install the Meshcat browser visualizer (demos 00, 03 and 05_planners_meshcat)
-RUN pip install --no-cache-dir meshcat
-
 # Test tools, so CI can run pytest in the image without installing anything at runtime
 COPY .github/requirements-test.txt ./requirements-test.txt
-RUN pip install --no-cache-dir pytest pytest-timeout "hypothesis>=6.100" -r requirements-test.txt
+RUN pip install --no-cache-dir pytest pytest-timeout "hypothesis>=6.100" "pyyaml>=6.0" -r requirements-test.txt
 
 # Copy project files
 COPY . /workspace/arm-planning-is-not-magic/
@@ -56,8 +53,8 @@ COPY . /workspace/arm-planning-is-not-magic/
 # Set working directory to project root
 WORKDIR /workspace/arm-planning-is-not-magic
 
-# Install the package in editable mode
-RUN pip install --no-cache-dir -e .
+# Install the package in editable mode, with the 3D viewer (demos 00, 03 and 05_planners_3d)
+RUN pip install --no-cache-dir -e ".[viser]"
 
 # Set Python path
 ENV PYTHONPATH=/workspace/arm-planning-is-not-magic:${PYTHONPATH}

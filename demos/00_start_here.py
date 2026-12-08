@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Demo 00 (start here): Meshcat Collision-Aware Planning.
+Demo 00 (start here): Collision-Aware Planning in the 3D viewer.
 
 Plans a collision-free trajectory around three obstacles using RRT-Connect.
 Obstacles are defined once in ``SCENE`` and shared between the collision manager
-(so the planner avoids them) and Meshcat (so you can see them in the browser).
+(so the planner avoids them) and the 3D viewer (so you can see them in the browser).
 
 The arm sweeps 90° (base rotation) and must navigate around three obstacles
 that block the direct joint-space path.
@@ -12,10 +12,12 @@ that block the direct joint-space path.
 Run locally:
     python demos/00_start_here.py
 
-The script prints the Meshcat viewer URL to open in your browser.
+The script prints the viewer's URL (http://localhost:8080) to open in your browser. The RGB axes on the tool
+are its frame (x red, y green, z blue); the larger ones with a ring are the goal, and the panel shows how far the
+tool is from it.
 
 Or optionally inside Docker:
-    docker run --rm -p 7000:7000 arm-planning-is-not-magic:ci \\
+    docker run --rm -p 127.0.0.1:8080:8080 -e VISER_HOST=0.0.0.0 arm-planning-is-not-magic:ci \\
         python3 demos/00_start_here.py
 """
 
@@ -90,7 +92,7 @@ def fit_scale(robot, step=0.02, reach=15):
     raise ValueError(f"no scale within {reach * step:.0%} of {robot.name}'s reach keeps demo 00's task")
 
 def main():
-    parser = argparse.ArgumentParser(description="Meshcat collision-aware planning demo")
+    parser = argparse.ArgumentParser(description="Collision-aware planning in the 3D viewer")
     parser.add_argument("--headless", action="store_true", help="Skip browser server, sleeps, and wait loop")
     parser.add_argument("--robot", choices=list(ROBOTS), default="ur5",
                         help="which arm (default ur5); the scene is scaled to its reach, so it still needs a detour")
@@ -98,14 +100,13 @@ def main():
     headless = args.headless or bool(os.environ.get("HEADLESS"))
 
     if not headless:
-        # Imported only when the browser view is wanted: meshcat takes a noticeable fraction of a second.
-        try:
-            from visualization.meshcat_visualizer import MeshcatVisualizer
-        except ImportError:
-            print("ERROR: pip install meshcat")
+        # Imported only when the browser view is wanted: viser takes a noticeable fraction of a second.
+        from visualization.viser_visualizer import VISER_AVAILABLE, ViserVisualizer
+        if not VISER_AVAILABLE:
+            print('ERROR: pip install -e ".[viser]"')
             raise SystemExit(1)
 
-    print("=== Demo 00 (start here): Meshcat Collision-Aware Planning ===\n")
+    print("=== Demo 00 (start here): Collision-Aware Planning ===\n")
 
     robot = robot_model(args.robot)
     # The obstacles were placed around the UR5's tool; move them to the same place for another arm.
@@ -120,7 +121,7 @@ def main():
     assert not robot.in_collision(Q_START), "BUG: start in collision"
     assert not robot.in_collision(Q_GOAL), "BUG: goal in collision"
 
-    viz_cm = HeadlessVisualizer() if headless else MeshcatVisualizer(open_browser=False, fk=fk, urdf_path=str(robot.kinematics.urdf_path))
+    viz_cm = HeadlessVisualizer() if headless else ViserVisualizer(open_browser=False, fk=fk, urdf_path=str(robot.kinematics.urdf_path))
     with viz_cm as viz:
         print()
         print(f"==> Open in browser: {viz.url}")
@@ -140,6 +141,7 @@ def main():
         viz.visualize_configuration(Q_START)
         viz.add_marker(tuple(start_ee), color=(0.0, 1.0, 1.0), size=0.03)
         viz.add_marker(tuple(goal_ee), color=(1.0, 1.0, 0.0), size=0.03)
+        viz.set_goal(fk.forward_kinematics(Q_GOAL))       # the goal's frame, and the tool's distance from it
         if not headless:
             time.sleep(3)
 

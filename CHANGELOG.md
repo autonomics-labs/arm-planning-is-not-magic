@@ -4,8 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [2.0.0] - 2026-12-08
+
+The 3D viewer is now viser, and the names deprecated since 1.1.0 are gone. The chapters, notebooks, exercises, checks and challenges are unchanged.
+
+### Breaking
+
+- **Meshcat is replaced by viser.** `visualization.meshcat_visualizer`, `MeshcatVisualizer`, `MESHCAT_AVAILABLE` and the `[meshcat]` extra are removed. Use `visualization.viser_visualizer.ViserVisualizer` (same methods) and the `[viser]` extra; `[all]` includes it. The viewer is at http://localhost:8080 (was 7000, and 7001 in Docker). Demos `03_ik_goal_meshcat.py` and `05_planners_meshcat.py` are now `03_ik_goal_3d.py` and `05_planners_3d.py`.
+- **The names deprecated in 1.1.0 are removed:** the package-level imports from `core` and `visualization` (import from the modules), `quaternion_to_rotation_matrix`, `rotation_matrix_to_quaternion`, `euler_to_rotation_matrix`, `transform_to_pose` and `IKSolver.solve_from_position` (use SciPy's `Rotation` and `IKSolver.solve`), `make_transform` with a quaternion or Euler angles (pass a 3x3 matrix), the visualizers' `get_end_effector_pose`, `visualize_trajectory_path` and `add_text`, and `plot_multi_planner_3d`, `plot_multi_planner_grid` and `plot_ee_components_over_time`.
+
+### Changed
+
+- **The 3D viewer shows the tool's frame and its distance from the goal:** RGB axes ride on the tool, the goal pose is a larger frame with a ring, and the panel reads the position error in mm and the orientation error in degrees, green within 1 mm and 0.5°. The arm is drawn from its own URDF and meshes by viser's loader. The viewer runs inside the demo's process (no server subprocess), listens on this machine only unless `VISER_HOST` says otherwise, and its page loads nothing from any other server. Demo 05 labels each planner's path.
+- **Docker:** the viewer's port is published on `127.0.0.1:8080`, and the URL the demo prints is the one to open.
+- **The support window names 2.0:** pin a class to the newest `v2.0.x`.
 - **The README's first screen is easier to scan:** its four answers (what you'll learn, what's different, whether you can try it now, whether it is for you) each have their own heading, with short bullets under them. The facts are the same. The first is titled "What will I learn?", so that its link doesn't take the anchor of the "What you'll learn" checklist further down.
-- Replace the README hero, gallery views and social preview with viser captures of the same URDF scenes and plans, including tool and goal axes; keep the capture command reproducible with a tool-only viser requirement.
+- **The README's pictures come from the new viewer:** the hero, the gallery views and the social preview are captures of the same scenes and plans in the demos' 3D viewer, tool and goal axes included, and `tools/capture_readme_media.py` remakes them.
 - **C-space plots show that the angles wrap round:** where a C-obstacle band runs off one edge of a [−π, π]² plot and comes back on the opposite edge, matching arrowheads now mark both ends, the axes are ticked in fractions of π, and chapters 01, 05 and 06 say why (−π and +π are the same angle). This holds in the figures and in the interactive C-space widgets. Notebook 05 says its square doesn't wrap.
 - **Every figure checked, and the real problems fixed:**
   - Chapter 09's Ruckig jerk no longer shows a spike above its limit. It came from differencing unevenly spaced samples, so the figure now uses Ruckig's own velocity and acceleration.

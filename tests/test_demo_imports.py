@@ -28,13 +28,6 @@ def _make_ompl_mock():
     return ompl
 
 
-def _make_meshcat_mock():
-    mock = MagicMock()
-    mock.Visualizer.return_value = MagicMock()
-    mock.Visualizer.return_value.url.return_value = "http://127.0.0.1:7000/static/"
-    return mock
-
-
 def _make_ruckig_mock():
     """Mock the ruckig C extension so it is never imported as a real .so."""
     mock = MagicMock()
@@ -69,10 +62,6 @@ def _import_demo(module_name: str):
     _evict_modules()
 
     mocks = {
-        "meshcat": _make_meshcat_mock(),
-        "meshcat.geometry": MagicMock(),
-        "meshcat.transformations": MagicMock(),
-        "yourdfpy": MagicMock(),
         "ruckig": _make_ruckig_mock(),
     }
     evict_after = list(_EVICT_PREFIXES)
@@ -109,15 +98,15 @@ def _import_demo(module_name: str):
 
 
 # ---------------------------------------------------------------------------
-# Demo list (Meshcat standardized; the PyBullet demos were deleted)
+# Demo list (the 3D ones use the viser viewer)
 # ---------------------------------------------------------------------------
 
 DEMOS = [  # in chapter order
     "demos.00_start_here",
-    "demos.03_ik_goal_meshcat",
+    "demos.03_ik_goal_3d",
     "demos.04_collision_checking",
     "demos.05_compare_planners",
-    "demos.05_planners_meshcat",
+    "demos.05_planners_3d",
     "demos.07_plan_and_time",
     "demos.07_trajectory_plots",
     "demos.09_toppra_vs_ruckig",
@@ -158,9 +147,9 @@ def test_no_duplicated_demo_helpers(demo):
 @pytest.mark.parametrize(
     "module_name",
     [
-        "demos.03_ik_goal_meshcat",
+        "demos.03_ik_goal_3d",
         "demos.00_start_here",
-        "demos.05_planners_meshcat",
+        "demos.05_planners_3d",
     ],
 )
 def test_scene_collision_shapes_equal_drawn_shapes(module_name):
@@ -208,7 +197,7 @@ def test_demo08_obstacles_wired_and_collision_free():
     from core.state_space import JointStateSpace
     from planners import OMPLPlanner
 
-    mod = _import_demo("demos.03_ik_goal_meshcat")
+    mod = _import_demo("demos.03_ik_goal_3d")
     shapes = mod.SCENE.collision_shapes
     assert any(isinstance(s, Box) for s in shapes)
     assert any(isinstance(s, Sphere) for s in shapes)
@@ -240,15 +229,15 @@ def test_demo08_obstacles_wired_and_collision_free():
     "module_name",
     [
         "demos.00_start_here",
-        "demos.05_planners_meshcat",
+        "demos.05_planners_3d",
     ],
 )
-def test_meshcat_demos_use_dynamic_visualizer_url(module_name):
-    """Demos 00_start_here and 05_planners_meshcat must print viz.url rather than a hard-coded localhost:7000 URL."""
+def test_3d_demos_print_the_viewers_own_url(module_name):
+    """Demos 00_start_here and 05_planners_3d print viz.url (a busy port moves the viewer), not a fixed address."""
     mod = _import_demo(module_name)
     src = inspect.getsource(mod.main)
     assert "viz.url" in src
-    assert "localhost:7000" not in src
+    assert "localhost:8080" not in src
 
 
 def test_robot_visualizer_uses_robot_link_positions():

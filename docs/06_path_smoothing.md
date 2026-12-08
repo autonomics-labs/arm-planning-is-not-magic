@@ -152,7 +152,7 @@ TOPP-RA times the curve as **one** curve (its default `mode="smooth"`), so the r
 
 ```bash
 python demos/07_plan_and_time.py     # plan around a sphere, smooth, time: raw vs smoothed in one table
-python demos/00_start_here.py        # the same smooth_path step in 3D, in your browser (Meshcat)
+python demos/00_start_here.py        # the same smooth_path step in 3D, in your browser (the 3D viewer)
 ```
 
 Demo 07 prints (seeded, so you get the same numbers):

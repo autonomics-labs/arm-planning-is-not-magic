@@ -1,10 +1,8 @@
 """The bundled URDF is the authority for geometry and joint limits."""
 
 import xml.etree.ElementTree as ET
-from collections import defaultdict
 from itertools import product
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -46,21 +44,13 @@ def test_every_link_matches_an_independent_urdf_reader():
         np.testing.assert_allclose(robot.link_positions(q), expected, atol=1e-12, rtol=0)
 
 
-def test_stick_figure_collision_endpoints_and_meshcat_use_the_same_frames(monkeypatch):
-    pytest.importorskip('meshcat')
-    yourdfpy = pytest.importorskip('yourdfpy')  # an independent parse of the visuals to check against
+def test_stick_figure_collision_endpoints_and_the_3d_viewer_use_the_same_frames():
+    pytest.importorskip('viser')
     from core.collision_manager import ShapeCollisionManager, Sphere
-    from visualization.meshcat_visualizer import MeshcatVisualizer
     from visualization.robot_visualizer import RobotVisualizer
+    from visualization.viser_visualizer import ViserVisualizer
 
-    # Mock the transport only: parse the real URDF and exercise the actual
-    # renderer. Each node retains the transform sent to the browser.
-    nodes = defaultdict(MagicMock)
-    server = MagicMock()
-    server.__getitem__.side_effect = nodes.__getitem__
-    monkeypatch.setattr('visualization.meshcat_visualizer.meshcat.Visualizer', lambda: server)
     robot = UR5RobotModel()
-    meshcat = MeshcatVisualizer(open_browser=False)
     stick = RobotVisualizer(robot)
     endpoints = []
 
@@ -72,29 +62,25 @@ def test_stick_figure_collision_endpoints_and_meshcat_use_the_same_frames(monkey
 
     collision = ShapeCollisionManager(robot, [CaptureSphere(np.zeros(3), 10.)],
                                       floor_z=None, self_collision=False)
-    reference = yourdfpy.URDF.load(str(URDF), load_meshes=False)
-    cylinder_alignment = np.eye(4)
-    cylinder_alignment[:3, :3] = [[1, 0, 0], [0, 0, -1], [0, 1, 0]]
-    for q in np.random.default_rng(42).uniform(*robot.joint_limits(), size=(20, 6)):
-        points = robot.link_positions(q)
-        np.testing.assert_allclose(stick.compute_joint_positions(q), points, atol=1e-9, rtol=0)
-        endpoints.clear()
-        assert collision.in_collision(q)
-        # The 8 chain capsules come first, then the joint housings (#86).
-        np.testing.assert_allclose(endpoints[0][0][:len(points) - 1], points[:-1], atol=1e-9, rtol=0)
-        np.testing.assert_allclose(endpoints[0][1][:len(points) - 1], points[1:], atol=1e-9, rtol=0)
-        starts, ends = robot.capsule_segments(q)
-        np.testing.assert_allclose(endpoints[0][0], starts, atol=1e-9, rtol=0)
-        np.testing.assert_allclose(endpoints[0][1], ends, atol=1e-9, rtol=0)
-        meshcat.set_joint_positions(q)
-        frames = robot.kinematics.link_transforms(q)
-        for link in reference.link_map.values():
-            for i, visual in enumerate(link.visuals):
-                expected = frames[link.name] @ visual.origin
-                if visual.geometry.cylinder is not None:
-                    expected = expected @ cylinder_alignment
-                sent = nodes[f'robot/{link.name}/visual_{i}'].set_transform.call_args.args[0]
-                np.testing.assert_allclose(sent, expected, atol=1e-9, rtol=0)
+    with ViserVisualizer(open_browser=False, port=8765) as viewer:
+        drawn = viewer._urdf._urdf                       # the viewer's own URDF reader (yourdfpy), posed by it
+        for q in np.random.default_rng(42).uniform(*robot.joint_limits(), size=(20, 6)):
+            points = robot.link_positions(q)
+            np.testing.assert_allclose(stick.compute_joint_positions(q), points, atol=1e-9, rtol=0)
+            endpoints.clear()
+            assert collision.in_collision(q)
+            # The 8 chain capsules come first, then the joint housings (#86).
+            np.testing.assert_allclose(endpoints[0][0][:len(points) - 1], points[:-1], atol=1e-9, rtol=0)
+            np.testing.assert_allclose(endpoints[0][1][:len(points) - 1], points[1:], atol=1e-9, rtol=0)
+            starts, ends = robot.capsule_segments(q)
+            np.testing.assert_allclose(endpoints[0][0], starts, atol=1e-9, rtol=0)
+            np.testing.assert_allclose(endpoints[0][1], ends, atol=1e-9, rtol=0)
+            viewer.set_joint_positions(q)
+            frames = robot.kinematics.link_transforms(q)
+            for link in drawn.link_map:
+                if link in frames:
+                    np.testing.assert_allclose(drawn.get_transform(link, drawn.base_link), frames[link],
+                                               atol=1e-9, rtol=0)
 
 
 def test_a_changed_urdf_drives_fk_ik_limits_and_collision_radii(tmp_path):
