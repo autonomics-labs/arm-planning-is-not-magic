@@ -42,18 +42,21 @@ class RobotModel(Protocol):
 
 
 class URDFRobotModel:
-    """A Universal Robots arm read from its URDF: one geometry source for everything.
+    """A robot arm read from its URDF: one geometry source for everything.
 
-    FK, IK, limits, collision points and visualization share this parsed chain. Any URDF with the
-    UR joint chain works (six revolute joints in the UR layout, the closed-form IK's assumption):
-    robots/ur5/ur5.urdf by default, or robots/ur3e/ and robots/ur10e/ (see ``ROBOTS``).
+    FK, IK, limits, collision points and visualization share this parsed chain. Without ``tip_link`` the URDF must
+    have the UR joint chain (six revolute joints in the UR layout, the closed-form IK's assumption):
+    robots/ur5/ur5.urdf by default, or robots/ur3e/ and robots/ur10e/ (see ``ROBOTS``). With ``tip_link``, any serial
+    chain of revolute joints to that link (``OTHER_ARMS``: the SO-101); IK is then numerical (``IKSolver``).
     Limits are the URDF limits; applications may choose narrower planning bounds
     separately. A model without a collision manager assumes free space.
     """
 
-    def __init__(self, collision_manager=None, urdf_path=None):
-        self.kinematics = URDFKinematics(urdf_path)
+    def __init__(self, collision_manager=None, urdf_path=None, tip_link=None):
+        self.kinematics = URDFKinematics(urdf_path, tip_link)
         self._collision_manager = collision_manager
+        if tip_link is not None:                       # which link each chain capsule rides on, for this chain
+            self.CAPSULE_LINKS = self.kinematics.capsule_links
 
     @property
     def name(self) -> str:
@@ -77,6 +80,7 @@ class URDFRobotModel:
 
     # Which link each chain capsule rides on, counting from the base (the elbow connector, capsule
     # 3, is part of the upper arm). The checker uses it to skip housing pairs that touch by design.
+    # A non-UR chain sets its own (URDFKinematics.capsule_links).
     CAPSULE_LINKS = (0, 1, 2, 2, 3, 4, 5, 6)
 
     @property
@@ -123,11 +127,19 @@ ROBOTS = {
     "ur10e": _ROBOTS_DIR / "ur10e" / "ur10e.urdf",
 }
 
+# Arms of other shapes (#157): each one's URDF and the link its tool frame is on. The closed-form UR IK doesn't apply
+# to them, and the demos' scenes are built for a UR arm, so they are not in ROBOTS.
+OTHER_ARMS = {}
+
 
 def robot_model(name: str = "ur5", collision_manager=None) -> URDFRobotModel:
-    """The robot called ``name`` in ``ROBOTS`` ('ur5', 'ur3e' or 'ur10e'; any case, so ``robot_model(r.name)`` works)."""
+    """The robot called ``name`` in ``ROBOTS`` ('ur5', 'ur3e' or 'ur10e'; any case, so ``robot_model(r.name)`` works)
+    or in ``OTHER_ARMS`` ('so101')."""
     key = name.strip().lower()
+    if key in OTHER_ARMS:
+        urdf, tip = OTHER_ARMS[key]
+        return URDFRobotModel(collision_manager=collision_manager, urdf_path=urdf, tip_link=tip)
     if key not in ROBOTS:
-        raise ValueError(f"Unknown robot {name!r}: choose one of {', '.join(ROBOTS)}")
+        raise ValueError(f"Unknown robot {name!r}: choose one of {', '.join([*ROBOTS, *OTHER_ARMS])}")
     cls = UR5RobotModel if key == "ur5" else URDFRobotModel
     return cls(collision_manager=collision_manager, urdf_path=ROBOTS[key])
