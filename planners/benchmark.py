@@ -19,6 +19,67 @@ def _make_planner(state_space, name: str, backend: str, step_size: Optional[floa
     raise ValueError(f"Unknown backend {backend!r}. Expected 'ompl' or 'scratch'.")
 
 
+def planner_settings(state_space, name: str, backend: str, step_size: Optional[float] = None,
+                     max_iters: Optional[int] = None, timeout: Optional[float] = None) -> str:
+    """What `name` runs with here, in words: its step (OMPL's "range"), goal bias, iteration budget, RRT*'s
+    rewiring rule, PRM's roadmap size, and the edge-check step. A comparison of planners only holds for the settings
+    it used, so every table that ranks them prints these too.
+
+    Scratch planners: read from their own defaults (planners/scratch.py). OMPL planners: read back from OMPL after
+    OMPLPlanner has configured them, so OMPL's own defaults (its range is 20 % of the space's extent) are reported
+    as they are."""
+    import inspect
+
+    from planners import scratch
+
+    parts = []
+    if backend == "scratch":
+        function = scratch.SCRATCH_PLANNERS[name]
+        defaults = {k: v.default for k, v in inspect.signature(function).parameters.items()}
+        step = scratch._default_step_size(state_space) if step_size is None else float(step_size)
+        if name == "PRM":
+            parts.append(f"{defaults['n_samples']} samples, {defaults['k_neighbors']} neighbours, "
+                         f"edges up to {0.5 * scratch._space_extent(state_space):.2f} rad")
+        else:
+            parts.append(f"step {step:.2f} rad")
+        if "goal_bias" in defaults:
+            parts.append(f"goal bias {defaults['goal_bias']:g}")
+        if name == "RRT*":
+            parts.append(f"rewiring radius {1.3 * step:.2f} rad, refines {defaults['refine_iters']} iterations "
+                         "after its first path")
+        parts.append(f"at most {max_iters or defaults['max_iters']} iterations")
+        edge = inspect.signature(scratch.ScratchPlanner).parameters["edge_step"].default
+    else:
+        from ompl import base as ob
+
+        from planners.ompl import OMPLPlanner
+
+        wrapper = OMPLPlanner(state_space, name, step_size=step_size)
+        si = wrapper._build_space_information()
+        pdef = ob.ProblemDefinition(si)
+        planner = wrapper._create_planner(si, pdef)
+        planner.setProblemDefinition(pdef)
+        planner.setup()
+        if hasattr(planner, "getRange"):
+            parts.append(f"range {planner.getRange():.2f} rad")
+        if hasattr(planner, "getGoalBias"):
+            parts.append(f"goal bias {planner.getGoalBias():g}")
+        if hasattr(planner, "getRewireFactor"):
+            rule = "k-nearest" if planner.getKNearest() else "radius"
+            parts.append(f"rewiring by {rule}, factor {planner.getRewireFactor():g}")
+        if hasattr(planner, "getMaxNearestNeighbors"):
+            parts.append(f"{planner.getMaxNearestNeighbors()} neighbours")
+        from planners.ompl import _PLANNER_TUNING
+
+        if "objective" in _PLANNER_TUNING.get(name, {}):
+            parts.append("keeps shortening the path until its time limit")
+        edge = wrapper.edge_step
+    parts.append(f"edges checked every {edge:g} rad")
+    if timeout is not None:
+        parts.append(f"{timeout:g} s time limit")
+    return ", ".join(parts)
+
+
 def benchmark(
     state_space,
     q_start: np.ndarray,
@@ -163,6 +224,7 @@ def benchmark(
             "trajectory": rep["trajectory"],
             "timestamps": rep["timestamps"],
             "runs": runs,
+            "settings": planner_settings(state_space, name, backend, run_step, extra.get("max_iters"), run_timeout),
         }
 
     return results
@@ -204,6 +266,12 @@ def print_comparison_table(results: Dict[str, Dict[str, Any]], title: str = "PLA
         print(" | ".join(row))
 
     print("=" * 105)
+
+    settings = [(name, m["settings"]) for name, m in results.items() if m.get("settings")]
+    if settings:
+        print("\nSettings (a ranking holds for these, this problem and these seeds; change one and it can change):")
+        for name, text in settings:
+            print(f"  {name}: {text}")
 
     successful = [(name, r) for name, r in results.items() if r["n_success"] > 0]
     if successful:

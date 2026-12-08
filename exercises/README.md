@@ -52,6 +52,11 @@ shortest-path        path length [rad]         12.10       9.48
 fastest-trajectory   duration [s]               5.90       2.25
 ```
 
+**Par** is one reference entry (`exercises/solutions/my_challenges.py`), scored the same way. Its planner is the
+from-scratch RRT-Connect with its default settings (seed 1, a 2.5 rad step, at most 5,000 iterations, edges checked every
+0.1 rad), followed by 10 shortcut passes. Its timing is TOPP-RA's default smooth mode. Par is what those settings give,
+not the best a planner can do: changing the step, the edge order or the shortcut budget moves both numbers.
+
 - **fewest-checks / shortest-path:** plan the UR5 around three obstacles. Every call into the course's collision
   checker during your entry counts as one check, whatever route it takes (`state_space.is_valid()`,
   `robot.in_collision()`, or a checker you build yourself). Every edge you return is re-verified every 0.02 rad, so a
