@@ -623,6 +623,42 @@ def draw_08_toppra_phase(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+def draw_A2_lp_grid(out_path: Path) -> None:
+    """A2: TOPP-RA's LPs bound the acceleration only at the gridpoints where they are solved (the widget's A2 preset).
+
+    Real toppra (Seidel, collocation) on the widget's 2-joint arc path, v_max 3 and a_max 2 rad/s^2: 8 intervals
+    (24 LPs) against 64 (192 LPs), the same numbers as web/fixtures/toppra.json and <toppra-phase-plane
+    data-preset="appendixA2">.
+    """
+    from tools.export_fixtures import motion_between_gridpoints, topp_on_grid
+
+    a_max = 2.0
+    fig, (ax_ph, ax_acc) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    for intervals, color, lw, dots in ((64, "#9a9a9a", 1.4, False), (8, "#0072b2", 2.2, True)):
+        grid, _, sd = topp_on_grid([3.0, 3.0], [a_max, a_max], intervals)
+        s, acc, start = motion_between_gridpoints(grid, sd)
+        label = f"{intervals} intervals, {3 * intervals} LPs"
+        ax_ph.plot(grid, sd, lw=lw, color=color, marker="o" if dots else None, ms=5, label=label)
+        ax_acc.plot(s, acc[:, 1], lw=lw, color=color,
+                    label=f"{label}: up to {np.abs(acc).max():.2f} rad/s$^2$")
+        if dots:
+            ax_acc.plot(s[start], acc[start, 1], "o", ms=5, color=color)
+    ax_ph.set_xlabel("Path parameter s")
+    ax_ph.set_ylabel(r"Path speed $\dot{s}$")
+    ax_ph.set_title("Time-optimal path speed: one dot per gridpoint (3 LPs each)")
+    ax_ph.legend(fontsize=8)
+    ax_ph.grid(alpha=0.25)
+    for sign in (1, -1):
+        ax_acc.axhline(sign * a_max, color="black", ls="--", lw=1.2, label="a_max" if sign > 0 else None)
+    ax_acc.set_xlabel("Path parameter s")
+    ax_acc.set_ylabel(r"Joint 2 acceleration [rad/s$^2$]")
+    ax_acc.set_title("Within a_max at the dots; between them, no LP looked")
+    ax_acc.legend(fontsize=8, loc="lower left")
+    ax_acc.grid(alpha=0.25)
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
 def draw_09_ruckig_vs_toppra(out_path: Path) -> None:
     """Ch 09: TOPP-RA (infinite-jerk steps) vs Ruckig (jerk-limited S-curve)."""
     # Sparse 3-waypoint path so Ruckig's per-segment jerk-limited S-curves compare cleanly.
@@ -788,6 +824,7 @@ FIGURES: Dict[str, Tuple[str, object]] = {
     "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
     "11": ("11_constrained_motion.png", draw_11_constrained_motion),
     "A1": ("A1_chomp_ur5.png", draw_A1_chomp),
+    "A2": ("A2_lp_grid.png", draw_A2_lp_grid),
 }
 
 
@@ -858,7 +895,10 @@ def main() -> int:
         builder(out_path)
         optimize_file(out_path, previous)  # as the optimize-images hook would; an unchanged figure stays byte-equal
         print(f"Wrote {out_path} ({_file_sha256(out_path)[:12]})")
-        if key in GALLERY:
+        # The gallery's thumbnails belong to the committed figures, as in --check: a figure written to another
+        # --out-dir (a test, another matplotlib) must not overwrite them. One did, and on Python 3.10's matplotlib the
+        # committed thumbnail then no longer matched its figure (test_make_figures, CI's 3.10 job only).
+        if key in GALLERY and args.out_dir.resolve() == DEFAULT_OUT_DIR.resolve():
             thumb = GALLERY_DIR / filename
             thumb.parent.mkdir(parents=True, exist_ok=True)
             previous = previous_bytes(thumb)

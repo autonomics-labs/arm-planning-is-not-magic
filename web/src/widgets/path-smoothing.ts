@@ -12,7 +12,7 @@ import {
   strokePath,
 } from "./canvas-kit";
 import { Announcer, prefersReducedMotion, sliderRow, themeColors, WIDGET_CSS } from "./page-theme";
-import { arrowNudge, define, Widget } from "./widget";
+import { arrowNudge, define, ownEntry, Widget } from "./widget";
 
 type DragMode =
   | { kind: "none" }
@@ -199,7 +199,7 @@ export class PathSmoothingElement extends Widget {
   }
 
   private loadPreset(id: string): void {
-    const p = SMOOTHING_PRESETS[id] ?? SMOOTHING_PRESETS.chapter06;
+    const p = ownEntry(SMOOTHING_PRESETS, id) ?? SMOOTHING_PRESETS.chapter06;
     this.presetId = p.id;
     this.preset = p;
     this.arm = new Planar2LinkArm(p.l1, p.l2, p.obstacles);
@@ -214,7 +214,7 @@ export class PathSmoothingElement extends Widget {
 
   private applyAttributes(): void {
     const attrPreset = this.getAttribute("data-preset");
-    if (attrPreset && SMOOTHING_PRESETS[attrPreset] && attrPreset !== this.presetId) {
+    if (attrPreset && ownEntry(SMOOTHING_PRESETS, attrPreset) && attrPreset !== this.presetId) {
       this.loadPreset(attrPreset);
     }
     const iters = this.numAttr("data-shortcut-iterations");
@@ -350,6 +350,9 @@ export class PathSmoothingElement extends Widget {
     this.itersVal.textContent = String(this.shortcutIterations);
     this.progressSlider.value = this.progress.toFixed(2);
     this.progressVal.textContent = this.progress.toFixed(2);
+    // a screen reader speaks the value with its unit, not a bare number
+    this.itersSlider.setAttribute("aria-valuetext", `${this.shortcutIterations} shortcut iterations`);
+    this.progressSlider.setAttribute("aria-valuetext", `${Math.round(this.progress * 100)} percent along the path`);
     this.presetSelect.value = this.presetId;
   }
 

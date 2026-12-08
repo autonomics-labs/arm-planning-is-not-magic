@@ -171,6 +171,13 @@ who is an instructor, and be a second copy of every answer to keep correct.
 So grade what a solution file can't give:
 
 1. **Exercises (about 20 %): practice.** Full points mean "did the practice". A flag starts a conversation.
+   Grade them on a **class variant** you pick at grading time: `CLASS_SEED=8231 instructor/classroom.sh collect ...`
+   (or `tools/grade_class.py --class-seed 8231`). The checks that test against many random inputs (chapters 01, 02,
+   04 and 05) then use inputs nobody saw, exactly as the challenges' scene seeds do. A correct answer passes every
+   variant; one tuned to the public inputs doesn't (tested: an answer that memorised them gets 10 on the public
+   checks and 0 on a variant). It doesn't stop copying the public reference solution, which passes any variant:
+   that's what the copy flag and the oral check below are for. A student can run a variant too
+   (`python -m exercises check 04 --class-seed 5`); only you know which one grades.
 2. **Predictions (about 25 %): the handouts.** Grade the reasoning in "my prediction" and "what I saw", not whether
    the prediction was right. A wrong prediction that is explained well is the best answer on the sheet.
 3. **A 5-minute oral check:** pick one function from the student's own `exercises/chNN_*.py` and ask:

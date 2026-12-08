@@ -86,7 +86,7 @@ def _measure(tools, browser, site):
     budget, static_server = tools
     server, base = static_server.serve(site, gzip=True)
     try:
-        return budget.measure(browser, base, base, budget.PROFILES["mobile"])
+        return budget.measure(browser, base, base, budget.PROFILES["mobile"], jump=False)   # bytes only here
     finally:
         server.shutdown()
 
@@ -116,3 +116,16 @@ def test_check_refuses_a_site_where_it_finds_no_page(tools, tmp_path, monkeypatc
         site_budget.main()
     assert exit_info.value.code == 2
     assert "none of the pages exist" in capsys.readouterr().err
+
+
+def test_layout_shift_counts_like_web_vitals_and_fails_the_budget_over_0_1(tools):
+    budget, _ = tools
+    # sessions: shifts under 1 s apart, at most 5 s long; CLS is the largest session's sum
+    assert budget.session_cls([]) == 0
+    assert round(budget.session_cls([[0, 0.05], [500, 0.04], [3000, 0.2]]), 3) == 0.2     # a gap ends a session
+    assert round(budget.session_cls([[t, 0.03] for t in range(0, 6000, 500)]), 3) == 0.3   # 5 s cap: 10 x 0.03
+    page = {"scrolled_kb": {"third_party": 0, "widget_js": 1, "own_js": 1, "total": 1}, "has_ur5_viewer": False,
+            "widgets": 1, "three_d_files": [], "fallbacks_fetched": [], "cls_reading": 0.0, "cls_jump": 0.0}
+    assert budget.check("01_configuration_space/", page) == []
+    jumped = budget.check("01_configuration_space/", {**page, "cls_jump": 0.78})
+    assert len(jumped) == 1 and "layout shift 0.78 jumping to each widget" in jumped[0]

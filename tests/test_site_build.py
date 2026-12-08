@@ -118,7 +118,12 @@ def test_notebook_plots_become_files_with_their_titles_as_alt_text(tmp_path):
     assert "![Plot: C-space (rad)](01_demo_files/01_demo_1_0.png)" in markdown  # brackets would break the image
     assert (out_dir / "01_demo_files" / "01_demo_1_0.png").exists()
     assert markdown.startswith("---\nsearch:\n  exclude: true\n---\n")  # notebooks stay out of search
-    assert "[Download this notebook](" in markdown
+    # Download saves the notebook itself, served from the site next to its plots (not GitHub's HTML page for it).
+    assert '[Download this notebook (.ipynb)](01_demo_files/01_demo.ipynb.json){ .md-button download="01_demo.ipynb" }' \
+        in markdown
+    assert (out_dir / "01_demo_files" / "01_demo.ipynb.json").read_bytes() == path.read_bytes()
+    assert prep._rewrite("[x](01_demo_files/01_demo.ipynb.json)", "notebooks/01_demo.md") == \
+        "[x](01_demo_files/01_demo.ipynb.json)"                                # the link survives site_prep's rewrite
 
 
 def test_prepare_builds_a_complete_tree(tmp_path):
@@ -150,6 +155,34 @@ def test_every_image_after_the_first_is_lazy_and_widget_fallbacks_always_are():
     out = post.lazy_images(html)
     assert out.startswith('<img src="a.png">')
     assert out.count('loading="lazy"') == 2
+
+
+def test_lazy_png_reserves_its_aspect_ratio_without_overriding_author_sizes(tmp_path):
+    import struct
+
+    (tmp_path / "plot.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + struct.pack(">II", 800, 600))
+    out = post.image_dimensions('<img loading="lazy" src="plot.png" width="400">', tmp_path)
+    assert 'width="400"' in out and 'height="300"' in out
+    assert post.image_dimensions(out, tmp_path) == out
+    out = post.image_dimensions('<img src="plot.png">', tmp_path)
+    assert 'width="800"' in out and 'height="600"' in out
+    for tag in ('<img src="missing.png">', '<img src="https://example.org/plot.png">',
+                '<img src="plot.png" width="50%">', '<img src="plot.png" width="30" height="40">'):
+        assert post.image_dimensions(tag, tmp_path) == tag
+
+
+def test_math_assets_stay_for_equations_and_instant_navigation():
+    assets = ('<link rel="stylesheet" href="../../assets/katex/katex.min.css">'
+              '<script src="../../assets/katex/katex.min.js"></script>'
+              '<script src="../../assets/katex/contrib/auto-render.min.js"></script>'
+              '<script src="../../assets/javascripts/katex.js"></script>')
+    ordinary = '<script src="assets/javascripts/hero.js"></script>'
+    assert post.math_assets('<article>No equations</article>' + assets + ordinary) == (
+        '<article>No equations</article>' + ordinary)
+    for content in ('<article><span class="arithmatex">x</span></article>',
+                    "<article><span class='arithmatex inline'>x</span></article>",
+                    '<script type="application/json">{"features":["navigation.instant"]}</script>'):
+        assert post.math_assets(content + assets) == content + assets
 
 
 def test_an_unpinned_third_party_script_fails_the_build():
@@ -214,3 +247,202 @@ def test_edit_this_page_opens_the_file_the_page_is_made_from(page_src, expected)
 def test_a_notebook_page_has_no_edit_button():
     out = post.edit_links("<article>" + _edit_button("notebooks/01_configuration_space.md") + "<p>x</p></article>")
     assert out == "<article><p>x</p></article>"
+
+
+# --- badges: local SVGs on the site, so no page asks another server for anything (docs/privacy.md) -----------
+@pytest.mark.parametrize("url, name, label, message", [
+    ("https://colab.research.google.com/assets/colab-badge.svg", "colab.svg", "Open in", "Colab"),
+    ("https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic", "release.svg", "release", "v1.3.0"),
+    ("https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml/badge.svg?branch=master",
+     "ci.svg", "CI", "GitHub Actions"),
+    ("https://img.shields.io/badge/license-MIT-green", "license-mit.svg", "license", "MIT"),
+    ("https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue",
+     "python-3-10-3-11-3-12-3-13.svg", "python", "3.10 | 3.11 | 3.12 | 3.13"),
+    ("https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white",
+     "run-in-your-browser-beta.svg", "run in your browser", "beta"),
+    ("https://img.shields.io/badge/a--b__c-d-red", "a-b-c-d.svg", "a-b_c", "d"),            # shields' escapes
+])
+def test_each_remote_badge_has_a_local_copy(url, name, label, message):
+    assert prep.badge_for(url, "1.3.0")[:3] == (name, label, message)
+
+
+def test_badges_are_rewritten_relative_to_each_page_and_written_once():
+    badges = {}
+    page = "[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/x)"
+    assert prep.localize_badges(page, "index.md", "1.3.0", badges) == \
+        "[![Open in Colab](assets/badges/colab.svg)](https://colab.research.google.com/x)"   # the link stays
+    nested = prep.localize_badges(page, "notebooks/01_configuration_space.md", "1.3.0", badges)
+    assert "](../assets/badges/colab.svg)" in nested
+    html = '<img src="https://img.shields.io/badge/license-MIT-green" alt="License">'
+    assert prep.localize_badges(html, "index.md", "1.3.0", badges) == '<img src="assets/badges/license-mit.svg" alt="License">'
+    assert sorted(badges) == ["colab.svg", "license-mit.svg"]
+
+
+def test_an_off_site_image_that_isnt_a_known_badge_fails_the_build():
+    with pytest.raises(ValueError, match="off-site image https://example.com/pic.png"):
+        prep.localize_badges("![pic](https://example.com/pic.png)", "index.md", "1.3.0", {})
+    with pytest.raises(ValueError, match="off-site image"):
+        prep.localize_badges("![dynamic](https://img.shields.io/github/stars/x/y)", "index.md", "1.3.0", {})
+
+
+def test_a_badge_svg_is_valid_named_and_readable():
+    import xml.etree.ElementTree as ET
+    svg = prep.badge_svg("run in your browser", "beta", "F37726")
+    root = ET.fromstring(svg)
+    assert root.get("role") == "img" and root.get("aria-label") == "run in your browser: beta"
+    texts = root.findall(".//{http://www.w3.org/2000/svg}text")
+    assert [t.text for t in texts] == ["run in your browser", "beta"]
+    assert texts[1].get("fill") == "#1b1f23"          # dark on orange reads better than white (WCAG contrast)
+    assert prep.badge_svg("x", "y", "blue") == prep.badge_svg("x", "y", "#007ec6")   # names are shields' colours
+
+
+def test_the_release_badge_shows_the_version_being_built(tmp_path):
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "1.4.0"\n', encoding="utf-8")
+    assert prep._version(tmp_path) == "1.4.0"
+
+
+def test_prepared_pages_reference_no_off_site_image(tmp_path):
+    pytest.importorskip("nbconvert")
+    import re
+    out = prep.prepare(tmp_path / "site-src")
+    for page in out.rglob("*.md"):
+        if page.relative_to(out).as_posix().startswith("assets/"):
+            continue
+        assert not re.search(r"!\[[^\]]*\]\(https?://|<img\b[^>]*\bsrc=\"https?://", page.read_text()), page
+    assert (out / prep.BADGE_DIR / "release.svg").exists()
+
+
+@pytest.mark.parametrize("page", [
+    '![CI](https://img.shields.io/badge/a-b-blue "CI status")',                  # a title after the URL
+    "![a [b] c](https://img.shields.io/badge/a-b-blue)",                           # brackets in the alt text
+    "![lic][l]\n\n[l]: https://img.shields.io/badge/a-b-blue",                     # a reference-style image
+    "![l]\n\n[l]: https://img.shields.io/badge/a-b-blue",                          # a shortcut reference
+    "<img src='https://img.shields.io/badge/a-b-blue' alt='x'>",                   # single quotes
+    "<img alt=x src=https://img.shields.io/badge/a-b-blue>",                       # no quotes
+])
+def test_every_way_of_writing_a_badge_image_gets_the_local_copy(page):
+    out = prep.localize_badges(page, "index.md", "1.3.0", {})
+    assert "https://img.shields.io" not in out and "assets/badges/a-b.svg" in out
+
+
+def test_an_off_site_srcset_fails_and_links_stay_links():
+    with pytest.raises(ValueError, match=r"off-site image https://example\.com/a\.png: "):
+        prep.localize_badges('<picture><source srcset="https://example.com/a.png 1x"><img src="x.png" alt="x">'
+                             "</picture>", "index.md", "1.3.0", {})
+    for page in ("[docs][d]\n\n[d]: https://docs.example.com/page", "[a](https://example.com/x.png)",
+                 "Write `src=\"https://example.com\"` in prose."):
+        assert prep.localize_badges(page, "index.md", "1.3.0", {}) == page
+
+
+@pytest.mark.parametrize("page", [
+    '<img src="local.png" srcset="https://example.com/a.png 2x">',                # after a local src
+    '<img alt="x" src="a.png" srcset="b.png 2x, https://example.com/a.png 3x">',  # later in a srcset
+    "<img src=https://example.com/a.png alt=x>",                                    # no quotes
+    '<IMG ALT="x"\n     SRC="https://example.com/a.png">',                          # upper case, over two lines
+])
+def test_an_off_site_image_anywhere_in_the_tag_fails(page):
+    with pytest.raises(ValueError, match=r"off-site image https://example\.com/a\.png: "):
+        prep.localize_badges(page, "index.md", "1.3.0", {})
+
+
+def test_a_formula_that_becomes_too_wide_after_load_is_reachable_by_keyboard(tmp_path):
+    """KaTeX renders formulas, and their fonts arrive, after a11y.js first measures the page: a display formula that
+    only overflows then must still get its tabindex (WCAG 2.1.1). The site's axe gate caught this once, by chance."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import Error, sync_playwright
+
+    tools = Path(__file__).resolve().parents[1] / "tools"
+    import sys
+    sys.path.insert(0, str(tools))
+    from static_server import serve
+
+    root = Path(__file__).resolve().parents[1]
+    (tmp_path / "a11y.js").write_text((root / "docs" / "assets" / "javascripts" / "a11y.js").read_text(encoding="utf-8"),
+                                      encoding="utf-8")
+    (tmp_path / "index.html").write_text(
+        "<!doctype html><html lang='en'><head><title>t</title><style>article{width:300px}"
+        ".katex-display{display:block;overflow-x:auto}</style></head><body><article class='md-typeset'><p>text</p>"
+        "</article><script src='a11y.js'></script></body></html>", encoding="utf-8")
+    server, base = serve(tmp_path)
+    try:
+        with sync_playwright() as pw:
+            try:
+                browser = pw.chromium.launch()
+            except Error as error:
+                pytest.skip(f"no headless Chromium: {error}")
+            page = browser.new_page()
+            page.goto(base, wait_until="load")
+            page.wait_for_timeout(100)                       # a11y.js has measured: nothing overflows yet
+            page.evaluate("""() => { const a = document.createElement('div'); a.className = 'arithmatex';
+                a.innerHTML = '<span class="katex-display"><span style="display:inline-block;width:900px">x</span></span>';
+                document.querySelector('article').appendChild(a); }""")
+            page.wait_for_timeout(300)
+            assert page.evaluate("document.querySelector('.katex-display').getAttribute('tabindex')") == "0"
+            browser.close()
+    finally:
+        server.shutdown()
+
+
+# --- maths rendered at build time (persona pre-flight F4: the text no longer reflows under a reader) --------------
+def _node():
+    import shutil
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("needs Node (the site build has it)")
+    return node
+
+
+def test_maths_is_rendered_at_build_time_like_the_browser_did(tmp_path):
+    import subprocess
+    node = _node()
+    page = tmp_path / "index.html"
+    page.write_text('<p>Inline <span class="arithmatex">\\(\\theta_1 &lt; \\pi\\)</span> and</p>'
+                    '<div class="arithmatex">\\[J = \\begin{bmatrix} a \\\\ b \\end{bmatrix}\\]</div>', encoding="utf-8")
+    script = TOOLS / "prerender_math.mjs"
+    run = subprocess.run([node, str(script), str(tmp_path)], capture_output=True, text=True)
+    assert run.returncode == 0 and "2 formula(s), 0 error(s)" in run.stdout, run.stderr
+    html = page.read_text(encoding="utf-8")
+    assert html.count('class="katex"') == 2 and html.count('class="katex-display"') == 1   # inline + display
+    assert "\\(" not in html and "\\[" not in html and "<math" in html                     # MathML for screen readers
+    page.write_text('<span class="arithmatex">\\(\\frac{1}{\\)</span>', encoding="utf-8")   # broken TeX
+    run = subprocess.run([node, str(script), str(tmp_path)], capture_output=True, text=True)
+    assert run.returncode == 1 and "1 error(s)" in run.stdout
+
+
+def test_prerendered_pages_drop_katex_scripts_but_keep_its_stylesheet():
+    page = ('<head><link rel="stylesheet" href="../assets/katex/katex.min.css"></head><body>'
+            '<span class="arithmatex"><span class="katex">x</span></span>'
+            '<script src="../assets/javascripts/katex.js"></script><script src="../assets/katex/katex.min.js"></script>'
+            '<script src="../assets/katex/contrib/auto-render.min.js"></script><script src="../assets/javascripts/a11y.js">'
+            "</script></body>")
+    done = post.math_assets(page, prerendered=True)
+    assert "katex.min.css" in done and "a11y.js" in done
+    assert "katex.js" not in done and "katex.min.js" not in done and "auto-render" not in done
+    assert post.math_assets(page) == page                     # not prerendered (no Node): the browser renders it
+
+
+def test_widget_heights_writes_the_table_the_loader_reads(tmp_path, monkeypatch):
+    heights = _load("widget_heights")
+    text = heights.render({"cspace-twin chapter01": [1715, 1673, 1587, 968, 892, 856, 969]})
+    assert "export const WIDTHS = [320, 375, 412, 600, 768, 1024, 1280];" in text
+    assert '"cspace-twin chapter01": [1715, 1673, 1587, 968, 892, 856, 969],' in text
+    table = (Path(__file__).resolve().parents[1] / "web" / "src" / "widget-heights.ts").read_text(encoding="utf-8")
+    assert table.startswith("// Generated by tools/widget_heights.py")
+
+
+def test_math_assets_finds_katex_tags_however_they_are_written():
+    """An HTML parser, not a regular expression, finds the tags (CodeQL py/bad-tag-filter): upper case, single quotes,
+    a line break inside the tag, whitespace in the end tag, a self-closing link. Everything else on the page, a tag
+    inside a comment included, stays byte for byte."""
+    keep = ('<p>Prose with <code>&lt;script&gt;</code> in it.</p>'
+            '<!-- <script src="../assets/katex/katex.min.js"></script> -->'
+            '<script>const s = "<\\/script>";</script><SCRIPT src="../assets/javascripts/a11y.js"></SCRIPT>')
+    page = ('<HEAD><LINK REL="stylesheet" HREF="../assets/katex/katex.min.css"/></HEAD><body>' + keep +
+            "<SCRIPT SRC='../assets/katex/katex.min.js'></SCRIPT >"
+            '<script\n  src="../assets/katex/contrib/auto-render.min.js"\n></script\n>'
+            '<script src="../assets/javascripts/katex.js" defer></script></body>')
+    assert post.math_assets(page) == '<HEAD></HEAD><body>' + keep + "</body>"     # no maths on the page: all of KaTeX
+    with_maths = page.replace("<body>", '<body><span class="arithmatex"><span class="katex">x</span></span>')
+    done = post.math_assets(with_maths, prerendered=True)                        # rendered at build time: its CSS only
+    assert "katex.min.css" in done and "katex.min.js'" not in done and "auto-render" not in done
+    assert "javascripts/katex.js" not in done and keep in done

@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from exercises import load
+from exercises import check_rng, load
 
 ex = load("05")
 
@@ -39,7 +39,7 @@ def test_steer_does_not_modify_its_inputs():
 
 def test_a_tiny_rrt_built_from_your_functions_reaches_the_goal():
     # Empty 2D world: grow a tree with your nearest() and steer() until it touches the goal.
-    rng = np.random.default_rng(0)
+    rng = check_rng(0)
     goal = np.array([0.9, 0.9])
     nodes = [np.array([0.0, 0.0])]
     for _ in range(2000):

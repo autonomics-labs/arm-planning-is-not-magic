@@ -179,8 +179,9 @@ export interface LineSeries {
   xs: ArrayLike<number>;
   ys: ArrayLike<number>;
   color: string;
-  width?: number;
+  width?: number; // 0: markers only, no line
   dash?: number[];
+  markers?: number; // radius in px of a dot drawn at every point
 }
 
 export interface LinePlotOptions {
@@ -199,10 +200,17 @@ export interface LinePlotOptions {
   font?: string;
 }
 
+/** Where a plot put its data: draw markers or a cursor on top with the same mapping. */
+export interface PlotFrame {
+  ctx: CanvasRenderingContext2D;
+  X(x: number): number;
+  Y(y: number): number;
+}
+
 /** Minimal 2D line plot with horizontal grid lines, tick labels, optional corner axis labels and clipped series. */
-export function linePlot(canvas: HTMLCanvasElement, opts: LinePlotOptions): void {
+export function linePlot(canvas: HTMLCanvasElement, opts: LinePlotOptions): PlotFrame | null {
   const g = hiDpi2d(canvas, opts.defaultHeight ?? 190, opts.defaultWidth ?? 300);
-  if (!g) return;
+  if (!g) return null;
   const { ctx, w, h } = g;
   const { xRange, yRange, pad = { l: 34, r: 8, t: 6, b: 22 } } = opts;
   const X = (x: number) => pad.l + ((x - xRange[0]) / (xRange[1] - xRange[0])) * (w - pad.l - pad.r);
@@ -260,7 +268,16 @@ export function linePlot(canvas: HTMLCanvasElement, opts: LinePlotOptions): void
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.stroke();
+    if (s.width !== 0) ctx.stroke();
+    if (s.markers) {
+      ctx.fillStyle = s.color;
+      for (let i = 0; i < s.ys.length; i++) {
+        ctx.beginPath();
+        ctx.arc(X(s.xs[i]), Y(s.ys[i]), s.markers, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
   }
   ctx.restore();
+  return { ctx, X, Y };
 }

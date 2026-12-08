@@ -73,9 +73,9 @@ describe("<tracking-controller>", () => {
       expect(i.getAttribute("aria-valuetext")).toBeTruthy();
     });
     expect(root.getElementById("latency-slider")!.getAttribute("aria-label")).toBe("Latency");
-    expect(root.getElementById("latency-slider")!.getAttribute("aria-valuetext")).toBe("0 ms");
-    expect(root.getElementById("modelError-slider")!.getAttribute("aria-valuetext")).toBe("+10 %");
-    expect(root.getElementById("waypointDt-slider")!.getAttribute("aria-valuetext")).toBe("1 ms (all)");
+    expect(root.getElementById("latency-slider")!.getAttribute("aria-valuetext")).toBe("latency 0 ms");
+    expect(root.getElementById("modelError-slider")!.getAttribute("aria-valuetext")).toBe("model error +10 %");
+    expect(root.getElementById("waypointDt-slider")!.getAttribute("aria-valuetext")).toBe("a waypoint every 1 ms (all)");
     const live = root.getElementById("announce")!;
     slide(el, "latency", 0.005); // 0.03 deg -> 0.44 deg: a new band
     slide(el, "latency", 0.01); // same band

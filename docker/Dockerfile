@@ -46,7 +46,8 @@ RUN pip install --no-cache-dir "numpy<2"
 RUN pip install --no-cache-dir meshcat
 
 # Test tools, so CI can run pytest in the image without installing anything at runtime
-RUN pip install --no-cache-dir pytest pytest-timeout "hypothesis>=6.100"
+COPY .github/requirements-test.txt ./requirements-test.txt
+RUN pip install --no-cache-dir pytest pytest-timeout "hypothesis>=6.100" -r requirements-test.txt
 
 # Copy project files
 COPY . /workspace/arm-planning-is-not-magic/

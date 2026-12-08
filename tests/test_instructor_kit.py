@@ -465,3 +465,48 @@ def test_a_symlink_or_a_fifo_left_by_student_code_cannot_reach_the_host(tmp_path
     for name in ("grades.csv", "grades.md"):
         assert (out / name).is_file() and not (out / name).is_symlink()
         assert "TOP-SECRET" not in (out / name).read_text(encoding="utf-8")
+
+
+# v1.3.x's grader, as far as the kit can tell: it rejects the class-seed option (argparse, exit 2) and otherwise grades
+# as today's does. Written so that the option's name never appears in it, as in the real v1.3.x file.
+OLD_GRADER = """import runpy, sys
+OPTION = "--class" + "-seed"
+if any(arg.split("=")[0] == OPTION for arg in sys.argv[1:]):
+    sys.exit("grade_class.py: error: unrecognized arguments: " + OPTION)
+sys.argv[0] = __file__.replace("grade_class.py", "grade_class_today.py")
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash") or not shutil.which("git"),
+                    reason="classroom.sh needs bash and git")
+@pytest.mark.timeout(300)
+def test_class_seed_grades_a_variant_and_an_older_course_still_grades_without_one(tmp_path):
+    """CLASS_SEED reaches the grader; a COURSE_REF from before class variants (v1.3.x) grades as before when it isn't
+    set, and refuses up front when it is, instead of failing every student on an unknown option."""
+    env, out = _class_of(tmp_path, {"alice": REFERENCE, "bob": STUB})
+    args = ("collect", "--unsafe-host", "testorg", "roster.csv", "2027-02-10T23:59:00+01:00", "01", "out")
+    run = _classroom(*args, cwd=tmp_path, env={**env, "CLASS_SEED": "7"})
+    assert run.returncode == 0, run.stderr
+    assert "class variant 7" in run.stderr
+    assert {r["student"]: int(r["ch01"]) for r in csv.DictReader((out / "grades.csv").open(encoding="utf-8"))} == {
+        "alice": 10, "bob": 0}
+    release = Path(env["COURSE_CLONE"])                 # the same course, with v1.3.0's grader (no --class-seed)
+    grader = release / "tools" / "grade_class.py"
+    grader.rename(release / "tools" / "grade_class_today.py")
+    grader.write_text(OLD_GRADER, encoding="utf-8")
+    _git("add", "-A", cwd=release)
+    _git("commit", "-qam", "older grader", cwd=release)
+    _git("tag", "-f", env["COURSE_REF"], cwd=release)
+    shutil.rmtree(out)
+    run = _classroom(*args, cwd=tmp_path, env=env)
+    assert run.returncode == 0, run.stderr
+    assert {r["student"]: int(r["ch01"]) for r in csv.DictReader((out / "grades.csv").open(encoding="utf-8"))} == {
+        "alice": 10, "bob": 0}
+    shutil.rmtree(out)
+    run = _classroom(*args, cwd=tmp_path, env={**env, "CLASS_SEED": "00"})   # 00 is the public seed, as the grader reads it
+    assert run.returncode == 0 and "class variant 0" in run.stderr, run.stderr
+    shutil.rmtree(out)
+    refused = _classroom(*args, cwd=tmp_path, env={**env, "CLASS_SEED": "007"})
+    assert refused.returncode == 2 and "v1.4.0 or later" in refused.stderr
+    assert not (out / "alice").exists() and not (out / "bob").exists()      # refused up front: no student was cloned

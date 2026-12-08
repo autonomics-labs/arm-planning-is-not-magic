@@ -1,4 +1,12 @@
 {% extends "base.html" %}
+{% block extrahead %}
+  {{ super() }}
+  {#- The development version always shows the banner below. The theme only reveals it once it has fetched
+      versions.json, which moved every /dev/ page down on a first visit (0.085 of layout shift on a phone). -#}
+  {%- if config.site_url and config.site_url[-5:] == "/dev/" %}   {#- versioned_site writes it with a final slash #}
+  <style>[data-md-component="outdated"][hidden] { display: block; }</style>
+  {%- endif %}
+{% endblock %}
 {% block outdated %}
   You're reading an archived or development version of the course.
   <a href="{{ '../latest/' | url }}"><strong>Read the current release.</strong></a>

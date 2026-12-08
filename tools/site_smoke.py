@@ -9,7 +9,7 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
     stylesheet) fails, e.g. a 404 for the widgets bundle or a figure;
   * a widget element on the page (<cspace-twin>, <planner-stepper>, <toppra-phase-plane>) is not
     upgraded, has no shadow root, or draws nothing (every canvas blank or zero-sized);
-  * axe-core finds any WCAG 2.0/2.1/2.2 A or AA (or best-practice) violation, on every page at 375 and 1280 px, in
+  * axe-core finds any WCAG 2.0/2.1/2.2 A or AA (or best-practice) violation, on every page at 320, 375 and 1280 px, in
     light and in dark: the whole site must be axe-clean. axe-core is pinned in web/package.json (npm --prefix web ci);
     widgets are scrolled into view first, so their shadow DOM is checked too. On a versioned site axe runs on dev/,
     the pages built from this tree: a release folder is built from its tag, which can't change, and every release from
@@ -39,7 +39,10 @@ REDIRECT = "<title>Redirecting</title>"   # tools/versioned_site.py's redirect s
 
 AXE = Path(__file__).resolve().parents[1] / "web" / "node_modules" / "axe-core" / "axe.min.js"
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]
-AXE_VIEWS = [(375, "light", "default"), (375, "dark", "slate"), (1280, "light", "default"), (1280, "dark", "slate")]
+# 320 px is WCAG 1.4.10's reflow width (1280 px at 400 % zoom): a box that only scrolls sideways there must be
+# reachable by keyboard, which 375 px didn't show (chapter 09's timing table).
+AXE_VIEWS = [(320, "light", "default"), (375, "light", "default"), (375, "dark", "slate"), (1280, "light", "default"),
+             (1280, "dark", "slate")]
 # Runs inside the page: wake every widget (they load near the screen), then axe the whole document, shadow DOM included.
 RUN_AXE = """
 async ([tags, widgets]) => {
@@ -60,8 +63,8 @@ async ([tags, widgets]) => {
 
 # Every widget is checked wherever it appears; --expect-widgets also requires the #45 MVP set on some page.
 WIDGETS = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "edge-tunnel", "path-smoothing", "ur5-viewer",
-           "jacobian-ellipse", "tracking-controller"]
-REQUIRED = ["cspace-twin", "planner-stepper", "toppra-phase-plane"]
+           "jacobian-ellipse", "tracking-controller", "trajectory-scrubber", "ruckig-vs-toppra"]
+REQUIRED = ["cspace-twin", "planner-stepper", "toppra-phase-plane", "trajectory-scrubber"]
 
 # Runs inside the page: is the widget upgraded, and does at least one of its canvases have ink on it?
 CHECK_WIDGET = """
@@ -84,8 +87,11 @@ async (tag) => {
     });
     // WCAG 2.5.8 (#93): every slider at least 24 px tall.
     const sliders = root ? [...root.querySelectorAll('input[type="range"]')].map((s) => s.getBoundingClientRect().height) : [];
+    // WCAG 4.1.2: a slider's value is spoken with words (its unit), not as a bare number like "-0.5516".
+    const unspoken = root ? [...root.querySelectorAll('input[type="range"]')]
+      .filter((s) => !/[A-Za-z]/.test(s.getAttribute("aria-valuetext") || "")).map((s) => s.id || s.getAttribute("aria-label")) : [];
     results.push({ defined: !!customElements.get(tag), shadow: !!root, canvases: canvases.length, drawn,
-                   shortSliders: sliders.filter((h) => h < 24).map((h) => Math.round(h * 10) / 10) });
+                   shortSliders: sliders.filter((h) => h < 24).map((h) => Math.round(h * 10) / 10), unspoken });
   }
   return results;
 }
@@ -134,7 +140,8 @@ def frozen_versions(site_dir: Path) -> set:
 
 
 def axe_problems(browser, pages: list) -> list:
-    """axe-core on each page URL at 375 and 1280 px, in light and dark (the palette the site's toggle sets)."""
+    """axe-core on each page URL at 375 and 1280 px, in light and dark (the palette the site's toggle sets), and at
+    320 px (WCAG's reflow width) in light."""
     if not AXE.is_file():
         return [f"axe-core is missing ({AXE}): run `npm --prefix web ci`, or pass --no-axe for a quick local run"]
     source, problems = AXE.read_text(encoding="utf-8"), []
@@ -184,6 +191,18 @@ def deep_link_problems(site_dir: Path) -> list:
     return problems
 
 
+def _own_files_only(base: str, errors: list):
+    """A route handler that lets this site's files through and refuses, and records, anything else. (One parameter:
+    Playwright calls a handler with a second, the request, when it declares two.)"""
+    def handler(route):
+        if route.request.url.startswith(base):
+            route.continue_()
+        else:
+            errors.append(f"off-site request: {route.request.url}")
+            route.abort()
+    return handler
+
+
 def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -> list:
     # Imported here, so frozen_versions() can be tested without a browser.
     from playwright.sync_api import sync_playwright
@@ -203,12 +222,10 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                 url = base if rel == "." else f"{base}{rel}/"
                 page = browser.new_page(viewport={"width": 1200, "height": 900})
                 errors = []
-                # Only this site's own files are fetched, and only they count. Third-party calls (badges, the
-                # theme's GitHub stats, which GitHub rate-limits) used to load too, and one slow answer held
-                # "networkidle" open until goto timed out on the home page (Pages run 47916926317). A page that
-                # needs a third-party script still fails, with an exception; failures are reported by URL below.
-                page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base)
-                           else route.abort())
+                # A page makes no request to another server (docs/privacy.md): badges are local SVGs and the
+                # repository link fetches no stats. Any off-site request is a failure, and it is refused, so a slow
+                # third party can't hold "networkidle" open either (Pages run 47916926317 timed out that way).
+                page.route("**/*", _own_files_only(base, errors))
                 page.on("console", lambda msg: msg.type == "error"
                         and not msg.text.startswith("Failed to load resource")
                         and errors.append(f"console: {msg.text}"))
@@ -243,6 +260,9 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                                           f"{widget['canvases']} canvas(es)")
                         if current and widget.get("shortSliders"):
                             errors.append(f"a11y: <{tag}> #{i} has sliders {widget['shortSliders']} px tall (< 24)")
+                        if current and widget.get("unspoken"):
+                            errors.append(f"a11y: <{tag}> #{i} has sliders with no spoken value and unit "
+                                          f"(aria-valuetext): {widget['unspoken']}")
                 problems += [f"{url}: {e}" for e in errors]
                 page.close()
             if axe:

@@ -82,8 +82,8 @@ Why it matters:
 * Together, the two passes turn those exact answers into a time-optimal timing that respects the limits at every
   gridpoint
 
-<toppra-phase-plane data-preset="appendixA2"><img src="figures/08_toppra_phase_profile.png" alt="Static figure from chapter 08, where the velocity limit is 1 rad/s: the phase plane with the maximum velocity curve, the curve below which the arm can still stop, and the time-optimal path speed."></toppra-phase-plane>
-*What to notice: this is chapter 08's widget with the velocity limit raised to 3 rad/s, so only the acceleration limits are left in the LPs. Each point of the* can still stop *curve is the backward pass's LP answer at that gridpoint, and the* time-optimal ṡ *is the forward pass: the largest s̈ each LP allows, until it meets that curve and follows it down to the stop. Raise v_max as far as you like and the path still takes 2.19 s. Below about 1.2 rad/s the velocity limit starts to cost time: chapter 08's 1 rad/s costs 0.01 s, 0.5 rad/s almost a second.*
+<toppra-phase-plane data-preset="appendixA2"><img src="figures/A2_lp_grid.png" alt="Two plots of real toppra on a 2-joint path with an acceleration limit of 2 rad/s squared. Left: the time-optimal path speed on 8 grid intervals, one dot per gridpoint, next to 64 intervals. Right: joint 2's acceleration along the path, within the limit at every dot but reaching 3.92 rad/s squared between the dots with 8 intervals, and 2.23 with 64."></toppra-phase-plane>
+*Unlike chapter 08's version of this widget, which hides its 200-interval grid, this one shows the grid: each dot is a gridpoint where TOPP-RA solved its 3 small LPs, and the limits hold only there. What to notice: with 8 intervals (24 LPs) both joints are within a_max at every dot, yet between the dots joint 2 reaches 3.92 rad/s², 96 % over. Slide the grid to 64 intervals (192 LPs): the overshoot falls to 12 % while the duration barely moves (2.14 → 2.19 s). That is the trade `GRID_STEP` sets in the experiment below.*
 
 ### Elsewhere
 

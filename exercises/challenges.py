@@ -12,7 +12,8 @@
 How a score is made, so it means the same thing on every machine:
 - Every entry runs on 3 scene variants (seeds 1, 2, 3 by default). A variant moves the goal and nudges the
   obstacles (seed 0 is the public demo 00 scene). The score is the median, and an entry that fails any
-  variant is invalid. A leaderboard picks fresh seeds on the day, so a path recorded in advance can't win.
+  variant is invalid. A monthly leaderboard scores on seeds kept secret until the month closes (committed to by
+  their SHA-256 when it opens, revealed at the close), so an entry tuned to the public seeds can't win.
 - Scores are counts and lengths, never wall-clock time: collision checks (every call into the course's
   collision checker during your entry, however you reach it), path length in rad, and trajectory duration in s.
 - NumPy's global random generator and Python's `random` are seeded with the scene seed before each run, so an

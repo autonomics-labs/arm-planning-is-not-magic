@@ -1,39 +1,47 @@
 import {
-  GeometricPath,
-  SCurve,
-  ToppSolution,
-  arcPath2,
-  jointProfiles,
-  scurve,
-  solveTopp,
-  trapezoidDuration,
+  GeometricPath, ToppSolution, accelerationBetweenGridpoints, arcPath2, jointProfiles, solveTopp,
 } from "../core/toppra";
 import { linePlot, LineSeries } from "./canvas-kit";
 import { Announcer, plotCardCss, themeColors, WIDGET_PALETTE } from "./page-theme";
-import { define, Widget } from "./widget";
+import { define, ownEntry, Widget } from "./widget";
 
 /**
  * <toppra-phase-plane> — chapter 08 widget: TOPP-RA, live.
  *
  * Left: the s–ṡ phase plane of a 2-joint path, with the maximum velocity curve (no faster is possible
  * anywhere), the backward-pass bound (faster and you can't stop in time), and the time-optimal profile.
- * Right: the joint velocities and accelerations that profile produces, against their limits.
- * Bottom: one joint moving 1.2 rad, timed by TOPP (a trapezoid, instant acceleration changes) and by a
- * jerk-limited S-curve (the Ruckig idea), to show what a jerk limit costs.
+ * Right: the joint velocities and accelerations that profile produces, against their limits. What a jerk limit
+ * costs is chapter 09's widget, <ruckig-vs-toppra>, on demo 09's path.
  *
- * Embed: <toppra-phase-plane data-preset="chapter08" data-v-max="1" data-a-max="2" data-j-max="5">  (or "appendixA2")
+ * Embed: <toppra-phase-plane data-preset="chapter08" data-v-max="1" data-a-max="2">
  *          <img src="figures/08_toppra_phase_profile.png" alt="...">  (fallback, hidden once upgraded)
  *        </toppra-phase-plane>
+ *
+ * data-preset="appendixA2" teaches appendix A2's point instead: TOPP-RA solves 3 small LPs per grid interval, and the
+ * limits hold only at the gridpoints where they were solved. It uses a coarse grid (data-intervals, default 8) with a
+ * slider for it, draws one dot per gridpoint, and plots the joint accelerations *between* gridpoints too.
  */
 
-const PRESETS: Record<string, { vMax: number; aMax: number; jMax: number }> = {
-  chapter08: { vMax: 1, aMax: 2, jMax: 5 },
-  // Appendix A2: the velocity limit out of the way (from about 1.2 rad/s up it costs nothing on this path), so the
-  // timing is the acceleration LPs' alone: the forward pass's largest s̈ until it meets the backward pass's bound.
-  appendixA2: { vMax: 3, aMax: 2, jMax: 5 },
+interface Preset { vMax: number; aMax: number; intervals: number; gridLesson: boolean }
+const PRESETS: Record<string, Preset> = {
+  chapter08: { vMax: 1, aMax: 2, intervals: 200, gridLesson: false },
+  // Appendix A2: 8 intervals, 24 LPs. The velocity limit is out of the way (3 rad/s), so every LP is about the
+  // acceleration limit, which holds at the 9 gridpoints and is exceeded by up to 96 % between them (in the bend).
+  appendixA2: { vMax: 3, aMax: 2, intervals: 8, gridLesson: true },
 };
-const GRID_INTERVALS = 200;
-const SCURVE_DISTANCE = 1.2; // rad: joint 1's travel along this path
+const ACC_TITLE = {
+  chapter: "Joint accelerations [rad/s²] with ±a_max: the jumps are by design",
+  grid: "Joint accelerations [rad/s²], between gridpoints too; dots: where an LP was solved",
+};
+const PROMPT = {
+  chapter: `<b>Predict, then try:</b> double <i>v_max</i> from 1 to 2. Will the path take half the time?
+    Then put it back and double <i>a_max</i> instead. Watch where the time-optimal curve touches the vermillion
+    maximum velocity curve: in the bend, the acceleration limit (q''·ṡ²) caps the speed, and v_max can't help there.`,
+  grid: `<b>Predict, then try:</b> at 8 intervals the LPs keep both joints within a_max at every dot. Slide the grid to
+    64. Which changes more: the path's duration, or how far joint 2 goes over a_max between the dots?`,
+};
+const GRID_CHOICES = [4, 6, 8, 12, 16, 24, 32, 64, 100, 200]; // the A2 slider's grid sizes (intervals)
+const LPS_PER_INTERVAL = 3; // TOPP-RA: 2 in the backward pass, 1 in the forward pass (counted in real toppra)
 
 const STYLES = `
   ${WIDGET_PALETTE}
@@ -46,22 +54,23 @@ const STYLES = `
     --tp-j2: #f0abfc;
   }
   ${plotCardCss("phase", 190)}
-  .wide { grid-column: 1 / -1; }
-  .wide canvas { height: 150px; }
 `;
 
 export class ToppraPhasePlaneElement extends Widget {
-  static observedAttributes = ["data-preset", "data-v-max", "data-a-max", "data-j-max"];
+  static observedAttributes = ["data-preset", "data-v-max", "data-a-max", "data-intervals"];
 
   private path: GeometricPath = arcPath2();
   private vMax = PRESETS.chapter08.vMax;
   private aMax = PRESETS.chapter08.aMax;
-  private jMax = PRESETS.chapter08.jMax;
+  private intervals = PRESETS.chapter08.intervals;
+  private gridLesson = false;
+  private between: ReturnType<typeof accelerationBetweenGridpoints> | null = null;
+  private gridSlider: HTMLInputElement | null = null; // only while the A2 preset is on: chapter 08 has no grid slider
+  private gridValue: HTMLElement | null = null;
   private solution: ToppSolution | null = null;
-  private sCurve: SCurve | null = null;
-  private sliders: Record<"v" | "a" | "j", HTMLInputElement> = {} as never;
-  private values: Record<"v" | "a" | "j", HTMLElement> = {} as never;
-  private canvases: Record<"phase" | "vel" | "acc" | "jerk", HTMLCanvasElement> = {} as never;
+  private sliders: Record<"v" | "a", HTMLInputElement> = {} as never;
+  private values: Record<"v" | "a", HTMLElement> = {} as never;
+  private canvases: Record<"phase" | "vel" | "acc", HTMLCanvasElement> = {} as never;
   private readoutEl!: HTMLElement;
   private announcer!: Announcer;
 
@@ -84,28 +93,38 @@ export class ToppraPhasePlaneElement extends Widget {
   }
 
   /** Current limits and results, for tests and debugging. */
-  getState(): { vMax: number; aMax: number; jMax: number; duration: number; scurveDuration: number } {
+  getState(): {
+    vMax: number; aMax: number; duration: number;
+    intervals: number; lps: number; maxAccAtGridpoints: number; maxAccBetween: number;
+  } {
     return {
       vMax: this.vMax,
       aMax: this.aMax,
-      jMax: this.jMax,
       duration: this.solution?.duration ?? NaN,
-      scurveDuration: this.sCurve?.duration ?? NaN,
+      intervals: this.intervals,
+      lps: LPS_PER_INTERVAL * this.intervals,
+      maxAccAtGridpoints: this.between?.maxAtGridpoints ?? NaN,
+      maxAccBetween: this.between?.maxBetween ?? NaN,
     };
   }
 
   private applyAttributes(): void {
-    const preset = PRESETS[this.getAttribute("data-preset") ?? "chapter08"] ?? PRESETS.chapter08;
+    const preset = ownEntry(PRESETS, this.getAttribute("data-preset") ?? "chapter08") ?? PRESETS.chapter08;
     const num = (name: string, fallback: number) => {
       const value = this.numAttr(name);
       return value !== null && value > 0 ? value : fallback;
     };
     this.vMax = num("data-v-max", preset.vMax);
     this.aMax = num("data-a-max", preset.aMax);
-    this.jMax = num("data-j-max", preset.jMax);
+    this.gridLesson = preset.gridLesson;
+    const intervals = Math.round(num("data-intervals", preset.intervals));
+    this.intervals = Math.min(Math.max(intervals, 2), 400);
+    this.showGridControl(this.gridLesson);
+    if (this.gridSlider) this.gridSlider.value = String(nearestChoice(this.intervals));
+    this.root.getElementById("acc-title")!.textContent = this.gridLesson ? ACC_TITLE.grid : ACC_TITLE.chapter;
+    this.root.getElementById("prompt")!.innerHTML = this.gridLesson ? PROMPT.grid : PROMPT.chapter;
     this.sliders.v.value = String(this.vMax);
     this.sliders.a.value = String(this.aMax);
-    this.sliders.j.value = String(this.jMax);
   }
 
   private buildDom(): void {
@@ -128,45 +147,55 @@ export class ToppraPhasePlaneElement extends Widget {
             <canvas id="vel" role="img" aria-label="Joint velocities over time with the velocity limit"></canvas>
           </div>
           <div class="panel">
-            <p class="panel-title">Joint accelerations [rad/s²] with ±a_max: the jumps are by design</p>
+            <p class="panel-title" id="acc-title">${ACC_TITLE.chapter}</p>
             <canvas id="acc" role="img" aria-label="Joint accelerations over time with the acceleration limit"></canvas>
-          </div>
-          <div class="panel wide">
-            <p class="panel-title">One joint moving ${SCURVE_DISTANCE} rad: velocity vs time</p>
-            <div class="legend">
-              <span><span class="key" style="background:var(--w-accent)"></span>TOPP (trapezoid, unbounded jerk)</span>
-              <span><span class="key" style="background:var(--w-ok)"></span>jerk-limited S-curve (Ruckig idea)</span>
-            </div>
-            <canvas id="jerk" role="img" aria-label="Velocity profiles of a trapezoid and a jerk-limited S-curve for the same move"></canvas>
           </div>
         </div>
         <div class="controls">
           ${this.sliderHtml("v", "v_max (both joints)", "rad/s", 0.2, 3, 0.05)}
           ${this.sliderHtml("a", "a_max (both joints)", "rad/s²", 0.2, 6, 0.1)}
-          ${this.sliderHtml("j", "j_max (S-curve only)", "rad/s³", 0.5, 50, 0.5)}
         </div>
         <div class="readout" id="readout"></div>
         <div class="sr" id="announce" role="status" aria-live="polite"></div>
-        <div class="prompt"><b>Predict, then try:</b> double <i>v_max</i> from 1 to 2. Will the path take half the time?
-          Then put it back and double <i>a_max</i> instead. Watch where the time-optimal curve touches the vermillion
-          maximum velocity curve: in the bend, the acceleration limit (q''·ṡ²) caps the speed, and v_max can't help there.</div>
+        <div class="prompt" id="prompt">${PROMPT.chapter}</div>
       </div>`;
-    for (const key of ["v", "a", "j"] as const) {
+    for (const key of ["v", "a"] as const) {
       this.sliders[key] = this.root.getElementById(`${key}-slider`) as HTMLInputElement;
       this.values[key] = this.root.getElementById(`${key}-value`) as HTMLElement;
       this.sliders[key].addEventListener("input", () => {
         const value = Number(this.sliders[key].value);
         if (key === "v") this.vMax = value;
         if (key === "a") this.aMax = value;
-        if (key === "j") this.jMax = value;
         this.update();
       });
     }
-    for (const id of ["phase", "vel", "acc", "jerk"] as const) {
+    for (const id of ["phase", "vel", "acc"] as const) {
       this.canvases[id] = this.root.getElementById(id) as HTMLCanvasElement;
     }
     this.readoutEl = this.root.getElementById("readout") as HTMLElement;
     this.announcer = new Announcer(this.root.getElementById("announce") as HTMLElement);
+  }
+
+  /** Add or remove appendix A2's grid slider (a hidden control would still be in the page, at 0 px). */
+  private showGridControl(show: boolean): void {
+    const existing = this.root.getElementById("grid-control");
+    if (!show) {
+      existing?.remove();
+      this.gridSlider = this.gridValue = null;
+      return;
+    }
+    if (existing) return;
+    const control = document.createElement("div");
+    control.id = "grid-control";
+    control.innerHTML = `<label for="grid-slider"><span>Grid intervals (3 LPs each)</span><b id="grid-value"></b></label>
+      <input id="grid-slider" type="range" min="0" max="${GRID_CHOICES.length - 1}" step="1" aria-label="Grid intervals">`;
+    this.root.querySelector(".controls")!.append(control);
+    this.gridSlider = control.querySelector("input")!;
+    this.gridValue = control.querySelector("b")!;
+    this.gridSlider.addEventListener("input", () => {
+      this.intervals = GRID_CHOICES[Number(this.gridSlider!.value)];
+      this.update();
+    });
   }
 
   private sliderHtml(key: string, label: string, unit: string, min: number, max: number, step: number): string {
@@ -178,20 +207,40 @@ export class ToppraPhasePlaneElement extends Widget {
   private update(): void {
     const v = [this.vMax, this.vMax];
     const a = [this.aMax, this.aMax];
-    this.solution = solveTopp(this.path, GRID_INTERVALS, v, a);
-    this.sCurve = scurve(SCURVE_DISTANCE, this.vMax, this.aMax, this.jMax);
+    this.solution = solveTopp(this.path, this.intervals, v, a);
+    this.between = accelerationBetweenGridpoints(this.path, this.solution);
     this.values.v.textContent = `${this.vMax.toFixed(2)} rad/s`;
     this.values.a.textContent = `${this.aMax.toFixed(1)} rad/s²`;
-    this.values.j.textContent = `${this.jMax.toFixed(1)} rad/s³`;
+    // a screen reader speaks the value with its unit, not a bare number
+    this.sliders.v.setAttribute("aria-valuetext", `v max ${this.vMax.toFixed(2)} radians per second`);
+    this.sliders.a.setAttribute("aria-valuetext", `a max ${this.aMax.toFixed(1)} radians per second squared`);
+    const lps = `${LPS_PER_INTERVAL * this.intervals} LPs`;
+    if (this.gridValue) this.gridValue.textContent = `${this.intervals} (${lps})`;
+    this.gridSlider?.setAttribute("aria-valuetext", `${this.intervals} intervals, ${lps}`);
     this.renderReadout();
     this.requestFrame(() => this.draw());
   }
 
   private renderReadout(): void {
     const sol = this.solution!;
+    if (this.gridLesson) {
+      const b = this.between!;
+      const over = (b.maxBetween / this.aMax - 1) * 100;
+      const n = this.intervals;
+      this.readoutEl.innerHTML =
+        `<b>${n} intervals: TOPP-RA solves ${LPS_PER_INTERVAL * n} small LPs</b> (2 per gridpoint going backward, ` +
+        `1 going forward). Path duration <b>${sol.duration.toFixed(2)} s</b>.<br>` +
+        `At the ${n + 1} gridpoints (dots) every joint stays within a_max: at most ${b.maxAtGridpoints.toFixed(2)} ` +
+        `rad/s². Between them, where no LP looked, the motion those answers describe reaches ` +
+        `<b>${b.maxBetween.toFixed(2)} rad/s²</b>` +
+        (over > 0.5 ? ` (${over.toFixed(0)} % over).` : `, within the limit.`) +
+        ` More gridpoints, more LPs, a smaller overshoot.`;
+      this.announcer.say(`${n} intervals, ${LPS_PER_INTERVAL * n} LPs: duration ${sol.duration.toFixed(2)} seconds; ` +
+        `between gridpoints the joints reach ${b.maxBetween.toFixed(2)} radians per second squared, limit ` +
+        `${this.aMax.toFixed(1)}.`);
+      return;
+    }
     const accelShare = sol.binding.filter((b) => b === "acceleration").length / sol.binding.length;
-    const trapezoid = trapezoidDuration(SCURVE_DISTANCE, this.vMax, this.aMax);
-    const extra = (this.sCurve!.duration / trapezoid - 1) * 100;
     // Where the backward pass, not the maximum velocity curve, sets the speed: the arm brakes as late as it can.
     const sdCtrl = sol.xControllable.map(Math.sqrt);
     const sdMvc = sol.xMvc.map(Math.sqrt);
@@ -204,12 +253,9 @@ export class ToppraPhasePlaneElement extends Widget {
     this.readoutEl.innerHTML =
       `<b>Path duration: ${sol.duration.toFixed(2)} s</b> &nbsp; ` +
       `The maximum velocity curve is set by the acceleration limit on ${(accelShare * 100).toFixed(0)} % of the path ` +
-      `and by the velocity limit on the rest.<br>` + brakingText +
-      `One joint, ${SCURVE_DISTANCE} rad: trapezoid <b>${trapezoid.toFixed(2)} s</b>, S-curve ` +
-      `<b>${this.sCurve!.duration.toFixed(2)} s</b> (+${extra.toFixed(0)} % for bounded jerk).`;
+      `and by the velocity limit on the rest.` + (brakingText ? `<br>${brakingText.replace(/<br>$/, "")}` : "");
     // Screen readers hear the result once the user stops moving a slider, not on every tick (WCAG 4.1.3).
-    this.announcer.say(`Path duration ${sol.duration.toFixed(2)} seconds; S-curve ` +
-      `${this.sCurve!.duration.toFixed(2)} seconds versus trapezoid ${trapezoid.toFixed(2)} seconds.`);
+    this.announcer.say(`Path duration ${sol.duration.toFixed(2)} seconds.`);
   }
 
   private draw(): void {
@@ -223,6 +269,7 @@ export class ToppraPhasePlaneElement extends Widget {
       { xs: sol.s, ys: sdMvc.map((y) => Math.min(y, yMax * 2)), color: color("--w-hit"), width: 2 },
       { xs: sol.s, ys: sol.sd, color: color("--w-accent"), width: 2.5 },
       { xs: sol.s, ys: sol.xControllable.map(Math.sqrt), color: color("--tp-ctrl"), dash: [5, 4], width: 2 },
+      ...(this.gridLesson ? [{ xs: sol.s, ys: sol.sd, color: color("--w-accent"), width: 0, markers: 3.5 }] : []),
     ]);
 
     const { qd, qdd } = jointProfiles(this.path, sol);
@@ -236,18 +283,23 @@ export class ToppraPhasePlaneElement extends Widget {
     plot(this.canvases.vel, color, [0, sol.duration], [-this.vMax * 1.25, this.vMax * 1.25], "t [s]", "", [
       ...limitLines(this.vMax), joint(qd, 0, "--w-accent"), joint(qd, 1, "--tp-j2"),
     ]);
-    plot(this.canvases.acc, color, [0, sol.duration], [-this.aMax * 1.3, this.aMax * 1.3], "t [s]", "", [
-      ...limitLines(this.aMax), joint(qdd, 0, "--w-accent"), joint(qdd, 1, "--tp-j2"),
-    ]);
+    if (this.gridLesson) {
+      // Between the gridpoints too, with a dot where each LP was solved: the limit holds at the dots only.
+      const b = this.between!;
+      const yMaxAcc = Math.max(this.aMax * 1.3, b.maxBetween * 1.1);
+      plot(this.canvases.acc, color, [0, sol.duration], [-yMaxAcc, yMaxAcc], "t [s]", "", [
+        ...limitLines(this.aMax),
+        { xs: b.t, ys: b.qdd.map((r) => r[0]), color: color("--w-accent"), width: 2 },
+        { xs: b.t, ys: b.qdd.map((r) => r[1]), color: color("--tp-j2"), width: 2 },
+        { xs: sol.t.slice(0, -1), ys: qdd.slice(0, -1).map((r) => r[0]), color: color("--w-accent"), width: 0, markers: 3 },
+        { xs: sol.t.slice(0, -1), ys: qdd.slice(0, -1).map((r) => r[1]), color: color("--tp-j2"), width: 0, markers: 3 },
+      ]);
+    } else {
+      plot(this.canvases.acc, color, [0, sol.duration], [-this.aMax * 1.3, this.aMax * 1.3], "t [s]", "", [
+        ...limitLines(this.aMax), joint(qdd, 0, "--w-accent"), joint(qdd, 1, "--tp-j2"),
+      ]);
+    }
 
-    const curve = this.sCurve!;
-    const trapezoid = scurve(SCURVE_DISTANCE, this.vMax, this.aMax, 1e9); // infinite jerk = TOPP on a line
-    const tEnd = Math.max(curve.duration, trapezoid.duration);
-    const times = Array.from({ length: 200 }, (_, i) => (i / 199) * tEnd);
-    plot(this.canvases.jerk, color, [0, tEnd], [0, this.vMax * 1.15], "t [s]", "v", [
-      { xs: times, ys: times.map((t) => trapezoid.at(t).v), color: color("--w-accent"), width: 2 },
-      { xs: times, ys: times.map((t) => curve.at(t).v), color: color("--w-ok"), width: 2 },
-    ]);
   }
 }
 
@@ -264,3 +316,10 @@ function plot(
 }
 
 export const registerToppraPhasePlane = define("toppra-phase-plane", ToppraPhasePlaneElement);
+
+/** The A2 slider position whose grid size is closest to `intervals`. */
+function nearestChoice(intervals: number): number {
+  let best = 0;
+  GRID_CHOICES.forEach((n, i) => { if (Math.abs(n - intervals) < Math.abs(GRID_CHOICES[best] - intervals)) best = i; });
+  return best;
+}

@@ -6,6 +6,17 @@
     python tools/validate_challenge.py - --seeds 2027011 2027012 2027013 < pasted.txt
     python tools/validate_challenge.py submission.json --entry my_challenges.py --handle alice --json
 
+The monthly leaderboard scores on seeds nobody knows until the month closes, so an entry can't be tuned to them:
+
+    python tools/validate_challenge.py --new-seeds        # thread opens: publish the commitment, keep the rest
+    python tools/validate_challenge.py comment.md --entry my_challenges.py \
+        --scoring-seeds S1 S2 S3 --salt SALT --commitment HEX   # month closes: reveal, then re-score every entry
+
+The commitment is the SHA-256 of the seeds and a random salt (the seeds alone are small numbers anyone could hash
+and compare). Revealing both at the close lets anyone check that the seeds were fixed when the thread opened. In
+that mode the entry is scored on the revealed seeds, in the sandbox; the pasted JSON only names the entry (its
+sha256) and the course version, and its practice scores are not compared.
+
 Reads raw JSON or the ```json fenced block inside a GitHub Discussion comment, checks the
 ``arm-planning-is-not-magic/challenge-result/1`` schema and version, and deterministically re-scores
 from the submitted ``scene_seeds`` (always re-scoring ``par``, and ``my_challenges.py`` when ``--entry``
@@ -29,6 +40,7 @@ import math
 import os
 import platform
 import re
+import secrets
 import shutil
 import statistics
 import subprocess
@@ -288,6 +300,41 @@ def validate_schema(
     return errors
 
 
+SEEDS_FORMAT = "arm-planning-is-not-magic/challenge-seeds/1"
+
+
+def seed_commitment(seeds: list[int], salt: str) -> str:
+    """The SHA-256 published when a month's thread opens. It names the scoring seeds without revealing them: the
+    salt, kept secret until the close, stops anyone from hashing candidate seeds to find them."""
+    return hashlib.sha256(f"{SEEDS_FORMAT}:{salt}:{','.join(str(int(s)) for s in seeds)}".encode()).hexdigest()
+
+
+def new_scoring_seeds(count: int = 3) -> dict:
+    """Fresh scoring seeds for a month: random, never 0 or the practice seeds, with a salt and their commitment."""
+    taken = {challenges.PUBLIC_SEED, *challenges.DEFAULT_SEEDS}
+    seeds: list[int] = []
+    while len(seeds) < count:
+        seed = secrets.randbelow(2**32)
+        if seed not in taken:
+            taken.add(seed)
+            seeds.append(seed)
+    salt = secrets.token_hex(16)
+    return {"seeds": seeds, "salt": salt, "commitment": seed_commitment(seeds, salt)}
+
+
+def check_scoring_seeds(seeds: list[int], salt: str | None, commitment: str | None) -> list[str]:
+    """Problems with revealed scoring seeds: they must match the commitment and not be practice seeds."""
+    if not salt or not commitment:
+        return ["--scoring-seeds needs the --salt and the --commitment published when the thread opened"]
+    if seed_commitment(seeds, salt) != commitment.lower():
+        return ["the scoring seeds and salt don't match the commitment: these are not the seeds fixed when the "
+                "thread opened"]
+    if len(set(seeds)) != len(seeds) or any(s < 0 or s >= 2**32 for s in seeds):
+        return ["scoring seeds must be distinct integers in [0, 2^32 - 1]"]
+    practice = {challenges.PUBLIC_SEED, *challenges.DEFAULT_SEEDS} & set(seeds)
+    return [f"scoring seeds include practice seed(s) {sorted(practice)}"] if practice else []
+
+
 _RESULT_MARKER = "@@validate-challenge-result@@"
 _RESULT_LIMIT = 32 << 20     # bytes: a result is a few hundred kB
 
@@ -398,8 +445,12 @@ def rescore_submission(
     cross_os_check_tolerance: int | None = None,
     sandbox_image: str | None = None,
     unsafe_host: bool = False,
+    scoring_seeds: list[int] | None = None,
 ) -> tuple[list[str], list[str], dict]:
-    """Deterministically re-score par (and entry, if given) on data['scene_seeds']."""
+    """Deterministically re-score par (and entry, if given) on data['scene_seeds'], and check the submitted scores.
+
+    With ``scoring_seeds`` (a month's revealed seeds), score on those instead: the submitted scores came from other
+    seeds, so they are not compared, and an entry that fails a scoring seed is disqualified there, not an error."""
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -417,10 +468,20 @@ def rescore_submission(
         warnings.append("fewest-checks can't be trusted without a maintainer reading the entry, which touches the "
                         "scorer or the collision checker: " + "; ".join(flags[:5]) + (" ..." if len(flags) > 5 else ""))
     try:
-        scored = _score_in_subprocess(data["scene_seeds"], entry_path=entry_path, course_root=course_root, timeout=timeout,
-                                      sandbox_image=sandbox_image, unsafe_host=unsafe_host)
+        scored = _score_in_subprocess(scoring_seeds or data["scene_seeds"], entry_path=entry_path,
+                                      course_root=course_root, timeout=timeout, sandbox_image=sandbox_image,
+                                      unsafe_host=unsafe_host)
     except RuntimeError as exc:
         return [str(exc)], warnings, {}
+    if scoring_seeds is not None:
+        verified_challenges = {}
+        for name, (unit, _decimals) in CHALLENGE_SPECS.items():
+            par_res = scored["par"][name]
+            if par_res["problem"] is not None:
+                errors.append(f"reference entry invalid for {name!r}: {par_res['problem']}")
+            verified_challenges[name] = {**scored["entry"][name], "unit": unit, "par": par_res["score"]}
+        return errors, warnings, {"scored_system": scored["scored_system"], "challenges": verified_challenges,
+                                  "checks_rankable": not flags, "check_flags": flags}
 
     submitted_os = data["environment"]["system"]
     scored_os = scored["scored_system"]
@@ -512,12 +573,22 @@ def validate(
     cross_os_check_tolerance: int | None = None,
     sandbox_image: str | None = None,
     unsafe_host: bool = False,
+    scoring_seeds: list[int] | None = None,
+    salt: str | None = None,
+    commitment: str | None = None,
 ) -> dict:
     """Validate pasted challenge JSON text and return a PII-free report dict.
+
+    With ``scoring_seeds``, ``salt`` and ``commitment`` (a month's close), check the seeds against the commitment,
+    then score the entry on them: see the module docstring.
 
     Re-scoring an entry runs its code: in the sandbox (``sandbox_image``), or on this machine only with
     ``unsafe_host``. With neither, the report is invalid and says so; nothing of the entry runs."""
     errors = validate_handle(handle)
+    if scoring_seeds is not None:
+        errors += check_scoring_seeds(scoring_seeds, salt, commitment)
+        if entry_path is None:
+            errors.append("scoring on the month's seeds needs the entry (--entry)")
     warnings: list[str] = []
     data = None
     try:
@@ -531,8 +602,8 @@ def validate(
                 data,
                 expected_version=expected_version,
                 expected_seeds=expected_seeds,
-                allow_public_seed=allow_public_seed,
-                allow_disqualified=allow_disqualified,
+                allow_public_seed=allow_public_seed or scoring_seeds is not None,   # practice may use seed 0
+                allow_disqualified=allow_disqualified or scoring_seeds is not None,
             )
         )
 
@@ -549,6 +620,7 @@ def validate(
             cross_os_check_tolerance=cross_os_check_tolerance,
             sandbox_image=sandbox_image,
             unsafe_host=unsafe_host,
+            scoring_seeds=scoring_seeds,
         )
         errors.extend(r_errors)
         warnings.extend(r_warnings)
@@ -560,7 +632,8 @@ def validate(
     if challenges_out:
         # A score is verified only if this machine re-scored the entry itself; fewest-checks also needs an entry
         # whose source can't have faked its count (#94). A held score must never be ranked unread.
-        challenges_out = {name: {**item, "verified": entry_verified and (name != "fewest-checks" or checks_rankable)}
+        challenges_out = {name: {**item, "verified": entry_verified and item.get("problem") is None
+                                 and (name != "fewest-checks" or checks_rankable)}
                           for name, item in challenges_out.items()}
         if entry_verified and not checks_rankable:
             flags = rescore_info.get("check_flags") or []
@@ -573,7 +646,10 @@ def validate(
         "handle": handle,
         "format": data.get("format") if isinstance(data, dict) else None,
         "course_version": data.get("course_version") if isinstance(data, dict) else None,
-        "scene_seeds": data.get("scene_seeds") if isinstance(data, dict) else None,
+        # The seeds the scores are on: the month's revealed seeds, or else the submission's own.
+        "scene_seeds": scoring_seeds or (data.get("scene_seeds") if isinstance(data, dict) else None),
+        "submitted_seeds": data.get("scene_seeds") if isinstance(data, dict) else None,
+        "seed_commitment": commitment.lower() if scoring_seeds is not None and commitment else None,
         "entry_sha256": data.get("entry_sha256") if isinstance(data, dict) else None,
         "entry_verified": entry_verified,
         # Paths and trajectories are verified outside the entry's process; its check count can't be (#94).
@@ -591,13 +667,17 @@ def _format_report(report: dict) -> str:
         lines.extend(f"  - {err}" for err in report["errors"])
         return "\n".join(lines)
     mode = "entry + par re-scored" if report["entry_verified"] else "schema + par re-scored"
+    if report.get("seed_commitment"):
+        mode = f"entry + par scored on the month's seeds, commitment {report['seed_commitment'][:12]}"
     who = f"@{report['handle']} " if report["handle"] else ""
     held = report.get("held") or {}
     verdict = "VALID"
-    if held:                                           # never print a bare VALID next to a number nobody verified
-        ok = [name for name in (report["challenges"] or {}) if name not in held]
-        verdict = (f"VALID: {', '.join(ok)}. " + ". ".join(f"{name}: HELD for a maintainer to read ({why})"
-                                                         for name, why in held.items()) + ".\n ")
+    out = [name for name, item in (report["challenges"] or {}).items() if item.get("problem")]
+    if held or out:                                    # never print a bare VALID next to a number nobody verified
+        ok = [name for name in (report["challenges"] or {}) if name not in held and name not in out]
+        verdict = (f"VALID: {', '.join(ok) or 'nothing'}. "
+                   + "".join(f"{name}: HELD for a maintainer to read ({why}). " for name, why in held.items())
+                   + "".join(f"{name}: disqualified. " for name in out) + "\n ")
     lines = [
         f"{verdict} {who}({mode}; seeds={report['scene_seeds']}, version={report['course_version']}, "
         f"sha256={report['entry_sha256'][:12]}):"
@@ -615,7 +695,14 @@ def _format_report(report: dict) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("submission", help="path to JSON or Discussion Markdown file, or '-' for stdin")
+    parser.add_argument("submission", nargs="?",
+                        help="path to JSON or Discussion Markdown file, or '-' for stdin")
+    parser.add_argument("--new-seeds", action="store_true",
+                        help="print a month's scoring seeds, salt and commitment: publish only the commitment")
+    parser.add_argument("--scoring-seeds", type=int, nargs="+", metavar="SEED",
+                        help="score the entry on the month's revealed seeds (needs --salt and --commitment)")
+    parser.add_argument("--salt", help="the salt revealed with the scoring seeds")
+    parser.add_argument("--commitment", help="the SHA-256 published when the month's thread opened")
     parser.add_argument("--entry", type=Path, help="learner's my_challenges.py for sha256 + full deterministic re-score")
     parser.add_argument("--seeds", type=int, nargs="+", metavar="SEED", help="require these exact scene_seeds")
     parser.add_argument("--course-version", help="require this exact course_version")
@@ -630,6 +717,11 @@ def main(argv=None) -> int:
     parser.add_argument("--unsafe-host", action="store_true",
                         help="run the entry's code on this machine, without the sandbox: only for code you trust")
     args = parser.parse_args(argv)
+    if args.new_seeds:
+        print(json.dumps(new_scoring_seeds(), indent=2))
+        return 0
+    if args.submission is None:
+        parser.error("a submission is required (or --new-seeds)")
 
     text = sys.stdin.read() if args.submission == "-" else Path(args.submission).read_text(encoding="utf-8")
     report = validate(
@@ -644,6 +736,9 @@ def main(argv=None) -> int:
         timeout=args.timeout,
         sandbox_image=args.sandbox_image,
         unsafe_host=args.unsafe_host,
+        scoring_seeds=args.scoring_seeds,
+        salt=args.salt,
+        commitment=args.commitment,
     )
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))

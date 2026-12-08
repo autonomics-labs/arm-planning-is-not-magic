@@ -192,6 +192,12 @@ export class JacobianEllipseElement extends Widget {
       this.sliders[key].value = String(this.values[key]);
       this.shown[key].textContent = this.values[key].toFixed(key === "lambda" ? 3 : 2);
     }
+    // a screen reader speaks the value with its unit, not a bare number
+    for (const { key, unit } of SLIDERS) {
+      const name = { q1: "shoulder angle", q2: "elbow angle", lambda: "damping" }[key];
+      const words = { rad: "radians", m: "metres" }[unit];
+      this.sliders[key].setAttribute("aria-valuetext", `${name} ${this.values[key].toFixed(key === "lambda" ? 3 : 2)} ${words}`);
+    }
     const s = this.state;
     this.readout.innerHTML = `
       σ₁ ${s.s1.toFixed(3)} · σ₂ ${s.s2.toFixed(3)} m/s per rad/s · manipulability w ${s.w.toFixed(4)} ·

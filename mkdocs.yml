@@ -16,7 +16,7 @@ docs_dir: build/site-src
 
 theme:
   name: material
-  variant: classic
+  variant: modern
   custom_dir: overrides
   font: false  # the system font stack: no Google Fonts request (~150 kB a page), and no reflow when it arrives
   features:

@@ -41,7 +41,8 @@ IMPORTS_REFERENCE = re.compile(r"\bexercises\.solutions\b|from\s+\.solutions\b|\
 # import system, or switching the checker to the reference solutions.
 TOUCHES_CHECKER = re.compile(
     r"\b(?:os\._exit|sys\.exit|SystemExit|pytest|_pytest|sys\.modules|builtins|__import__|importlib|atexit|"
-    r"EXERCISES_SOLUTIONS|exercises\.checks|conftest|faulthandler|signal\.)\b|checks? pass"
+    r"EXERCISES_SOLUTIONS|EXERCISES_CLASS_SEED|class_seed|check_rng|_FROZEN_CLASS_SEED|exercises\.checks|conftest|"
+    r"faulthandler|signal\.)\b|checks? pass"
 )
 
 
@@ -126,11 +127,19 @@ def read_only(folder: Path) -> Path:
     return folder
 
 
-def run_check(course: Path, folder: Path, chapter: str, timeout: int, solutions=False):
+def _class_seed_arg(text: str) -> int:
+    """A whole number >= 0, as exercises.parse_class_seed (this tool runs before the course is importable)."""
+    if not text.isascii() or not text.isdigit():
+        raise argparse.ArgumentTypeError(f"a class seed is a whole number >= 0, not {text!r}")
+    return int(text)
+
+
+def run_check(course: Path, folder: Path, chapter: str, timeout: int, solutions=False, class_seed=0):
     """(exit code or None on timeout, stdout) of `python -m exercises check NN` in folder."""
-    env = {k: v for k, v in os.environ.items() if k not in ("EXERCISES_SOLUTIONS", "PYTHONPATH", "PYTHONSTARTUP")}
+    env = {k: v for k, v in os.environ.items() if k not in ("EXERCISES_SOLUTIONS", "EXERCISES_CLASS_SEED", "PYTHONPATH", "PYTHONSTARTUP")}
     # The course's own packages (core, planners, ...) come from the pinned course, never from the student's repo.
-    env.update(PYTHONPATH=str(course), PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", MPLBACKEND="Agg")
+    env.update(PYTHONPATH=str(course), PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", MPLBACKEND="Agg",
+               EXERCISES_CLASS_SEED=str(class_seed))   # the class variant chosen at grading time (0: public)
     cmd = [sys.executable, "-m", "exercises", "check", chapter] + (["--solutions"] if solutions else [])
     try:
         run = subprocess.run(cmd, cwd=folder, env=env, capture_output=True, text=True, timeout=timeout,
@@ -153,13 +162,13 @@ def summary_of(stdout: str) -> str:
     return first[2:]
 
 
-def expected_counts(course: Path, chapters: list, timeout: int) -> dict:
+def expected_counts(course: Path, chapters: list, timeout: int, class_seed: int = 0) -> dict:
     """How many checks the reference solution passes per chapter: the N a real pass must report."""
     counts = {}
     with tempfile.TemporaryDirectory(prefix="grade-reference-") as tmp:
         folder = work_folder(course, None, Path(tmp))
         for nn in chapters:
-            code, out = run_check(course, folder, nn, timeout, solutions=True)
+            code, out = run_check(course, folder, nn, timeout, solutions=True, class_seed=class_seed)
             found = ALL_PASS.search(out)
             if code != 0 or not found:
                 raise SystemExit(f"The course's reference solution doesn't pass chapter {nn} in {course}:\n{out}")
@@ -167,7 +176,8 @@ def expected_counts(course: Path, chapters: list, timeout: int) -> dict:
     return counts
 
 
-def grade(course: Path, student: Path, chapters: list, points: int, timeout: int, counts: dict) -> dict:
+def grade(course: Path, student: Path, chapters: list, points: int, timeout: int, counts: dict,
+          class_seed: int = 0) -> dict:
     row = {"student": student.name}
     # Chapter "05" is ch05_*.py, appendix "A1" is a1_*.py (exercises/__init__.py's CHAPTERS).
     mine = {nn: next(iter(sorted((course / "exercises").glob(f"{'ch' + nn if nn.isdigit() else nn.lower()}_*.py"))))
@@ -182,7 +192,7 @@ def grade(course: Path, student: Path, chapters: list, points: int, timeout: int
         # A fresh, read-only folder per chapter: code run for one chapter can't edit the checks of the next.
         with tempfile.TemporaryDirectory(prefix=f"grade-ch{nn}-") as tmp:
             folder = read_only(work_folder(course, student, Path(tmp)))
-            code, out = run_check(course, folder, nn, timeout)
+            code, out = run_check(course, folder, nn, timeout, class_seed=class_seed)
             found = ALL_PASS.search(out)
             ok = code == 0 and found is not None and int(found.group(1)) == counts[nn]
             if code is None:
@@ -223,6 +233,9 @@ def main(argv=None) -> int:
     parser.add_argument("--chapters", required=True, help="comma-separated, e.g. 01,02")
     parser.add_argument("--points", type=int, default=10, help="points per chapter (default 10)")
     parser.add_argument("--timeout", type=int, default=600, help="seconds per chapter (default 600)")
+    parser.add_argument("--class-seed", type=_class_seed_arg, default=0, metavar="N",
+                        help="grade on this class variant of the checks' random inputs (default 0: the public one). "
+                             "Pick it at grading time, as for the challenges' scene seeds")
     parser.add_argument("--csv", type=Path, default=Path("grades.csv"), help="where to write the CSV ('-': stdout)")
     parser.add_argument("students", type=Path, nargs="+", help="one checkout per student (folder name = student)")
     args = parser.parse_args(argv)
@@ -232,8 +245,9 @@ def main(argv=None) -> int:
     unknown = [nn for nn in chapters if nn not in known]
     if unknown:
         parser.error(f"no checks for chapter(s) {', '.join(unknown)} in {course} (known: {', '.join(sorted(known))})")
-    counts = expected_counts(course, chapters, args.timeout)
-    rows = [grade(course, s.resolve(), chapters, args.points, args.timeout, counts) for s in args.students]
+    counts = expected_counts(course, chapters, args.timeout, args.class_seed)
+    rows = [grade(course, s.resolve(), chapters, args.points, args.timeout, counts, args.class_seed)
+            for s in args.students]
     text = io.StringIO()
     writer = csv.DictWriter(text, fieldnames=list(rows[0]))
     writer.writeheader()

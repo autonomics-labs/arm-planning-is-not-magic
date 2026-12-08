@@ -86,7 +86,8 @@ export class Ur5ViewerElement extends BaseElement {
     if (gen !== this.mountGen) return;
 
     const preset = this.dataset.preset ?? "chapter03";
-    const name = this.dataset.target ?? PRESETS[preset] ?? null;
+    const own = Object.prototype.hasOwnProperty.call(PRESETS, preset); // a preset named "toString" finds nothing
+    const name = this.dataset.target ?? (own ? PRESETS[preset] : null) ?? null;
     const target = lazy.fixture.targets.find((t) => t.name === name) ?? null;
     const n = target?.solutions.length ?? 0;
 

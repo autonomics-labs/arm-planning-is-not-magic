@@ -328,7 +328,105 @@ def test_the_json_report_has_the_documented_fields_and_none_named_like_a_secret(
     assert vc.main([str(submission), "--schema-only", "--json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert set(report) == {"valid", "errors", "warnings", "handle", "format", "course_version", "scene_seeds",
-                           "entry_sha256", "entry_verified", "checks_rankable", "held", "submitted_system",
-                           "scored_system", "challenges"}
+                           "submitted_seeds", "seed_commitment", "entry_sha256", "entry_verified", "checks_rankable",
+                           "held", "submitted_system", "scored_system", "challenges"}
     names = set(report) | {key for item in report["challenges"].values() for key in item}
     assert not [name for name in names if SENSITIVE_NAME.search(name)]
+
+
+# --- The month's scoring seeds: committed when the thread opens, revealed at the close -----------------------------
+
+HIDDEN = [2027011, 2027012, 2027013]       # a month's scoring seeds, as if just revealed
+SALT = "5d1c0f3e9a7b2468ace013579bdf2468"
+
+_OVERFIT_ENTRY = """
+import numpy as np
+from parameterization import ToppraTimeParameterizer
+from planners import ScratchPlanner
+
+# Paths recorded offline for the three practice scenes, keyed by their goal.
+RECORDED = {recorded!r}
+
+
+def plan(state_space, q_start, q_goal):
+    path = RECORDED.get(tuple(round(float(v), 6) for v in q_goal))
+    if path is not None:
+        return [np.array(q) for q in path]         # a practice scene: no planning, no collision checks
+    return ScratchPlanner(state_space, "RRT", seed=1, max_iters=30000).plan(q_start, q_goal, timeout=30.0)
+
+
+def time_path(path, v_max, a_max):
+    return ToppraTimeParameterizer(v_max, a_max, n_samples=400, mode="stop_at_waypoints").compute(path)
+"""
+
+
+def test_scoring_seeds_are_fixed_by_a_salted_commitment_and_never_practice_seeds():
+    month = vc.new_scoring_seeds()
+    assert len(month["seeds"]) == 3 and len(set(month["seeds"])) == 3
+    assert not {0, 1, 2, 3} & set(month["seeds"])
+    assert vc.seed_commitment(month["seeds"], month["salt"]) == month["commitment"]
+    assert vc.check_scoring_seeds(month["seeds"], month["salt"], month["commitment"]) == []
+    assert vc.new_scoring_seeds()["seeds"] != month["seeds"]                      # random every month
+    other = [month["seeds"][0] + 1, *month["seeds"][1:]]
+    assert "don't match the commitment" in vc.check_scoring_seeds(other, month["salt"], month["commitment"])[0]
+    assert "don't match the commitment" in vc.check_scoring_seeds(month["seeds"], "x", month["commitment"])[0]
+    assert "needs the --salt" in vc.check_scoring_seeds(month["seeds"], None, None)[0]
+    assert "practice seed" in vc.check_scoring_seeds([1, 9, 10], "s", vc.seed_commitment([1, 9, 10], "s"))[0]
+
+
+def test_seeds_that_dont_match_the_commitment_run_nothing(valid_payload):
+    report = vc.validate(json.dumps(valid_payload), entry_path=ENTRY_REF, course_root=ROOT, unsafe_host=True,
+                         scoring_seeds=HIDDEN, salt="not the salt", commitment=vc.seed_commitment(HIDDEN, SALT))
+    assert not report["valid"] and report["challenges"]["fewest-checks"]["verified"] is False
+    assert any("don't match the commitment" in e for e in report["errors"])
+
+
+def test_an_entry_tuned_to_the_practice_seeds_wins_on_them_and_not_on_the_months_hidden_seeds(tmp_path, capsys):
+    """The owner's goal: a fair leaderboard. When the month's seeds were known all month, an entry could record
+    paths for those scenes and win fewest-checks without planning. Practice seeds are public, scoring seeds are
+    committed and revealed at the close: the same entry wins on the practice seeds and loses on the hidden ones."""
+    from exercises import challenges
+    from exercises.solutions import my_challenges as ref
+
+    practice = challenges.DEFAULT_SEEDS
+    recorded = {}
+    for seed in practice:
+        _start, goal, _obstacles = challenges.scene(seed)
+        recorded[tuple(round(float(v), 6) for v in goal)] = challenges.run_planner(ref.plan, seed)["path"]
+    entry = tmp_path / "my_challenges.py"
+    entry.write_text(_OVERFIT_ENTRY.format(recorded=recorded), encoding="utf-8")
+    assert vc.entry_flags(entry.read_text()) == []                # nothing for a maintainer to hold: it just looks
+
+    spec = importlib.util.spec_from_file_location("overfit_entry", entry)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    mine, par = challenges.score(module, practice), challenges.score(ref, practice)
+    posted = challenges.result_json(mine, par, practice, entry)    # what the entrant posts, on the practice seeds
+
+    on_practice = vc.validate(posted, entry_path=entry, course_root=ROOT, unsafe_host=True,
+                              allow_public_seed=True)
+    checks = on_practice["challenges"]["fewest-checks"]
+    assert on_practice["valid"] and checks["verified"]
+    assert checks["score"] == 0 < checks["par"]                    # wins outright: it never checked anything
+
+    on_hidden = vc.validate(posted, entry_path=entry, course_root=ROOT, unsafe_host=True, scoring_seeds=HIDDEN,
+                            salt=SALT, commitment=vc.seed_commitment(HIDDEN, SALT))
+    assert on_hidden["valid"], on_hidden["errors"]
+    assert on_hidden["scene_seeds"] == HIDDEN and on_hidden["submitted_seeds"] == list(practice)
+    assert on_hidden["seed_commitment"] == vc.seed_commitment(HIDDEN, SALT)
+    for name in ("fewest-checks", "shortest-path"):
+        item = on_hidden["challenges"][name]
+        assert item["problem"] is not None or item["score"] > item["par"], (name, item)   # behind par: no win
+    assert on_hidden["challenges"]["fewest-checks"]["score"] > 10 * on_hidden["challenges"]["fewest-checks"]["par"]
+
+    # The CLI: --new-seeds prints what to publish and what to keep; the close re-scores with the reveal.
+    assert vc.main(["--new-seeds"]) == 0
+    month = json.loads(capsys.readouterr().out)
+    assert set(month) == {"seeds", "salt", "commitment"}
+    submission = tmp_path / "comment.md"
+    submission.write_text(f"My entry:\n```json\n{posted}\n```\n", encoding="utf-8")
+    assert vc.main([str(submission), "--entry", str(entry), "--unsafe-host", "--scoring-seeds", *map(str, HIDDEN),
+                    "--salt", SALT, "--commitment", vc.seed_commitment(HIDDEN, SALT)]) == 0
+    text = capsys.readouterr().out
+    assert "scored on the month's seeds, commitment " + vc.seed_commitment(HIDDEN, SALT)[:12] in text
+    assert f"seeds={HIDDEN}" in text

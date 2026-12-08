@@ -15,6 +15,12 @@
    site_prep writes the home page, the exercises page and the notebook pages from README.md, exercises/README.md and
    notebooks/*.ipynb (site_prep._repo_path), so their button is re-pointed there. A notebook page loses it: GitHub's
    editor shows a notebook as raw JSON, and the page has its own "Download this notebook" button.
+6. Pages without maths omit KaTeX's scripts and stylesheet. Instant navigation keeps them on every page, since
+   it can replace the article without reloading the page's scripts.
+7. Local PNG figures reserve their space before downloading, including lazy notebook plots and gallery images.
+8. The maths is rendered here (tools/prerender_math.mjs, with Node and the same KaTeX), not in the reader's browser,
+   where it reflowed the text seconds after a phone loaded a maths-heavy chapter (layout shift 0.8 on chapter 02).
+   Then no page needs KaTeX's JavaScript, only its stylesheet. Without Node, the browser renders the maths as before.
 
 Used after `zensical build --strict`; the live `zensical serve` preview omits this finishing step.
 
@@ -23,9 +29,13 @@ Engine-independent on purpose (see tools/site_prep.py): it only reads and writes
 
 import posixpath
 import re
+import shutil
 import struct
+import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 # Every file the site loads from another server, pinned to one exact version, with the Subresource Integrity hash
 # of those bytes: if the server ever sent something else, the browser would refuse to run it. Empty today (KaTeX is
@@ -40,6 +50,97 @@ WIDGET_TAGS = ("cspace-twin|planner-stepper|edge-tunnel|path-smoothing|toppra-ph
 _WIDGET_IMG = re.compile(rf"(<(?:{WIDGET_TAGS})\b[^>]*>\s*)<img(?![^>]*\bloading=)")
 _IMG = re.compile(r"<img(?![^>]*\bloading=)")
 _ARTICLE = re.compile(r"<article\b.*?</article>", re.DOTALL)
+
+
+def image_dimensions(html: str, page_dir: Path) -> str:
+    """Reserve a local PNG's aspect ratio, respecting any size the author already chose."""
+    def size(match):
+        tag = match.group(0)
+        attrs = dict(re.findall(r'\b(src|width|height)="([^"]*)"', tag))
+        if "width" in attrs and "height" in attrs:
+            return tag
+        url = urlsplit(attrs.get("src", ""))
+        if url.scheme or url.netloc or not url.path.lower().endswith(".png") or url.path.startswith("/"):
+            return tag
+        try:
+            with (page_dir / unquote(url.path)).open("rb") as image:
+                header = image.read(24)
+            if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+                return tag
+            width, height = struct.unpack(">II", header[16:24])
+            if not width or not height:
+                return tag
+            if "width" in attrs:
+                extra = f' height="{round(int(attrs["width"]) * height / width)}"'
+            elif "height" in attrs:
+                extra = f' width="{round(int(attrs["height"]) * width / height)}"'
+            else:
+                extra = f' width="{width}" height="{height}"'
+        except (OSError, ValueError):
+            return tag
+        return tag[:4] + extra + tag[4:]
+    return re.sub(r"<img\b[^>]*>", size, html)
+
+
+_MATH_ASSETS = {
+    "assets/javascripts/katex.js", "assets/katex/katex.min.js",
+    "assets/katex/contrib/auto-render.min.js", "assets/katex/katex.min.css",
+}
+
+
+class _ScriptAndLinkTags(HTMLParser):
+    """Where each <script>...</script> element and <link> tag is in a page, as [start, end) offsets with its
+    attributes, found by an HTML parser: tags in any case, attributes in either quotes or none, whitespace or
+    attributes in an end tag, and nothing inside a comment or a script's own text. A regular expression gets some of
+    those wrong (CodeQL py/bad-tag-filter); the page itself is only cut at these offsets, never re-serialised."""
+
+    def __init__(self, html: str):
+        super().__init__(convert_charrefs=False)
+        self.html = html
+        self.line_starts = [0] + [i + 1 for i, char in enumerate(html) if char == "\n"]
+        self.spans: list = []
+        self.script = None
+        self.feed(html)
+        self.close()
+
+    def _offset(self) -> int:
+        line, column = self.getpos()
+        return self.line_starts[line - 1] + column
+
+    def handle_starttag(self, tag, attrs):
+        start = self._offset()
+        end = start + len(self.get_starttag_text())
+        if tag == "link":
+            self.spans.append((start, end, dict(attrs)))
+        elif tag == "script":
+            self.script = (start, dict(attrs))
+
+    def handle_startendtag(self, tag, attrs):
+        if tag in ("link", "script"):
+            start = self._offset()
+            self.spans.append((start, start + len(self.get_starttag_text()), dict(attrs)))
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self.script is not None:
+            start, attrs = self.script
+            self.spans.append((start, self.html.index(">", self._offset()) + 1, attrs))
+            self.script = None
+
+
+def math_assets(html: str, prerendered: bool = False) -> str:
+    """Avoid downloading and parsing the maths renderer on a page that has no maths, and its JavaScript on every page
+    when the maths was rendered at build time (step 8)."""
+    keep_css = "arithmatex" in html or "navigation.instant" in html
+    keep_js = keep_css and not prerendered
+    if keep_css and keep_js:
+        return html
+
+    for start, end, attrs in sorted(_ScriptAndLinkTags(html).spans, reverse=True):   # from the end: offsets stay valid
+        url = urlsplit(attrs.get("src") or attrs.get("href") or "")
+        if not url.scheme and not url.netloc and any(url.path.endswith(path) for path in _MATH_ASSETS):
+            if not (keep_css if url.path.endswith(".css") else keep_js):
+                html = html[:start] + html[end:]
+    return html
 
 
 def lazy_images(html: str) -> str:
@@ -116,12 +217,29 @@ def edit_links(html: str) -> str:
     return _EDIT_LINK.sub(repoint, html)
 
 
+def prerender_math(site: Path) -> bool:
+    """Step 8: render every page's maths with Node. True when done, so KaTeX's JavaScript can go; False without Node
+    (the browser renders it). A formula KaTeX can't render fails the build, as --strict does for a broken link."""
+    node = shutil.which("node")
+    if node is None:
+        print("site_post: no Node, so the maths is left for the browser to render (tools/prerender_math.mjs)")
+        return False
+    run = subprocess.run([node, str(Path(__file__).with_name("prerender_math.mjs")), str(site)],
+                         capture_output=True, text=True)
+    print(run.stdout.strip())
+    if run.returncode != 0:
+        raise SystemExit(f"site_post: maths that KaTeX can't render:\n{run.stderr.strip()}")
+    return True
+
+
 def finish(site: Path) -> int:
     """Apply every step to every page under `site`; return how many pages changed."""
+    prerendered = prerender_math(site)
     changed = 0
     for page in sorted(site.rglob("*.html")):
         html = page.read_text(encoding="utf-8")
-        new = _ARTICLE.sub(lambda m: gifs_to_videos(lazy_images(m.group(0)), page.parent), html)
+        new = _ARTICLE.sub(lambda m: image_dimensions(gifs_to_videos(lazy_images(m.group(0)), page.parent), page.parent), html)
+        new = math_assets(new, prerendered)
         new = pin_third_party(new, page.relative_to(site).as_posix())
         new = quiet_decorations(new)
         new = edit_links(new)

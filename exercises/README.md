@@ -29,6 +29,9 @@ planner, and the checks tell you right away whether it works.
    ```
 
 3. A failing check prints what went wrong and a hint. Untouched exercises show as *waiting*, not as errors.
+4. To see where you are, `python -m exercises progress` lists every chapter as done, half done, failing or not
+   started, scores your challenge entries against par, and suggests the next chapter. It reads your files each time
+   (a few seconds) and stores nothing.
 
 Reference solutions are in [`solutions/`](solutions). Try first: a failing check teaches more than a finished answer.
 
@@ -60,8 +63,10 @@ fastest-trajectory   duration [s]               5.90       2.25
 **How a score is made:**
 - Your entries run on **3 scene variants** (seeds 1, 2, 3). Each variant moves the goal and nudges the obstacles, and
   the timing path changes with it. The score is the **median**; an entry that fails any variant is disqualified.
-- `--scene-seed 0` runs only the public demo 00 scene, for practice. A leaderboard picks fresh seeds on the day, so a
-  path recorded in advance can't win.
+- `--scene-seed 0` runs only the public demo 00 scene, for practice. Seeds 1, 2 and 3 are public too: practise on
+  them. A monthly leaderboard scores every entry on three other seeds that stay secret until the month closes. When
+  the thread opens, it publishes their SHA-256 commitment; at the close it reveals them, so anyone can check them. An
+  entry tuned to the seeds it practised on can't win.
 - Scores are counts and lengths (checks, rad, seconds of *trajectory*), never how long your computer took.
 - Your paths and trajectories are re-checked outside your code, but your check count can only be measured while it
   runs. So an entry that does more with the collision checker or the scorer than call `robot.in_collision()` or

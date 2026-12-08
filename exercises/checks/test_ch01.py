@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from exercises import load
+from exercises import check_rng, load
 
 ex = load("01")
 
@@ -38,7 +38,7 @@ def test_touching_counts_as_collision():
 
 
 def test_agrees_with_dense_sampling_on_a_grid():
-    rng = np.random.default_rng(1)
+    rng = check_rng(1)
     center, radius = np.array([0.8, 0.9]), 0.35
     for theta1, theta2 in rng.uniform(-np.pi, np.pi, size=(200, 2)):
         elbow = np.array([np.cos(theta1), np.sin(theta1)])

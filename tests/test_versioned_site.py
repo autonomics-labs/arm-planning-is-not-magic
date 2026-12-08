@@ -158,6 +158,9 @@ def test_end_to_end_versioned_site_build(tmp_path):
     assert (out / "versions.json").is_file()
     assert (out / "index.html").is_file()
     assert (out / "dev" / "index.html").is_file()
+    # The development version shows its banner from the first paint, not after versions.json: no layout shift.
+    assert '[data-md-component="outdated"][hidden] { display: block; }' in (out / "dev" / "index.html").read_text(
+        encoding="utf-8")
 
 
 def test_assembled_versioned_layout_and_budget_prefix(tmp_path, monkeypatch):
@@ -327,4 +330,53 @@ def test_the_axe_gate_flags_a_current_page_and_spares_a_frozen_one(tmp_path, mon
         pytest.skip(f"no headless Chromium: {error}")
     axe = [p for p in problems if ": axe empty-table-header:" in p]
     assert {p.split("/")[3] for p in axe} == {"dev"}, problems
-    assert len(axe) == 4                                            # dev's page, in all 4 views
+    assert len(axe) == len(smoke.AXE_VIEWS) == 5                    # dev's page, in all 5 views (320 px included)
+
+
+def test_every_release_gets_todays_repository_link_that_fetches_nothing(tmp_path):
+    """A release tagged with its own overrides/ (v1.3.0 has main.html) still gets today's partials/source.html, so its
+    pages don't fetch star counts from api.github.com either; a pre-switch tag gets the whole folder."""
+    repo, tagged, pre_switch = tmp_path / "repo", tmp_path / "v1.3.0", tmp_path / "v1.1.0"
+    (repo / "overrides" / "partials").mkdir(parents=True)
+    (repo / "overrides" / "main.html").write_text("today's banner\n", encoding="utf-8")
+    (repo / "overrides" / "partials" / "source.html").write_text("today's link\n", encoding="utf-8")
+    (tagged / "overrides").mkdir(parents=True)
+    (tagged / "overrides" / "main.html").write_text("the tag's banner\n", encoding="utf-8")
+    pre_switch.mkdir()
+    vs._todays_theme(repo, tagged)
+    vs._todays_theme(repo, pre_switch)
+    assert (tagged / "overrides" / "main.html").read_text() == "the tag's banner\n"          # its own banner kept
+    for snap in (tagged, pre_switch):
+        assert (snap / "overrides" / "partials" / "source.html").read_text() == "today's link\n"
+    assert (pre_switch / "overrides" / "main.html").read_text() == "today's banner\n"
+
+
+def test_the_repository_link_has_no_data_component_that_fetches_stats():
+    link = (ROOT / "overrides" / "partials" / "source.html").read_text(encoding="utf-8")
+    assert 'class="md-source"' in link and "{{ config.repo_url }}" in link
+    assert "data-md-component" not in link.split("-#}")[-1]
+
+
+def test_site_smoke_fails_on_any_off_site_request(tmp_path, monkeypatch):
+    """Every page must come entirely from this site (docs/privacy.md): an image, script or fetch to another server is
+    a problem, named by URL, and it is refused, so a slow third party can't stall the check either."""
+    pytest.importorskip("playwright")
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    smoke = _load("site_smoke")
+    (tmp_path / "index.html").write_text(
+        "<!DOCTYPE html><html lang='en'><head><title>t</title></head><body><main><h1>t</h1>"
+        "<img src='local.svg' alt='a local badge'><img src='https://img.shields.io/badge/a-b-blue' alt='remote'>"
+        "<script>fetch('https://api.github.com/repos/x/y').catch(() => {})</script></main></body></html>\n",
+        encoding="utf-8")
+    (tmp_path / "local.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n',
+                                        encoding="utf-8")
+    from playwright.sync_api import Error, sync_playwright
+    with sync_playwright() as pw:                                  # skip only for a missing browser, never a hang
+        try:
+            pw.chromium.launch().close()
+        except Error as error:
+            pytest.skip(f"no headless Chromium: {error}")
+    problems = smoke.check_site(tmp_path, axe=False)
+    off_site = sorted(p.split("off-site request: ")[1] for p in problems if "off-site request: " in p)
+    assert off_site == ["https://api.github.com/repos/x/y", "https://img.shields.io/badge/a-b-blue"], problems
+    assert not [p for p in problems if "local.svg" in p]

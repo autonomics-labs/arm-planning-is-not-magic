@@ -19,13 +19,14 @@ HTML-level touches (lazy images, GIF-to-video, integrity checks) run after the b
 """
 
 import argparse
+import html
 import json
 import posixpath
 import re
 import shutil
 import tempfile
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 REPO_URL = "https://github.com/autonomics-labs/arm-planning-is-not-magic"
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +43,24 @@ WIDGETS = "assets/widgets/widgets.js"
 NOTEBOOK_FRONT_MATTER = "---\nsearch:\n  exclude: true\n---\n\n"
 
 _LINK = re.compile(r"(\]\(|\b(?:href|src|srcset)=\")([^)\"\s]+)")
+# Badges: the README and chapters show live ones from img.shields.io, Colab and GitHub, which GitHub renders. On the
+# site the same badges are local SVGs made here, so reading a page sends no request to another server (privacy page).
+BADGE_DIR = "assets/badges"
+# Every way a page can show an off-site image: Markdown (alt text may hold [brackets], a "title" may follow the URL),
+# a reference-style image's definition, and an HTML src or srcset in either quote style.
+_ALT = r"!\[(?:[^\[\]]|\[[^\]]*\])*\]"
+_MD_IMAGE = re.compile(_ALT + r"\(\s*<?(https?://[^\s)>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)")
+_MD_IMAGE_REF = re.compile(r"!\[((?:[^\[\]]|\[[^\]]*\])*)\](?:\[([^\]]*)\])?")
+_REF_DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*<?(https?://[^\s>]+)>?", re.M)
+_HTML_IMAGE = re.compile(r"<(?:img|source)\b[^>]*>", re.I)
+# Every src and srcset attribute in such a tag, its value in either quotes or none (data-src and the like aren't).
+_HTML_IMAGE_URL = re.compile(r"(?<![\w-])(?:src|srcset)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s\"'>]+))", re.I)
+_SHIELDS_STATIC = re.compile(r"https://img\.shields\.io/badge/([^?]+)")
+_SHIELDS_COLORS = {"brightgreen": "#4c1", "green": "#97ca00", "yellowgreen": "#a4a61d", "yellow": "#dfb317",
+                   "orange": "#fe7d37", "red": "#e05d44", "blue": "#007ec6", "lightgrey": "#9f9f9f", "grey": "#555"}
+_RELEASE_BADGE = "https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic"
+_COLAB_BADGE = "https://colab.research.google.com/assets/colab-badge.svg"
+_CI_BADGE = re.compile(re.escape(REPO_URL) + r"/actions/workflows/[\w.-]+/badge\.svg(\?\S*)?")
 _ALERT = re.compile(r"^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$")
 _ADMONITION = {"NOTE": "note", "TIP": "tip", "IMPORTANT": "info", "WARNING": "warning", "CAUTION": "danger"}
 
@@ -115,6 +134,95 @@ def _rewrite(text: str, page_src: str, ref: str = "master", root: Path = ROOT) -
         return prefix + new + (f"#{anchor}" if anchor else "")
 
     return _pin_ref(_LINK.sub(fix, text), ref)
+
+
+def _text_width(text: str) -> float:
+    """About how wide `text` is in 11 px Verdana, the badge font (close enough to centre it)."""
+    widths = {" ": 3.9, ".": 4.0, ",": 4.0, "|": 4.7, "-": 4.6, "i": 3.1, "l": 3.1, "j": 3.4, "f": 3.9, "t": 4.3,
+              "r": 4.7, "I": 4.2, "m": 10.6, "w": 9.0, "M": 9.0, "W": 11.0}
+    return sum(widths.get(c, 7.6 if c.isupper() else 7.0 if c.isdigit() else 6.6) for c in text)
+
+
+def badge_svg(label: str, message: str, color: str) -> str:
+    """A flat two-part badge (label | message), like the shields.io ones it replaces, as a standalone SVG."""
+    color = _SHIELDS_COLORS.get(color.lower(), color if color.startswith("#") else f"#{color}")
+    hexes = color[1:] if len(color) == 7 else "".join(c * 2 for c in color[1:4])
+    channels = [int(hexes[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    lum = sum(w * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+              for w, c in zip((0.2126, 0.7152, 0.0722), channels))
+    # The message's text colour: whichever of white and near-black reads better on it (WCAG contrast ratio).
+    ink = "#fff" if 1.05 / (lum + 0.05) >= (lum + 0.05) / (0.0137 + 0.05) else "#1b1f23"
+    lw, mw = round(_text_width(label)) + 10, round(_text_width(message)) + 10
+    name = html.escape(f"{label}: {message}")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{lw + mw}" height="20" role="img" aria-label="{name}">'
+            f"<title>{name}</title>"
+            f'<rect width="{lw}" height="20" fill="#555"/><rect x="{lw}" width="{mw}" height="20" fill="{color}"/>'
+            f'<g font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">'
+            f'<text x="{lw / 2}" y="14" fill="#fff">{html.escape(label)}</text>'
+            f'<text x="{lw + mw / 2}" y="14" fill="{ink}">{html.escape(message)}</text></g></svg>\n')
+
+
+def _shields_part(part: str) -> str:
+    return unquote(part.replace("__", "\0").replace("_", " ").replace("\0", "_").replace("--", "-"))
+
+
+def badge_for(url: str, version: str):
+    """(file name, label, message, colour) of the local badge for a remote badge image, or None if it isn't one."""
+    if url == _COLAB_BADGE:
+        return "colab.svg", "Open in", "Colab", "#f9ab00"
+    if url == _RELEASE_BADGE:
+        return "release.svg", "release", f"v{version}", "blue"
+    if _CI_BADGE.fullmatch(url):
+        return "ci.svg", "CI", "GitHub Actions", "grey"   # a live status would need GitHub: the link has it
+    m = _SHIELDS_STATIC.fullmatch(url.split("?")[0])
+    if m:
+        parts = re.split(r"(?<!-)-(?!-)", m.group(1))     # label-message-color; "--" is a literal "-"
+        if len(parts) == 3:
+            label, message, color = (_shields_part(x) for x in parts)
+            slug = re.sub(r"[^a-z0-9]+", "-", f"{label}-{message}".lower()).strip("-")
+            return f"{slug}.svg", label, message, color
+    return None
+
+
+def localize_badges(markdown: str, page_src: str, version: str, badges: dict) -> str:
+    """Point every remote badge image at a local copy (added to `badges`: file name -> SVG); refuse any other
+    off-site image, since the site must not make a request to another server."""
+    def local(url: str) -> str:
+        badge = badge_for(url, version)
+        if badge is None:
+            raise ValueError(f"{page_src}: off-site image {url}: make it a local file (or a badge in site_prep.py)")
+        name, label, message, color = badge
+        badges[name] = badge_svg(label, message, color)
+        return posixpath.relpath(f"{BADGE_DIR}/{name}", posixpath.dirname(page_src) or ".")
+
+    def swap(match, group):   # the match with its URL (group `group`) replaced by the local copy's path
+        start, end = match.span(group)
+        return match.group(0)[:start - match.start()] + local(match.group(group)) + match.group(0)[end - match.start():]
+
+    markdown = _MD_IMAGE.sub(lambda m: swap(m, 1), markdown)
+    # Reference-style images: only the definitions images use (a reference link to a web page stays a link).
+    image_labels = {(m.group(2) or m.group(1)).strip().lower() for m in _MD_IMAGE_REF.finditer(markdown)
+                    if not markdown.startswith("(", m.end())}
+    markdown = _REF_DEFINITION.sub(lambda m: swap(m, 2) if m.group(1).strip().lower() in image_labels else m.group(0),
+                                   markdown)
+
+    def html_image_url(match):
+        group = next(g for g in (1, 2, 3) if match.group(g) is not None)
+        candidates = [c.strip() for c in match.group(group).split(",")]
+        remote = [c.split()[0] for c in candidates if c.split() and re.match(r"https?://", c.split()[0])]
+        if not remote:
+            return match.group(0)
+        if len(candidates) > 1 or len(candidates[0].split()) > 1:   # a srcset ("a.png 1x, ..."): never a badge
+            raise ValueError(f"{page_src}: off-site image {remote[0]}: make it a local file")
+        return swap(match, group)
+
+    # Every attribute of the tag, not only its first: a local src doesn't excuse an off-site srcset after it.
+    return _HTML_IMAGE.sub(lambda tag: _HTML_IMAGE_URL.sub(html_image_url, tag.group(0)), markdown)
+
+
+def _version(root: Path) -> str:
+    m = re.search(r'^version\s*=\s*"([^"]+)"', (root / "pyproject.toml").read_text(encoding="utf-8"), re.M)
+    return m.group(1) if m else "dev"
 
 
 def _alerts_to_admonitions(markdown: str) -> str:
@@ -279,11 +387,17 @@ def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
         return f"![{alt}]("
 
     body = re.sub(r"!\[png\]\(", with_alt, body)
-    source = f"{REPO_URL}/blob/{ref}/{NOTEBOOK_DIR}/{path.name}"
+    # The notebook itself, served next to its plots, so "Download" saves the .ipynb (a same-origin `download` link;
+    # GitHub's page for it is HTML, and its raw file opens as text) at the version this site was built from. Stored as
+    # .ipynb.json, or the engine would render it as one more page; the link's `download` name saves it as .ipynb.
+    download = out_dir / f"{path.stem}_files" / f"{path.name}.json"
+    download.parent.mkdir(parents=True, exist_ok=True)
+    download.write_bytes(path.read_bytes())
     # A notebook repeats its chapter's terms in code and printouts, so without this its page outranks the chapter
     # that teaches the idea (tools/search_eval.py measures it). Theme-specific front matter; other engines ignore it.
     front_matter = NOTEBOOK_FRONT_MATTER
-    return f"{front_matter}[Download this notebook]({source}){{ .md-button }}\n\n{body}"
+    return (f"{front_matter}[Download this notebook (.ipynb)]({path.stem}_files/{path.name}.json)"
+            f'{{ .md-button download="{path.name}" }}\n\n{body}')
 
 
 def _prepare(out: Path, ref: str = "master", root: Path = ROOT) -> Path:
@@ -297,11 +411,16 @@ def _prepare(out: Path, ref: str = "master", root: Path = ROOT) -> Path:
         page = out / NOTEBOOK_DIR / f"{notebook.stem}.md"
         page.parent.mkdir(parents=True, exist_ok=True)
         page.write_text(notebook_to_markdown(notebook, page.parent, ref=ref), encoding="utf-8")
+    version, badges = _version(root), {}
     for page in sorted(out.rglob("*.md")):
         site_path = page.relative_to(out).as_posix()
         if site_path.startswith("assets/"):
             continue  # vendored files (licences, READMEs) are not pages
-        page.write_text(adapt(page.read_text(encoding="utf-8"), site_path, ref=ref, root=root), encoding="utf-8")
+        text = adapt(page.read_text(encoding="utf-8"), site_path, ref=ref, root=root)
+        page.write_text(localize_badges(text, site_path, version, badges), encoding="utf-8")
+    for name, svg in badges.items():
+        (out / BADGE_DIR).mkdir(parents=True, exist_ok=True)
+        (out / BADGE_DIR / name).write_text(svg, encoding="utf-8")
     widgets = out / WIDGETS
     if not widgets.exists():
         # Local builds without `npm --prefix web run build`: an empty module, so the page loads no 404 and every

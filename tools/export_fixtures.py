@@ -728,21 +728,45 @@ def _mvc(path: _ArcPath, grid: np.ndarray, v: Sequence[float], a: Sequence[float
     return out
 
 
-def _topp_case(v: Sequence[float], a: Sequence[float]) -> Dict[str, Any]:
-    path = _ArcPath()
-    grid = np.linspace(0.0, 1.0, TOPP_N_INTERVALS + 1)
+def topp_on_grid(v: Sequence[float], a: Sequence[float], intervals: int = TOPP_N_INTERVALS):
+    """Real toppra (Seidel, collocation) on the widget's arc path with `intervals` uniform steps: (grid, controllable
+    sets, path speed s_dot at each gridpoint). Rest to rest."""
+    grid = np.linspace(0.0, 1.0, intervals + 1)
     cons = [
         constraint.JointVelocityConstraint(np.array(v)),
         constraint.JointAccelerationConstraint(
             np.array(a), discretization_scheme=constraint.DiscretizationType.Collocation
         ),
     ]
-    inst = algo.TOPPRA(cons, path, gridpoints=grid, solver_wrapper="seidel")
+    inst = algo.TOPPRA(cons, _ArcPath(), gridpoints=grid, solver_wrapper="seidel")
     controllable = inst.compute_controllable_sets(0.0, 0.0)
     _, sd, _ = inst.compute_parameterization(0.0, 0.0)
+    return grid, controllable, np.asarray(sd, dtype=float)
+
+
+def motion_between_gridpoints(grid: np.ndarray, sd: np.ndarray, per_interval: int = 32):
+    """Appendix A2: the motion toppra's answers describe between gridpoints, as (s, joint accelerations, the
+    gridpoint each sample's interval starts at). On interval i, s_ddot is the constant u[i], so s_dot^2 is linear in
+    s. Both ends of every interval are sampled: s_ddot changes at a gridpoint, so the acceleration jumps there.
+    web/src/core/toppra.ts's accelerationBetweenGridpoints() computes the same."""
+    path, x = _ArcPath(), np.asarray(sd, dtype=float) ** 2
+    s_all, acc_all, start = [], [], []
+    for i in range(len(grid) - 1):
+        u = (x[i + 1] - x[i]) / (2.0 * (grid[i + 1] - grid[i]))
+        s = np.linspace(grid[i], grid[i + 1], per_interval + 1)
+        xs = np.maximum(x[i] + 2.0 * u * (s - grid[i]), 0.0)
+        s_all.append(s)
+        acc_all.append(path(s, 1) * u + path(s, 2) * xs[:, None])
+        start.append(np.r_[True, np.zeros(per_interval, dtype=bool)])
+    return np.concatenate(s_all), np.vstack(acc_all), np.concatenate(start)
+
+
+def _topp_case(v: Sequence[float], a: Sequence[float], intervals: int = TOPP_N_INTERVALS) -> Dict[str, Any]:
+    path = _ArcPath()
+    grid, controllable, sd = topp_on_grid(v, a, intervals)
     ds = np.diff(grid)
     duration = float(np.sum(2.0 * ds / (sd[:-1] + sd[1:])))
-    return {
+    case = {
         "v_max": list(v),
         "a_max": list(a),
         "x_mvc": _mvc(path, grid, v, a),
@@ -750,6 +774,13 @@ def _topp_case(v: Sequence[float], a: Sequence[float]) -> Dict[str, Any]:
         "sd": [float(x) for x in sd],
         "duration": duration,
     }
+    if intervals != TOPP_N_INTERVALS:
+        case["intervals"] = intervals
+        _, acc, start = motion_between_gridpoints(grid, sd)
+        # The LPs bound (u[i], x[i]) at gridpoint i only (collocation): there, and everywhere in between.
+        case["max_acc_at_gridpoints"] = float(np.abs(acc[start]).max())
+        case["max_acc_between"] = float(np.abs(acc).max())
+    return case
 
 
 def _scurve_case(distance: float, v: float, a: float, j: float) -> Dict[str, Any]:
@@ -794,6 +825,8 @@ def build_toppra_fixture() -> Dict[str, Any]:
                 ([0.5, 0.5], [10.0, 10.0]),
             ]
         ],
+        # Appendix A2's preset: coarse grids, where the limits hold at the gridpoints only.
+        "grid_cases": [_topp_case([3.0, 3.0], [2.0, 2.0], intervals) for intervals in (8, 32)],
         "scurve_cases": [
             _scurve_case(*case)
             for case in [
@@ -1235,6 +1268,108 @@ def build_tracking_controller_fixture() -> Dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# <trajectory-scrubber>: demos/07_plan_and_time.py's timing, on toppra.json's 2-link arc (chapter 07)
+# ---------------------------------------------------------------------------
+
+SCRUBBER_WAYPOINTS = (10, 20, 80)
+SCRUBBER_DT = 0.02  # s between stored samples: fine enough to show every stop of the 80-waypoint staircase
+
+
+def uniform_scaling_duration(v_max: float, a_max: float, samples: int = 4001) -> float:
+    """Chapter 07 section 5's "just scale the speed": a rest-to-rest cubic timing s = 3 tau^2 - 2 tau^3 (tau = t/T)
+    along the arc, stretched to the shortest T at which every joint keeps |qd| <= v_max and |qdd| <= a_max.
+    web/src/widgets/trajectory-scrubber.ts computes the same, on the same grid."""
+    tau = np.linspace(0.0, 1.0, samples)
+    s = 3 * tau**2 - 2 * tau**3
+    sd, sdd = 6 * tau - 6 * tau**2, 6 - 12 * tau                    # ds/dtau, d2s/dtau2 (for T = 1)
+    dq = np.column_stack([np.full_like(s, TOPP_A0), TOPP_A1 * np.pi * np.cos(np.pi * s)])
+    ddq = np.column_stack([np.zeros_like(s), -TOPP_A1 * np.pi**2 * np.sin(np.pi * s)])
+    qd, qdd = dq * sd[:, None], ddq * (sd**2)[:, None] + dq * sdd[:, None]
+    return float(max(np.abs(qd).max() / v_max, np.sqrt(np.abs(qdd).max() / a_max)))
+
+
+def build_trajectory_scrubber_fixture() -> Dict[str, Any]:
+    """The same arc, timed three ways, for chapter 07's widget: one curve and a stop at every waypoint by the
+    ToppraTimeParameterizer that demos/07_plan_and_time.py uses (its default limits; ``--mode``), and uniform speed
+    scaling. Each timing is stored as the path parameter s = q1 / A0 sampled every SCRUBBER_DT seconds (q1 is linear
+    in s, so the spline through the waypoints keeps it exact); the widget draws q(s) from the arc's formula."""
+    from parameterization.toppra_parameterization import ToppraTimeParameterizer
+
+    v_max, a_max = 1.0, 2.0                                            # demos/07_plan_and_time.py's defaults
+
+    def timed(n: int, mode: str) -> Dict[str, Any]:
+        s = np.linspace(0.0, 1.0, n)
+        path = np.column_stack([TOPP_A0 * s, TOPP_A1 * np.sin(np.pi * s)])
+        t, q = ToppraTimeParameterizer(np.full(2, v_max), np.full(2, a_max), n_samples=2000, mode=mode).compute(path)
+        grid = np.arange(0.0, t[-1], SCRUBBER_DT)
+        return {"duration": round(float(t[-1]), 4),
+                "s": [round(float(v), 3) for v in np.append(np.interp(grid, t, q[:, 0] / TOPP_A0), 1.0)]}
+
+    one = {n: timed(n, "smooth") for n in SCRUBBER_WAYPOINTS}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "source": "ToppraTimeParameterizer as demos/07_plan_and_time.py uses it (v_max 1 rad/s, a_max 2 rad/s^2)",
+        "path": {"formula": "q(s) = [1.2*s, 0.6*sin(pi*s)], s in [0, 1]", "a0": TOPP_A0, "a1": TOPP_A1},
+        "v_max": v_max,
+        "a_max": a_max,
+        "dt": SCRUBBER_DT,
+        "waypoints": list(SCRUBBER_WAYPOINTS),
+        # One curve hardly depends on the waypoint count (the claim the widget makes): one series, every duration.
+        "one_curve": {"durations": {str(n): one[n]["duration"] for n in SCRUBBER_WAYPOINTS}, "s": one[20]["s"]},
+        "stop_at_waypoints": {str(n): timed(n, "stop_at_waypoints") for n in SCRUBBER_WAYPOINTS},
+        "uniform": {"duration": round(uniform_scaling_duration(v_max, a_max), 4)},
+    }
+
+
+# ---------------------------------------------------------------------------
+# <ruckig-vs-toppra>: demos/09_toppra_vs_ruckig.py, joint 4 (its largest move) (chapter 09)
+# ---------------------------------------------------------------------------
+
+RVT_JOINT = 3          # joint 4 of demo 09's PATH: the largest move (-0.7 rad)
+RVT_DT = 0.01          # s between the stored TOPP-RA samples
+RVT_J_MAX = (1.0, 5.0, 1000.0)   # demo 09's default (5) and its two Break-its (docs/09: --j-max 1 and 1000)
+
+
+def build_ruckig_vs_toppra_fixture() -> Dict[str, Any]:
+    """Demo 09's three timings of its 3-waypoint path, with its default limits: TOPP-RA as one curve (joint 4's
+    velocity and acceleration, exact from the parameterizer, every RVT_DT), TOPP-RA stopping at q_mid, and this
+    repo's Ruckig wrapper for each j_max in RVT_J_MAX. The widget recomputes Ruckig itself (one scurve() per straight
+    segment, as the wrapper does) and is tested against these durations."""
+    from parameterization.ruckig_parameterization import RuckigTimeParameterizer
+    from parameterization.toppra_parameterization import ToppraTimeParameterizer
+
+    spec = importlib.util.spec_from_file_location("demo09", ROOT / "demos" / "09_toppra_vs_ruckig.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    path = [np.asarray(q, dtype=float) for q in demo.PATH]
+    v_max, a_max = np.full(6, 1.0), np.full(6, 2.0)                      # demo 09's v_max and --a-max default
+
+    t, q, qd, qdd = ToppraTimeParameterizer(v_max, a_max, n_samples=2000).compute(path, derivatives=True)
+    grid = np.append(np.arange(0.0, t[-1], RVT_DT), t[-1])
+    stop_t, _, _, stop_qdd = ToppraTimeParameterizer(v_max, a_max, n_samples=2000,
+                                                     mode="stop_at_waypoints").compute(path, derivatives=True)
+
+    def r(values, digits=4):
+        return [round(float(v), digits) for v in values]
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "source": "demos/09_toppra_vs_ruckig.py: its PATH, v_max 1 rad/s, a_max 2 rad/s^2 (--j-max default 5)",
+        "path": [r(p) for p in path],
+        "v_max": 1.0,
+        "a_max": 2.0,
+        "joint": RVT_JOINT,
+        "topp_one_curve": {"duration": round(float(t[-1]), 4), "peak_acc": round(float(np.abs(qdd).max()), 3),
+                           "dt": RVT_DT, "qd": r(np.interp(grid, t, qd[:, RVT_JOINT]), 3),
+                           "qdd": r(np.interp(grid, t, qdd[:, RVT_JOINT]), 3)},
+        "topp_stop_at_q_mid": {"duration": round(float(stop_t[-1]), 4),
+                               "peak_acc": round(float(np.abs(stop_qdd).max()), 3)},
+        "ruckig": [{"j_max": j, "duration": round(float(RuckigTimeParameterizer(v_max, a_max, np.full(6, j))
+                                                        .compute(path, dt=0.001)[0][-1]), 4)} for j in RVT_J_MAX],
+    }
+
+
 FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("prng.json", build_prng_fixture),
     ("kinematics_2link.json", build_kinematics_2link_fixture),
@@ -1246,6 +1381,8 @@ FIXTURES: List[Tuple[str, Callable[[], Dict[str, Any]]]] = [
     ("smoothing.json", build_smoothing_fixture),
     ("jacobian_2link.json", build_jacobian_2link_fixture),
     ("tracking_controller.json", build_tracking_controller_fixture),
+    ("trajectory_scrubber.json", build_trajectory_scrubber_fixture),
+    ("ruckig_vs_toppra.json", build_ruckig_vs_toppra_fixture),
 ]
 
 

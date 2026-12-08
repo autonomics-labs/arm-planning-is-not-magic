@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/requirements.txt
       # Hook environments are rebuilt only when .pre-commit-config.yaml changes.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -58,9 +60,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            .github/requirements-test.txt
       # The documented one-line install (docs/00_setup.md), so CI proves it works.
-      - run: pip install -e ".[all,test]"
+      # Two workers fit the hosted runner. Keep each file on one worker: several tests share module state.
+      - run: pip install -e ".[all,test]" -r .github/requirements-test.txt
       - name: Property-based tests (Hypothesis "ci" profile)
         timeout-minutes: 3        # about 10 s locally; the budget is 30 s, so 3 min means something broke
         env:
@@ -69,7 +74,7 @@ jobs:
           COVERAGE_ARGS: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' && '--cov --cov-report=' || '' }}
         run: |
           # shellcheck disable=SC2086  # the flags are meant to split into separate arguments
-          pytest tests/test_properties_*.py -q --hypothesis-show-statistics $COVERAGE_ARGS
+          pytest tests/test_properties_*.py -q -n 2 --dist loadfile --hypothesis-show-statistics $COVERAGE_ARGS
       - name: Run tests (including OMPL)
         if: ${{ !cancelled() }}   # still run the rest of the suite if a property test failed
         # Coverage on one entry only: tracing slows pytest by 30-80%, and every entry runs the same
@@ -78,7 +83,7 @@ jobs:
           COVERAGE_ARGS: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12' && '--cov --cov-append --cov-report=term-missing:skip-covered' || '' }}
         run: |
           # shellcheck disable=SC2086  # the flags are meant to split into separate arguments
-          pytest tests/ -v --ignore-glob='tests/test_properties_*.py' $COVERAGE_ARGS
+          pytest tests/ -v -n 2 --dist loadfile --ignore-glob='tests/test_properties_*.py' $COVERAGE_ARGS
       - name: Coverage summary
         if: always() && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
@@ -220,6 +225,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/requirements.txt
       - run: pip install -r .github/requirements.txt  # pinned build + twine
       - run: python -m build
       - run: twine check --strict dist/*
@@ -246,10 +253,12 @@ jobs:
             -v "$PWD":/workspace/arm-planning-is-not-magic \
             -w /workspace/arm-planning-is-not-magic \
             arm-planning-is-not-magic:ci \
-            pytest tests/ -v
+            pytest tests/ -v -n 2 --dist loadfile
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Leaderboard sandbox, real Docker (an honest entry scores as on the host; a hostile one is contained)
         run: |
           pip install -e ".[test]"

@@ -60,6 +60,10 @@ BUDGET_KB = {
 }
 # The home page shows the README's gallery of screenshots under the hero, and its status badges (shields.io, Colab).
 PAGE_BUDGET_KB = {"": {"total": 900, "third_party": 20}}
+# Layout shift while a reader goes through the page, and when they jump straight to each widget (a link to a section)
+# so it goes live on screen: CLS as web-vitals counts it. 0.1 is web-vitals' "good". At load it was already near 0;
+# jumping to ch02's widgets on a phone scored 1.72 (the persona pre-flight).
+CLS_BUDGET = 0.1
 # Responses whose size is set by someone else's live API, not by what we ship, are listed but not budgeted.
 # Material's repository widget asks the GitHub API for the repo's stars and latest release on every page: the
 # answer is the release notes when the API serves us, or a 1 kB error when this IP is rate-limited (shared CI
@@ -68,7 +72,8 @@ PAGE_BUDGET_KB = {"": {"total": 900, "third_party": 20}}
 UNBUDGETED = ("https://api.github.com/",)
 WIDGET_JS = "assets/widgets/"
 WIDGET_TAGS = ["cspace-twin", "planner-stepper", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "ur5-viewer",
-               "jacobian-ellipse", "tracking-controller"]
+               "jacobian-ellipse", "tracking-controller", "trajectory-scrubber",
+               "ruckig-vs-toppra"]
 # Fallback figures of widgets below the first screen (one on screen at load is fetched before any script runs).
 FALLBACK_IMAGES = """(tags) => [...document.querySelectorAll(tags.map((t) => t + ' img').join(','))]
   .filter((img) => img.parentElement.getBoundingClientRect().top > innerHeight).map((img) => img.src)"""
@@ -87,12 +92,12 @@ PROFILES = {
 
 OBSERVE = """
 (() => {
-  const m = window.__perf = { lcp: 0, fcp: 0, cls: 0, longTasks: [] };
+  const m = window.__perf = { lcp: 0, fcp: 0, cls: 0, longTasks: [], shifts: [] };
   new PerformanceObserver((l) => { for (const e of l.getEntries()) m.lcp = e.startTime; })
     .observe({ type: "largest-contentful-paint", buffered: true });
   new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === "first-contentful-paint") m.fcp = e.startTime; })
     .observe({ type: "paint", buffered: true });
-  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) m.cls += e.value; })
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { m.cls += e.value; m.shifts.push([e.startTime, e.value]); } })
     .observe({ type: "layout-shift", buffered: true });
   new PerformanceObserver((l) => { for (const e of l.getEntries()) m.longTasks.push([e.startTime, e.duration]); })
     .observe({ type: "longtask", buffered: true });
@@ -116,6 +121,26 @@ async () => {
 #   * every widget on the page is brought into view and waited for until its element is defined, i.e. its code loaded.
 # Each wait gives up after WAIT_MS, so a broken image or widget can't hang the run.
 WAIT_MS = 20000
+# A reader who follows a link to a section jumps there: no scrolling past the widget first, so its code is still on
+# its way when it comes on screen. Each widget, from a fresh load, then wait until it is live and has drawn.
+JUMP_TO_WIDGETS = """
+async ([tags, waitMs]) => {
+  // Live and drawn: defined, and its shadow content (if it has any) taller than a line. The 3D viewer is defined
+  // seconds before its scene arrives, and that late growth is what this pass is for.
+  const drawn = (el) => {
+    if (!customElements.get(el.localName)) return false;
+    if (!el.shadowRoot) return true;
+    const top = el.getBoundingClientRect().top;
+    return [...el.shadowRoot.children].some((child) => child.getBoundingClientRect().bottom - top > 50);
+  };
+  for (const el of document.querySelectorAll(tags.join(","))) {
+    el.scrollIntoView({ block: "center" });
+    const end = performance.now() + waitMs;
+    while (performance.now() < end && !drawn(el)) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+"""
 READ_THROUGH = """
 async ([tags, waitMs]) => {
   const giveUp = () => new Promise((r) => setTimeout(r, waitMs));
@@ -142,7 +167,8 @@ def _kb(n: float) -> float:
     return round(n / 1024, 1)
 
 
-def measure(browser, url: str, base: str, profile: dict, prefix: str = "") -> dict:
+def _profiled_page(browser, profile: dict):
+    """A fresh context (cold cache) and page with the profile's screen, CPU and network, observing the page's vitals."""
     context = browser.new_context(**profile["context"])
     page = context.new_page()
     cdp = context.new_cdp_session(page)
@@ -151,6 +177,22 @@ def measure(browser, url: str, base: str, profile: dict, prefix: str = "") -> di
         cdp.send("Network.enable")
         cdp.send("Network.emulateNetworkConditions", profile["network"])
     page.add_init_script(OBSERVE)
+    return context, page
+
+
+def jump_cls(browser, url: str, profile: dict) -> float:
+    """CLS (session windows) for a reader who jumps straight to each widget from a fresh load."""
+    context, page = _profiled_page(browser, profile)
+    try:
+        page.goto(url, wait_until="load")
+        page.evaluate(JUMP_TO_WIDGETS, [WIDGET_TAGS, WAIT_MS])
+        return session_cls(page.evaluate("() => window.__perf.shifts"))
+    finally:
+        context.close()
+
+
+def measure(browser, url: str, base: str, profile: dict, prefix: str = "", jump: bool = True) -> dict:
+    context, page = _profiled_page(browser, profile)
 
     requests, in_flight = [], set()
     page.on("request", lambda req: in_flight.add(req))
@@ -203,13 +245,16 @@ def measure(browser, url: str, base: str, profile: dict, prefix: str = "") -> di
     page.evaluate(READ_THROUGH, [WIDGET_TAGS, WAIT_MS])
     settle()
     scrolled = tally()
+    shifts = page.evaluate("() => window.__perf.shifts")
     has_3d = page.evaluate("() => document.querySelectorAll('ur5-viewer').length") > 0
     widgets = page.evaluate(f"() => document.querySelectorAll('{','.join(WIDGET_TAGS)}').length")
     fetched = {req.url for req in requests}
     tbt = sum(max(0.0, d - 50) for start, d in perf["longTasks"] if start >= perf["fcp"])
     context.close()
     return {
+        "cls_jump": round(jump_cls(browser, url, profile), 3) if widgets and jump else 0.0,
         "lcp_ms": round(perf["lcp"]), "fcp_ms": round(perf["fcp"]), "tbt_ms": round(tbt), "cls": round(perf["cls"], 3),
+        "cls_reading": round(session_cls(shifts), 3),
         "has_ur5_viewer": has_3d, "widgets": widgets,
         "fallbacks_fetched": sorted(u[len(base):] for u in fallbacks & fetched),
         "load_kb": {k: _kb(at_load[k]) for k in ("widget_js", "own_js", "third_party", "total")},
@@ -217,6 +262,21 @@ def measure(browser, url: str, base: str, profile: dict, prefix: str = "") -> di
         "three_d_files": scrolled["three_d"],
         "files_scrolled": scrolled["files"],
     }
+
+
+def session_cls(shifts: list) -> float:
+    """CLS as web-vitals counts it: layout shifts grouped into sessions (each shift less than 1 s after the one before,
+    a session at most 5 s long), and the largest session's sum. `shifts` is [[start ms, value], ...]."""
+    best = current = 0.0
+    first = last = None
+    for start, value in sorted(shifts):
+        if last is not None and start - last < 1000 and start - first < 5000:
+            current += value
+        else:
+            current, first = value, start
+        last = start
+        best = max(best, current)
+    return best
 
 
 def check(page: str, r: dict) -> list:
@@ -240,6 +300,10 @@ def check(page: str, r: dict) -> list:
             problems.append(f"fetched 3D code/meshes without a <ur5-viewer>: {', '.join(r['three_d_files'][:3])}")
     if r["fallbacks_fetched"]:
         problems.append(f"downloaded a live widget's fallback figure: {', '.join(r['fallbacks_fetched'])}")
+    for value, how in ((r.get("cls_reading", 0.0), "reading the page through"), (r.get("cls_jump", 0.0), "jumping to each widget")):
+        if value > CLS_BUDGET:
+            problems.append(f"layout shift {value} {how} (budget {CLS_BUDGET}): a widget that goes live isn't the "
+                            "height web/src/widget-heights.ts reserves for it")
     return [f"/{page} (mobile): {p}" for p in problems]
 
 
@@ -273,13 +337,13 @@ def main() -> int:
         server.shutdown()
 
     print("kB transferred (gzip as served) at load / after scrolling to the bottom")
-    print(f"{'page':30} {'profile':8} {'LCP ms':>7} {'TBT ms':>7} {'CLS':>6} {'widget JS':>13} {'own JS':>13} "
+    print(f"{'page':30} {'profile':8} {'LCP ms':>7} {'TBT ms':>7} {'CLS':>6} {'read/jump':>11} {'widget JS':>13} {'own JS':>13} "
           f"{'3rd party':>13} {'total':>15}")
     for key, r in results.items():
         profile, page = key.split(":", 1)
         cols = " ".join(f"{r['load_kb'][k]:>6}/{r['scrolled_kb'][k]:<{w}}" for k, w in
                         (("widget_js", 6), ("own_js", 6), ("third_party", 6), ("total", 8)))
-        print(f"{page:30} {profile:8} {r['lcp_ms']:>7} {r['tbt_ms']:>7} {r['cls']:>6} {cols}")
+        print(f"{page:30} {profile:8} {r['lcp_ms']:>7} {r['tbt_ms']:>7} {r['cls']:>6} {str(r.get('cls_reading', 0.0)) + '/' + str(r.get('cls_jump', 0.0)):>11} {cols}")
     if args.json:
         args.json.write_text(json.dumps({"budget_kb": BUDGET_KB, "results": results}, indent=1))
     for problem in problems:

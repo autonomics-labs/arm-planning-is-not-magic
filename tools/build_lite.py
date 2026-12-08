@@ -63,6 +63,10 @@ NEEDS_INSTALL = {   # notebook -> why, as NOTE says it
 # badge of every NEEDS_INSTALL notebook's chapter.
 BADGE = ("[![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter"
          "&logoColor=white)](" + SITE + "/lite/lab/index.html?path=notebooks/{nb}.ipynb)")
+# On a chapter page, the badge is followed by what tapping it costs: Python and its packages download on the first
+# visit (measured, README "Three ways in"), which on a slow phone connection takes minutes. Cached after that.
+# (README's course map keeps the badge alone: its "Three ways in" says the size where the doors are explained.)
+SIZE_NOTE = " *(the first visit downloads about 55 MB)*"
 NOTE = "*Not in the browser beta: this notebook {why}, so use Colab or a local install.*"
 
 PACKAGES = ("core", "planners", "parameterization", "visualization")
