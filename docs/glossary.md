@@ -78,7 +78,7 @@ linked chapter has the picture, the maths and a "Break it" experiment for each i
 | **Steering** | Moving from a tree node toward a sample by at most one step size, which gives the new node an RRT adds. | [05 Sampling-based planning](05_sampling_based_planning.md) |
 | **Task space** | The space a task is written in, usually the tool's position and orientation; forward kinematics maps C-space into it, and many configurations can land on the same task-space point. | [01 Configuration space](01_configuration_space.md) |
 | **Time parameterization** | Turning a path into a trajectory by deciding how fast to move along it at every point, within velocity and acceleration limits. | [07 Path vs trajectory](07_path_vs_trajectory.md) |
-| **TOPP-RA** | Time-Optimal Path Parameterization by Reachability Analysis: the fastest timing of a fixed path that respects joint velocity and acceleration limits (exactly at its gridpoints; slightly over between them on sharp corners, see chapter 08). | [08 TOPP-RA](08_toppra.md) |
+| **TOPP-RA** | Time-Optimal Path Parameterization by Reachability Analysis: the fastest timing of a fixed path that respects joint velocity and acceleration limits (exactly at its gridpoints; slightly over between them on sharp corners; optimal on a fine enough grid, see chapter 08). | [08 TOPP-RA](08_toppra.md) |
 | **Torus** | The doughnut shape a 2-joint C-space becomes when both joints turn freely: −π and +π are the same angle, so opposite edges of the angle square are glued together. | [01 Configuration space](01_configuration_space.md) |
 | **Tracking error** | How far the real joint is from where the trajectory says it should be at that instant. | [10 Controllers and execution](10_controllers_and_execution.md) |
 | **Trajectory** | A path with timing: a position (and so a velocity and acceleration) for every instant. | [07 Path vs trajectory](07_path_vs_trajectory.md) |
@@ -90,6 +90,7 @@ linked chapter has the picture, the maths and a "Break it" experiment for each i
 | **Voronoi bias** | Why RRT explores so well: nodes on the frontier own the largest empty regions, so random samples pull the tree outward. | [05 Sampling-based planning](05_sampling_based_planning.md) |
 | **Waypoint** | One configuration in a path's list of points; a planner's path is the straight joint-space segments between consecutive waypoints. | [05 Sampling-based planning](05_sampling_based_planning.md), [06 Path smoothing](06_path_smoothing.md) |
 | **Workspace** | The ordinary 3D room the robot moves in, where obstacles and the tool live, as opposed to C-space. (Textbooks also use "workspace" for the set of poses the tool can reach.) | [01 Configuration space](01_configuration_space.md) |
+| **Zero-inertia point** | A point on a path where one joint turns around (q′ⱼ(s) = 0), so that joint's acceleration limit no longer depends on the path acceleration s̈; the most common kind of switch point in TOPP-RA, where its timing is optimal only to within O(Δ), Δ the grid step. | [08 TOPP-RA](08_toppra.md) |
 
 ---
 

@@ -152,16 +152,19 @@ This is where **Seidel’s LP solver** fits ([appendix A2](A2_seidel_and_linear_
 
 Result:
 
-* Time-optimal on the grid
+* Time-optimal on the grid, when the grid is fine enough (section 10)
 * Limits respected at every gridpoint
 
 ---
 
 ## 10. What TOPP-RA Guarantees
 
-TOPP-RA produces the time-optimal timing **on its grid**: no timing that respects the limits at the same gridpoints
-is faster, and the result converges to the true optimum as the grid gets finer (Pham & Pham 2018). The limits hold
-exactly at the gridpoints. Between them, on tight curves, they can be exceeded slightly (section 12).
+On a fine enough grid, and if the path has no **zero-inertia point**, no timing that respects the limits at the same
+gridpoints is faster than TOPP-RA's (Pham & Pham 2018, Theorem 2). A zero-inertia point is where a joint turns around
+(its q′ⱼ(s) = 0), so its acceleration limit no longer depends on the path acceleration s̈. They are the most common
+kind of switch point. Where the path has one, TOPP-RA's duration is within O(Δ) of that optimum, Δ being the grid step
+(Theorem 3), so it still converges to the true optimum as the grid gets finer. The limits hold exactly at the
+gridpoints. Between them, on tight curves, they can be exceeded slightly (section 12).
 
 It does **not**:
 
@@ -298,7 +301,7 @@ Answer each question in your head first, then open it.
 <details>
 <summary><strong>Is TOPP-RA's output globally time-optimal for the continuous path?</strong></summary>
 
-**It is time-optimal on its grid.** The limits are enforced exactly at the gridpoints and can be exceeded between them: about 6 % on sharp corners at the default grid (3.18 against a limit of 3). A finer grid gets closer (3.03 at 0.001) at about three times the solve time.
+**It is time-optimal on its grid, when the grid is fine enough** (where a joint turns around, within O(Δ) of it; section 10). The limits are enforced exactly at the gridpoints and can be exceeded between them: about 6 % on sharp corners at the default grid (3.18 against a limit of 3). A finer grid gets closer (3.03 at 0.001) at about three times the solve time.
 
 </details>
 
