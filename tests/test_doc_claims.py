@@ -156,5 +156,7 @@ def test_chapter_02_states_its_linear_algebra_and_the_glossary_defines_it():
     for term in LINEAR_ALGEBRA:
         assert re.search(rf"^\| \*\*{re.escape(term)}\*\* \|.*\| \[02 Forward kinematics\]\(02_forward_kinematics\.md\) \|$",
                          glossary, re.M), term
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "comfort with NumPy, vectors and matrices" in readme
+    readme = flat((ROOT / "README.md").read_text(encoding="utf-8"))
+    who = readme.split("**Is it for me?**")[1].split("<div")[0]                  # the answer on the first screen
+    assert "Python and NumPy basics and vectors" in who
+    assert "chapter 02 adds matrix products, the transpose and the cross product" in who

@@ -7,11 +7,27 @@ by running, plotting and breaking every step yourself.**
 
 [![CI](https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic)](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
 
-**Start here:** [three ways in](#three-ways-in), from reading in your browser to the full install.
+**[▶ Try it now in your browser, no install](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/)**<br>
+or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
+
+</div>
+
+- **What you'll learn:** how a six-joint arm (a simulated UR5) plans a motion that hits nothing: configuration
+  space → collision checking → sampling-based planners → path smoothing → time-optimal timing → execution.
+- **What's different:** you build each step from scratch in readable Python, run it and break it, then compare it
+  with OMPL, the library MoveIt plans with (and, optionally, with MoveIt 2 itself). A live widget in every chapter from
+  01 to 10, exercises that check themselves, free and open source, with an offline copy in every release.
+- **Can I try it now?** Yes: the link above opens chapter 01, whose widget is ready in under a second. The notebooks
+  run in Colab or, with no account, in your browser (beta). The full install takes about a minute
+  ([three ways in](#three-ways-in)).
+- **Is it for me?** Yes, if you use or want to use a planner like MoveIt and want to know what it does inside. You
+  need Python and NumPy basics and vectors; chapter 02 adds matrix products, the transpose and the cross product, with
+  refreshers. No ROS, robot or GPU. Main path: chapters 00–10, about 6½ hours, then optional deeper material. It is
+  not a MoveIt replacement, a ROS tutorial or a production planner.
+
+<div align="center" markdown="1">
 
 <a href="docs/assets/hero_still.png"><picture>
   <source srcset="docs/assets/hero_still.png" media="(prefers-reduced-motion: reduce)">
@@ -19,14 +35,21 @@ by running, plotting and breaking every step yourself.**
        alt="Animation captured in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest; it plays at real speed along a green path, with the other three paths faint behind it.">
 </picture></a>
 
+<sub>Demo 00: four of the course's own planners solve the same problem, and the fastest, RRT*, plays last at real speed.</sub>
+
+</div>
+
+<details>
+<summary>What you're looking at</summary>
+
 <sub>Demo 00's problem, captured from Meshcat: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>), same seed, each path smoothed and timed with TOPP-RA as the demo does.
 The fastest, RRT*, plays last at real speed; the others play at 5×. Another seed can rank them differently, and chapter 05 shows why.
 Click it for a still image; with "reduce motion" switched on, you only see the still.
-What you're looking at: Universal Robots' own UR5 meshes, for display only; planning uses the simple capsule model of
+The arm is drawn with Universal Robots' own UR5 meshes, for display only; planning uses the simple capsule model of
 <a href="docs/04_collision_checking.md">chapter 04</a>, sized to enclose these meshes, so a planned path keeps the drawn arm
 clear of every obstacle.</sub>
 
-</div>
+</details>
 
 ---
 
@@ -55,10 +78,7 @@ smoothing, time parameterization, and finally the controller that executes it) o
 with six joints (six degrees of freedom, "6-DOF"). Every chapter has a short explainer with real figures, a notebook or demo you can run, a
 "Break it" experiment where you change one thing and predict what happens, and exercises that check themselves.
 
-**Who it's for:** you've used (or want to use) MoveIt and OMPL (the Open Motion Planning Library, MoveIt's default
-planners) and want to know *what they actually do*.
-You need Python 3.10–3.13 and comfort with NumPy, vectors and matrices (multiplying them, the transpose). No ROS, no robot, no GPU.
-**It is not** a MoveIt replacement, a ROS tutorial, or a production planner.
+You need Python 3.10–3.13 for the install; the notebooks and widgets need only a browser.
 
 ## Quickstart (Linux & macOS 15+, about 1 minute)
 
