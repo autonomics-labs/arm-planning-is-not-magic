@@ -15,7 +15,8 @@ const click = (el: PlannerStepperElement, selector: string) =>
 
 describe("<planner-stepper> web component", () => {
   it("registers, upgrades over its fallback image, and starts at the chapter 05 default", async () => {
-    const { PlannerStepperElement } = await import("../widgets");
+    await import("../widgets"); // registers every widget in src/widgets.json
+    const { PlannerStepperElement } = await import("../widgets/planner-stepper");
     expect(customElements.get("planner-stepper")).toBe(PlannerStepperElement);
 
     document.body.innerHTML = `

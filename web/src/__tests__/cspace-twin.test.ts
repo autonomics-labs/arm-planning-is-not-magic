@@ -12,7 +12,8 @@ afterAll(() => {
 
 describe("<cspace-twin> web component", () => {
   it("registers the custom element, upgrades with fallback hidden, and updates state", async () => {
-    const { CSpaceTwinElement } = await import("../widgets");
+    await import("../widgets"); // registers every widget in src/widgets.json
+    const { CSpaceTwinElement } = await import("../widgets/cspace-twin");
     expect(customElements.get("cspace-twin")).toBe(CSpaceTwinElement);
 
     document.body.innerHTML = `

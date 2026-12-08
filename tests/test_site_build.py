@@ -501,11 +501,10 @@ def test_math_assets_finds_katex_tags_however_they_are_written():
 
 def test_every_main_chapter_embeds_a_widget():
     """The README ("Three ways in") and the teaching guide promise a widget in every chapter from 01 to 10. The
-    widgets are the tags the loader knows."""
-    import re
+    widgets are the ones in the one list, web/src/widgets.json."""
+    import json
     root = TOOLS.parent
-    tags = re.findall(r'^\s*"([a-z0-9-]+)": async', (root / "web" / "src" / "loader.ts").read_text(encoding="utf-8"),
-                      re.M)
+    tags = list(json.loads((root / "web" / "src" / "widgets.json").read_text(encoding="utf-8")))
     assert len(tags) >= 10
     for chapter in range(1, 11):
         page = next((root / "docs").glob(f"{chapter:02d}_*.md"))

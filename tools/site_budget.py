@@ -71,9 +71,7 @@ CLS_BUDGET = 0.1
 # Colab badge we embed are fixed files and stay counted.
 UNBUDGETED = ("https://api.github.com/",)
 WIDGET_JS = "assets/widgets/"
-WIDGET_TAGS = ["cspace-twin", "planner-stepper", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "ur5-viewer",
-               "jacobian-ellipse", "tracking-controller", "trajectory-scrubber",
-               "ruckig-vs-toppra"]
+WIDGET_TAGS = list(json.loads((Path(__file__).resolve().parents[1] / "web" / "src" / "widgets.json").read_text(encoding="utf-8")))   # the one list of widgets
 # Fallback figures of widgets below the first screen (one on screen at load is fetched before any script runs).
 FALLBACK_IMAGES = """(tags) => [...document.querySelectorAll(tags.map((t) => t + ' img').join(','))]
   .filter((img) => img.parentElement.getBoundingClientRect().top > innerHeight).map((img) => img.src)"""

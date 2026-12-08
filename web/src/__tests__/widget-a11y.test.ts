@@ -7,6 +7,16 @@ import { describeCObstacles, type CSpaceTwinElement } from "../widgets/cspace-tw
 import type { EdgeTunnelElement } from "../widgets/edge-tunnel";
 import type { PathSmoothingElement } from "../widgets/path-smoothing";
 import { Announcer, followPageScheme } from "../widgets/page-theme";
+import MANIFEST from "../widgets.json";
+
+// Every widget in the manifest is tested below, except where a test names why one is left out: a new widget is
+// covered the day it is added to src/widgets.json.
+const ALL = Object.keys(MANIFEST);
+// ur5-viewer renders with three.js on its own loop (ur5-viewer-remount.test.ts); planner-stepper schedules frames only
+// while it plays, not when it connects.
+const DRAWS_ON_CONNECT = ALL.filter((tag) => !["ur5-viewer", "planner-stepper"].includes(tag));
+// ur5-viewer's joint sliders are its own (ur5-scene); every other widget's slider uses the shared range rule.
+const SHARED_SLIDERS = ALL.filter((tag) => tag !== "ur5-viewer");
 
 beforeAll(async () => {
   mockCanvas();
@@ -219,7 +229,7 @@ describe("<path-smoothing> keyboard", () => {
 });
 
 describe("widget lifecycle", () => {
-  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "toppra-phase-plane", "jacobian-ellipse", "tracking-controller", "trajectory-scrubber", "ruckig-vs-toppra"])("%s: removing it cancels its pending frame", (tag) => {
+  it.each(DRAWS_ON_CONNECT)("%s: removing it cancels its pending frame", (tag) => {
     const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
     document.body.innerHTML = `<${tag}></${tag}>`; // connecting schedules the first draw
     document.body.innerHTML = "";
@@ -284,7 +294,7 @@ describe("tapToEdit (touch screens)", () => {
 describe("target size (#93)", () => {
   // Every widget with a slider includes the shared rule, so no slider falls back to the browser's 16 px track.
   // (tools/site_smoke.py measures the real sliders in Chromium too.)
-  it.each(["cspace-twin", "edge-tunnel", "path-smoothing", "planner-stepper", "toppra-phase-plane", "jacobian-ellipse", "tracking-controller", "trajectory-scrubber", "ruckig-vs-toppra"])(
+  it.each(SHARED_SLIDERS)(
     "%s: every slider is at least 24 px tall",
     async (tag) => {
       const { RANGE_TARGET_CSS } = await import("../widgets/page-theme");
@@ -308,11 +318,9 @@ describe("target size (#93)", () => {
 describe("spoken slider values (persona pre-flight F1)", () => {
   // A screen reader reads aria-valuetext instead of the raw value: words and a unit ("shoulder angle -0.55 radians"),
   // never a bare "-0.5516", and it follows the slider as it moves.
-  const TAGS = ["cspace-twin", "edge-tunnel", "path-smoothing", "planner-stepper", "toppra-phase-plane", "jacobian-ellipse",
-                "tracking-controller", "trajectory-scrubber", "ruckig-vs-toppra"];
   const flush = () => new Promise((resolve) => setTimeout(resolve, 60));   // widgets that redraw on the next frame
 
-  it.each(TAGS)("%s: every slider says its value in words, and keeps saying it as it moves", async (tag) => {
+  it.each(SHARED_SLIDERS)("%s: every slider says its value in words, and keeps saying it as it moves", async (tag) => {
     document.body.innerHTML = `<${tag}></${tag}>`;
     await flush();
     const sliders = [...document.querySelector(tag)!.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type="range"]')]

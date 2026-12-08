@@ -100,7 +100,8 @@ describe("edgeCheck core (tunnelling & bisection)", () => {
 
 describe("<edge-tunnel> web component", () => {
   it("registers, upgrades cleanly with fallback hidden, and updates tunnel state on controls", async () => {
-    const { EdgeTunnelElement } = await import("../widgets");
+    await import("../widgets"); // registers every widget in src/widgets.json
+    const { EdgeTunnelElement } = await import("../widgets/edge-tunnel");
     expect(customElements.get("edge-tunnel")).toBe(EdgeTunnelElement);
 
     document.body.innerHTML = `

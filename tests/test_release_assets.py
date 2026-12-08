@@ -6,6 +6,7 @@ the workflows.
 """
 
 import importlib.util
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -108,13 +109,18 @@ def test_the_version_must_be_a_plain_version(site, tmp_path, version):
         assets.build(site, tmp_path / "out", version, pdf_export=fake_pdf, handouts_export=fake_handouts)
 
 
-def test_the_pdf_prints_every_widget_as_its_figure():
-    widgets = set()
+def test_the_widget_manifest_lists_every_widget_and_how_to_register_it():
+    """web/src/widgets.json is the one list of widgets: the loader, the eager module, the PDF (each widget prints as
+    its figure) and the site checks all read it. It must name exactly the custom elements web/src defines, each in
+    web/src/widgets/<tag>.ts, exporting the function the manifest names."""
+    manifest = json.loads((ROOT / "web" / "src" / "widgets.json").read_text(encoding="utf-8"))
+    defined = set()
     for source in (ROOT / "web" / "src").rglob("*.ts"):
-        widgets |= set(re.findall(r'define\(\s*"([a-z0-9]+-[a-z0-9-]+)"', source.read_text()))
-    listed = re.search(r"^WIDGETS = \((.*?)\)", (ROOT / "tools" / "site_pdf.py").read_text(), re.S | re.M).group(1)
-    listed = set("".join(re.findall(r'"([^"]*)"', listed)).split(","))
-    assert widgets and widgets <= listed, widgets - listed
+        defined |= set(re.findall(r'define\(\s*"([a-z0-9]+-[a-z0-9-]+)"', source.read_text()))
+    assert defined and set(manifest) == defined, set(manifest) ^ defined
+    for tag, register in manifest.items():
+        module = (ROOT / "web" / "src" / "widgets" / f"{tag}.ts").read_text(encoding="utf-8")
+        assert re.search(rf"export (?:const|function) {register}\b", module), (tag, register)
 
 
 def test_the_release_job_builds_and_attaches_both_files():

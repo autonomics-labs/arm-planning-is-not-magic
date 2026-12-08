@@ -207,6 +207,9 @@ than the polyline (17.37 → 19.24 rad on demo 07's path).
 
 ### An interactive widget
 
+**The widgets are frozen:** every chapter from 01 to 10 has one, and a new one needs an issue first (see [What a
+change may touch](#what-a-change-may-touch)). This recipe is for fixing or reworking the ones there are.
+
 Widgets live in `web/` (TypeScript, no framework; see [web/README.md](web/README.md)). Python stays the source of
 truth.
 
@@ -221,7 +224,10 @@ truth.
    - cancels its `requestAnimationFrame` in `disconnectedCallback`;
    - exports a `register…()` function.
 
-   Add the tag to `WIDGETS` in `web/src/loader.ts`, which loads each widget when it comes near the screen.
+   Add one line to **`web/src/widgets.json`**, the one list of widgets: its tag and the name of that function. The
+   loader (each widget is fetched when it nears the screen), the eager module the tests use, the PDF export, the site
+   checks and the accessibility tests all read it; `tests/test_release_assets.py` checks it names exactly the widgets
+   `web/src` defines.
 4. **Accessibility checklist** (the pattern is in `web/src/widgets/page-theme.ts`, and the tests are in
    `web/src/__tests__/widget-a11y.test.ts`):
    - [ ] Every pointer action has a keyboard equivalent, with a visible "Keyboard:" hint. Interactive canvases get
@@ -247,8 +253,7 @@ truth.
    ```
 
    Keep the contents inline: an `<img>`, `<em>` or a link, never `<p>` or `<div>`, or the fallback leaks onto the
-   site. Then add the tag to `WIDGET_TAGS` in `tools/site_post.py` and to `WIDGETS` in `tools/site_smoke.py`.
-   After the site builds with it, run `python tools/widget_heights.py site`: it measures the widget's height once it
+   site. After the site builds with it, run `python tools/widget_heights.py site`: it measures the widget's height once it
    is live, and `web/src/loader.ts` reserves that height while its code loads, so the page doesn't jump. Run it again
    whenever a widget's layout changes; `tools/site_budget.py --check` fails on layout shift over 0.1.
 6. **Check:**
