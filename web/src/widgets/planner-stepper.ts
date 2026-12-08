@@ -20,7 +20,7 @@ import {
   PlannerStats,
   PlanResult,
 } from "../core/planners";
-import { clearCanvas, cObstacleBitmap, disk, polyline, squareView } from "./canvas-kit";
+import { clearCanvas, cObstacleBitmap, disk, polyline, squareView, wrapMarkers } from "./canvas-kit";
 import { prefersReducedMotion, RANGE_TARGET_CSS, themeColors, WIDGET_PALETTE } from "./page-theme";
 import { define, ownEntry, Widget } from "./widget";
 
@@ -622,6 +622,8 @@ export class PlannerStepperElement extends Widget {
 
     clearCanvas(ctx);
     ctx.drawImage(this.obstacleBitmap(c.cobs), 0, 0, W, W);
+    const grid = this.gridCache.get(this.config.scene);
+    if (grid) wrapMarkers(ctx, view, grid, c.cobs);
 
     const startColor = c.css("--ps-start-tree");
     const goalColor = c.css("--ps-goal-tree");

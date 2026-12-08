@@ -89,6 +89,55 @@ def _cspace_obstacle_grid(robot: Planar2LinkRobot, n: int = 200) -> Tuple[np.nda
     return T1, T2, occ
 
 
+PI_TICKS = [-np.pi, -np.pi / 2, 0.0, np.pi / 2, np.pi]
+PI_LABELS = [r"$-\pi$", r"$-\pi/2$", "0", r"$\pi/2$", r"$\pi$"]
+C_OBS_FILL, C_OBS_EDGE = "#d62728", "#b2182b"
+WRAP_LABEL = "band continues on the\nopposite edge: " + r"$-\pi$ and $\pi$" + "\nare the same angle"
+
+
+def _runs(flags: np.ndarray) -> List[Tuple[int, int]]:
+    """(first, last) index of each run of True in a 1-D boolean array."""
+    padded = np.concatenate([[False], flags, [False]]).astype(int)
+    starts, ends = np.flatnonzero(np.diff(padded) == 1), np.flatnonzero(np.diff(padded) == -1) - 1
+    return list(zip(starts, ends))
+
+
+def _cspace_axes(ax: plt.Axes, T1: np.ndarray, T2: np.ndarray, occ: np.ndarray, alpha: float = 0.25) -> None:
+    """Draw C_obs on a [-pi, pi]^2 joint-angle square, ticked in fractions of pi, and mark where it wraps.
+
+    The joints turn freely, so -pi and +pi are the same angle (chapter 01, section 4: a torus). A band that runs off
+    one edge comes back on the opposite one, which looks like a stray sliver unless it is marked. The grid includes both
+    -pi and +pi, so an edge cell is occupied exactly when its twin on the opposite edge is: each run of them gets a
+    matching pair of arrowheads, pointing the way the band continues (off the right edge, back in on the left)."""
+    ax.contourf(T1, T2, occ.astype(float), levels=[0.5, 1.5], colors=[C_OBS_FILL], alpha=alpha)
+    ax.contour(T1, T2, occ.astype(float), levels=[0.5], colors=[C_OBS_EDGE], linewidths=1.0)
+    t1, t2 = T1[0], T2[:, 0]
+    style = dict(color=C_OBS_EDGE, mec="white", mew=0.8, ms=8, clip_on=False, zorder=7, ls="none")
+    for first, last in _runs(occ[:, 0] & occ[:, -1]):              # crosses theta1 = +-pi
+        y = 0.5 * (t2[first] + t2[last])
+        ax.plot([-np.pi, np.pi], [y, y], marker=">", **style)
+    for first, last in _runs(occ[0, :] & occ[-1, :]):              # crosses theta2 = +-pi
+        x = 0.5 * (t1[first] + t1[last])
+        ax.plot([x, x], [-np.pi, np.pi], marker="^", **style)
+    ax.set_xlim(-np.pi, np.pi)
+    ax.set_ylim(-np.pi, np.pi)
+    ax.set_xticks(PI_TICKS, PI_LABELS)
+    ax.set_yticks(PI_TICKS, PI_LABELS)
+
+
+def _sparse_3d_ticks(ax) -> None:
+    """At most 5 ticks on a 3D plot's x and y axes: at the corner where they meet, more labels overlap."""
+    from matplotlib.ticker import MaxNLocator
+
+    ax.xaxis.set_major_locator(MaxNLocator(5, steps=[1, 2, 5, 10]))
+    ax.yaxis.set_major_locator(MaxNLocator(5, steps=[1, 2, 5, 10]))
+
+
+def _wrap_handle() -> plt.Line2D:
+    """The legend entry for _cspace_axes' arrowheads."""
+    return plt.Line2D([], [], color=C_OBS_EDGE, marker=">", mec="white", mew=0.8, ms=8, ls="none", label=WRAP_LABEL)
+
+
 def _save(fig: plt.Figure, out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, **SAVEFIG_KW)
@@ -142,16 +191,14 @@ def draw_01_cspace_twin(out_path: Path) -> None:
     ax_w.grid(alpha=0.25)
 
     # Right: C-space
-    ax_c.contourf(T1, T2, occ.astype(float), levels=[0.5, 1.5], colors=["#d62728"], alpha=0.35)
-    ax_c.contour(T1, T2, occ.astype(float), levels=[0.5], colors=["#b2182b"], linewidths=1.2)
+    _cspace_axes(ax_c, T1, T2, occ, alpha=0.35)
     ax_c.scatter([q_free[0]], [q_free[1]], c="#1f77b4", s=80, zorder=5, label="Free")
     ax_c.scatter([q_hit[0]], [q_hit[1]], c="#d62728", marker="X", s=95, zorder=5, label="In C-obs")
-    ax_c.set_xlim(-np.pi, np.pi)
-    ax_c.set_ylim(-np.pi, np.pi)
     ax_c.set_xlabel(r"$\theta_1$ [rad]")
     ax_c.set_ylabel(r"$\theta_2$ [rad]")
     ax_c.set_title(r"C-space $[-\pi, \pi]^2$: link-based $C_{obs}$")
-    ax_c.legend(loc="lower left", fontsize=8)
+    handles, _ = ax_c.get_legend_handles_labels()
+    ax_c.legend(handles=[*handles, _wrap_handle()], loc="center left", fontsize=8, framealpha=0.95)
     ax_c.grid(alpha=0.25)
 
     fig.suptitle("Same obstacle: simple disk in W, curved C-obstacle in C", fontweight="bold")
@@ -232,7 +279,8 @@ def draw_02_fk_jacobian(out_path: Path) -> None:
     ax_m = fig.add_subplot(1, 2, 2)
     ax_m.plot(q5_vals, manip, color="#1f77b4", lw=2.2, label=r"Manipulability $w(q)$ [left]")
     ax_m.axvline(0.0, color="#666666", ls=":", lw=1.0)
-    ax_m.text(0.14, 0.90 * manip.max(), "wrist singularity\n($q_5 = 0$, $w=0$)", fontsize=8, color="#333333")
+    ax_m.text(0.14, 1.12 * manip.max(), r"wrist singularity ($q_5 = 0$ or $\pm\pi$: $w = 0$)", fontsize=8,
+              color="#333333", va="top")
     ax_m.set_xlabel(r"Wrist-2 joint angle $q_5$ [rad]")
     ax_m.set_ylabel(r"Yoshikawa $w(q) = \prod \sigma_i$", color="#1f77b4")
     ax_m.tick_params(axis="y", labelcolor="#1f77b4")
@@ -252,7 +300,8 @@ def draw_02_fk_jacobian(out_path: Path) -> None:
 
     lines1, labels1 = ax_m.get_legend_handles_labels()
     lines2, labels2 = ax_v.get_legend_handles_labels()
-    ax_m.legend(lines1 + lines2, labels1 + labels2, loc="upper center", ncol=2, fontsize=7.5, framealpha=0.92)
+    ax_m.legend(lines1 + lines2, labels1 + labels2, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=3,
+                fontsize=8, frameon=False)
 
     fig.tight_layout()
     _save(fig, out_path)
@@ -276,6 +325,7 @@ def draw_03_ik_branches(out_path: Path) -> None:
 
     ee = T_target[:3, 3]
     ax3d.scatter([ee[0]], [ee[1]], [ee[2]], c="gold", ec="black", marker="*", s=220, zorder=10, label="Target EE")
+    _sparse_3d_ticks(ax3d)
     ax3d.set_xlabel("X [m]")
     ax3d.set_ylabel("Y [m]")
     ax3d.set_zlabel("Z [m]")
@@ -368,6 +418,7 @@ def draw_04_collision_capsules(out_path: Path) -> None:
     ax3d.set_ylabel("Y [m]")
     ax3d.set_zlabel("Z [m]")
     ax3d.set_title(f"UR5 capsule chain (in_collision={cm.in_collision(q)})")
+    _sparse_3d_ticks(ax3d)
     from matplotlib.lines import Line2D
     ax3d.legend(handles=[Line2D([], [], color="#1f77b4", lw=3, label="chain capsule"),
                          Line2D([], [], color="#ff7f0e", lw=3, label="joint housing"),
@@ -420,8 +471,7 @@ def draw_05_sampling_planners(out_path: Path) -> None:
         path, stats = fn(space, q_start, q_goal, on_event=hook, **kw)
         assert path is not None, f"{title} failed to solve 2-DOF figure scene"
 
-        ax.contourf(T1, T2, occ.astype(float), levels=[0.5, 1.5], colors=["#d62728"], alpha=0.25)
-        ax.contour(T1, T2, occ.astype(float), levels=[0.5], colors=["#b2182b"], linewidths=1.0)
+        _cspace_axes(ax, T1, T2, occ)
 
         for a, b, tree_tag in extends:
             if np.allclose(a, b):
@@ -439,16 +489,26 @@ def draw_05_sampling_planners(out_path: Path) -> None:
 
         plen = sum(np.linalg.norm(path[i + 1] - path[i]) for i in range(len(path) - 1))
         ax.set_title(f"{title}: len={plen:.2f} rad | nodes={stats['nodes']} | checks={stats['collision_checks']}")
-        ax.set_xlim(-np.pi, np.pi)
-        ax.set_ylim(-np.pi, np.pi)
         ax.grid(alpha=0.2)
 
     for ax in axes[1]:
         ax.set_xlabel(r"$\theta_1$ [rad]")
     for ax in axes[:, 0]:
         ax.set_ylabel(r"$\theta_2$ [rad]")
+    key = [
+        plt.Line2D([], [], color="#2ca02c", marker="o", mec="black", ms=9, ls="none", label="start"),
+        plt.Line2D([], [], color="#d62728", marker="*", mec="black", ms=12, ls="none", label="goal"),
+        plt.Line2D([], [], color="#111111", marker="o", lw=2.4, ms=3.5, label="path found"),
+        plt.Line2D([], [], color="#4c72b0", lw=1.2, label="tree edge (from the start)"),
+        plt.Line2D([], [], color="#ff7f0e", lw=1.2, label="RRT-Connect: tree from the goal"),
+        plt.Line2D([], [], color="#2ca02c", lw=1.2, label="RRT*: rewired edge"),
+        plt.Line2D([], [], color="#6baed6", marker="o", ms=4, ls="none", label="PRM: sampled milestone"),
+        plt.Rectangle((0, 0), 1, 1, fc=C_OBS_FILL, alpha=0.25, ec=C_OBS_EDGE, label=r"$C_{obs}$"),
+        _wrap_handle(),
+    ]
+    fig.legend(handles=key, loc="lower center", ncol=5, fontsize=8.5, frameon=False, bbox_to_anchor=(0.5, 0.0))
     fig.suptitle("From-scratch planners (planners/scratch.py) solving the 2-DOF C-space", fontweight="bold")
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     _save(fig, out_path)
 
 
@@ -481,17 +541,17 @@ def draw_06_path_smoothing(out_path: Path) -> None:
         return float(np.linalg.norm(np.diff(arr, axis=0), axis=1).sum())
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.8))
-    ax1.contourf(T1, T2, occ.astype(float), levels=[0.5, 1.5], colors=["#d62728"], alpha=0.25)
+    _cspace_axes(ax1, T1, T2, occ)
     raw_arr, short_arr, smooth_arr = np.vstack(raw), np.vstack(short), np.vstack(smooth)
     ax1.plot(raw_arr[:, 0], raw_arr[:, 1], "--o", color="#7f7f7f", lw=1.4, ms=3, label=f"Raw RRT ({len(raw)} wpts, {plen(raw):.2f} rad)")
     ax1.plot(short_arr[:, 0], short_arr[:, 1], "-s", color="#1f77b4", lw=2.0, ms=5, label=f"Shortcut ({len(short)} wpts, {plen(short):.2f} rad)")
     ax1.plot(smooth_arr[:, 0], smooth_arr[:, 1], "-", color="#e6550d", lw=2.5, label=f"smooth_path ({len(smooth)} pts, {plen(smooth):.2f} rad)")
-    ax1.set_xlim(-np.pi, np.pi)
-    ax1.set_ylim(-np.pi, np.pi)
     ax1.set_xlabel(r"$\theta_1$ [rad]")
     ax1.set_ylabel(r"$\theta_2$ [rad]")
     ax1.set_title("C-space geometry: zig-zag -> shortcut -> spline")
-    ax1.legend(loc="lower left", fontsize=8)
+    handles, _ = ax1.get_legend_handles_labels()
+    ax1.legend(handles=[*handles, _wrap_handle()], loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=2,
+               fontsize=8, frameon=False)
     ax1.grid(alpha=0.25)
 
     # Curvature = how sharply a path bends per radian travelled. A polyline only bends at its corners,
@@ -605,19 +665,20 @@ def draw_08_toppra_phase(out_path: Path) -> None:
     ax_ph.set_xlabel("Arc length s [rad]")
     ax_ph.set_ylabel(r"Path speed $\dot{s}$ [rad/s]")
     ax_ph.set_title("Phase plane: smooth curves through corners vs full stops")
-    ax_ph.legend(fontsize=8)
+    ax_ph.legend(fontsize=8, loc="upper center")    # in the valley between the two peaks, clear of both curves
     ax_ph.grid(alpha=0.25)
 
     vel_sm = np.diff(q_sm, axis=0) / np.diff(t_sm)[:, None]
     t_mid = 0.5 * (t_sm[:-1] + t_sm[1:])
-    for j in range(3):
-        ax_vel.plot(t_mid, vel_sm[:, j], lw=1.8, label=f"Joint {j}")
-    ax_vel.axhline(v_max[0], color="black", ls="--", lw=1.2, label="v_max")
-    ax_vel.axhline(-v_max[0], color="black", ls="--", lw=1.2)
+    for j, ls in zip(range(3), ("-", "--", "-.")):
+        ax_vel.plot(t_mid, vel_sm[:, j], lw=1.8, ls=ls, label=f"Joint {j}")
+    ax_vel.axhline(v_max[0], color="black", ls=":", lw=1.2, label="v_max")
+    ax_vel.axhline(-v_max[0], color="black", ls=":", lw=1.2)
+    ax_vel.set_ylim(-1.3 * v_max[0], 1.3 * v_max[0])               # room for the legend above the v_max line
     ax_vel.set_xlabel("Time [s]")
     ax_vel.set_ylabel("Joint velocity [rad/s]")
     ax_vel.set_title("Joint velocities stay under v_max: acceleration, not velocity, is the active limit")
-    ax_vel.legend(fontsize=8, ncol=2)
+    ax_vel.legend(fontsize=8, ncol=4, loc="upper right")
     ax_vel.grid(alpha=0.25)
 
     fig.tight_layout()
@@ -645,7 +706,7 @@ def draw_A2_lp_grid(out_path: Path) -> None:
         if dots:
             ax_acc.plot(s[start], acc[start, 1], "o", ms=5, color=color)
     ax_ph.set_xlabel("Path parameter s")
-    ax_ph.set_ylabel(r"Path speed $\dot{s}$")
+    ax_ph.set_ylabel(r"Path speed $\dot{s}$ [1/s]")
     ax_ph.set_title("Time-optimal path speed: one dot per gridpoint (3 LPs each)")
     ax_ph.legend(fontsize=8)
     ax_ph.grid(alpha=0.25)
@@ -673,20 +734,23 @@ def draw_09_ruckig_vs_toppra(out_path: Path) -> None:
     j_max = np.ones(6) * 12.0
 
     t_top, q_top = ToppraTimeParameterizer(v_max, a_max, n_samples=250).compute(path)
-    t_ruk, q_ruk = RuckigTimeParameterizer(v_max, a_max, j_max).compute(path, dt=0.005)
+    t_ruk, q_ruk, v_ruk, a_ruk = RuckigTimeParameterizer(v_max, a_max, j_max).compute(path, dt=0.005, derivatives=True)
 
-    def derivs(t, q):
-        dt = np.diff(t)[:, None]
-        v = np.diff(q, axis=0) / dt
-        a = np.diff(v, axis=0) / dt[:-1]
-        j = np.diff(a, axis=0) / dt[:-2]
-        return t, q, t[1:], v, t[2:], a, t[3:], j
+    # Each difference belongs to the midpoint of its two samples and is divided by the time between them. Ruckig's
+    # samples aren't evenly spaced (where a segment ends at a waypoint, its last step is shorter): differencing its
+    # positions three times there drew a jerk spike above j_max that Ruckig never had. So Ruckig's velocity and
+    # acceleration are its own, and only its jerk is a difference: of an acceleration that is linear between samples.
+    def diff(times, values):
+        return 0.5 * (times[1:] + times[:-1]), np.diff(values, axis=0) / np.diff(times)[:, None]
 
-    dt_t = derivs(t_top, q_top)
-    dt_r = derivs(t_ruk, q_ruk)
+    tv, v = diff(t_top, q_top)
+    ta, a = diff(tv, v)
+    dt_t = (t_top, q_top, tv, v, ta, a, *diff(ta, a))
+    dt_r = (t_ruk, q_ruk, t_ruk, v_ruk, t_ruk, a_ruk, *diff(t_ruk, a_ruk))
+    assert np.abs(dt_r[7]).max() <= 1.001 * j_max[0], "Ruckig's jerk should stay within j_max"
 
     fig, axes = plt.subplots(4, 1, figsize=(9.5, 8.2), sharex=True)
-    titles = ["Position [rad]", "Velocity [rad/s]", "Acceleration [rad/s^2]", "Jerk [rad/s^3]"]
+    titles = ["Position [rad]", "Velocity [rad/s]", r"Acceleration [rad/s$^2$]", r"Jerk [rad/s$^3$]"]
     limits = [None, v_max[0], a_max[0], j_max[0]]
 
     for row, (ax, ylab, lim) in enumerate(zip(axes, titles, limits)):
@@ -699,11 +763,13 @@ def draw_09_ruckig_vs_toppra(out_path: Path) -> None:
             ax.axhline(-lim, color="#555555", ls=":", lw=1.0)
         if row == 3:
             ax.set_ylim(-j_max[0] * 1.6, j_max[0] * 1.6)
+            ax.text(1.62, j_max[0] * 1.5, "TOPP-RA's jerk spikes run far off this scale", fontsize=8.5,
+                    color="#1f77b4", va="top")
         ax.set_ylabel(ylab)
         ax.grid(alpha=0.25)
 
     axes[0].legend(loc="upper left", fontsize=8.5)
-    axes[0].set_title("TOPP-RA (minimal time) vs Ruckig (bounded jerk for smooth hardware motion)")
+    axes[0].set_title("Base joint: TOPP-RA (minimal time) vs Ruckig (bounded jerk for smooth hardware motion)")
     axes[-1].set_xlabel("Time [s]")
     fig.tight_layout()
     _save(fig, out_path)
@@ -788,23 +854,23 @@ def draw_A1_chomp(out_path: Path) -> None:
         return float(np.linalg.norm(np.diff(np.asarray(path), axis=0), axis=1).sum())
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
-    runs = [("straight line", np.array([start, goal]), "#9ca3af"),
-            ("RRT-Connect + smooth_path", np.array(smoothed), "#1f77b4"),
-            ("CHOMP from the straight line", from_line.path, "#d62728"),
-            ("RRT-Connect + smooth_path, then CHOMP", polished.path, "#2ca02c")]
-    for name, path, color in runs:
+    runs = [("straight line", np.array([start, goal]), "#9ca3af", "-"),
+            ("RRT-Connect + smooth_path", np.array(smoothed), "#1f77b4", "-"),
+            ("CHOMP from the straight line", from_line.path, "#d62728", "--"),
+            ("RRT-Connect + smooth_path, then CHOMP", polished.path, "#2ca02c", "-")]
+    for name, path, color, ls in runs:
         c = clearance_cm(path)
-        ax1.plot(np.linspace(0, 1, len(c)), c, color=color, lw=2, label=f"{name} ({length(path):.2f} rad)")
+        ax1.plot(np.linspace(0, 1, len(c)), c, color=color, lw=2, ls=ls, label=f"{name} ({length(path):.2f} rad)")
     ax1.axhline(0, color="black", lw=1)
     ax1.axhline(5, color="black", lw=1, ls=":", label="CHOMP's 5 cm margin")
     ax1.set(xlabel="progress along the path", ylabel="closest capsule to an obstacle [cm]",
             title="Clearance along each path (demo 00's scene)")
-    ax1.legend(fontsize=8, loc="lower right")
+    ax1.legend(fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False)
     ax1.grid(alpha=0.25)
-    for name, result, color in [("from the straight line", from_line, "#d62728"),
-                                ("after RRT-Connect + smooth_path", polished, "#2ca02c")]:
+    for name, result, color, ls in [("from the straight line", from_line, "#d62728", "--"),
+                                    ("after RRT-Connect + smooth_path", polished, "#2ca02c", "-")]:
         ax2.loglog(np.arange(1, len(result.cost_history) + 1), np.maximum(result.cost_history, 1e-3), color=color,
-                   lw=2, label=f"CHOMP {name}")
+                   lw=2, ls=ls, label=f"CHOMP {name}")
     ax2.set(xlabel="iteration (log scale)", ylabel="obstacle + self-collision cost",
             title="CHOMP's cost: most of the work is in the first steps")
     ax2.legend(fontsize=8)

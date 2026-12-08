@@ -153,6 +153,74 @@ export function cObstacleBitmap(
   return bitmap;
 }
 
+/** Where a C-obstacle crosses the square's edges: runs of grid indices along each pair of opposite edges. */
+export interface WrapRuns {
+  /** Rows (θ₂ indices) occupied at both θ₁ = -π and θ₁ = +π, as [first, last]. */
+  theta1: [number, number][];
+  /** Columns (θ₁ indices) occupied at both θ₂ = -π and θ₂ = +π. */
+  theta2: [number, number][];
+}
+
+function runsOf(flags: (i: number) => boolean, n: number): [number, number][] {
+  const runs: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    if (!flags(i)) continue;
+    const first = i;
+    while (i + 1 < n && flags(i + 1)) i++;
+    runs.push([first, i]);
+  }
+  return runs;
+}
+
+/** The grid includes both -π and +π, the same angle, so an edge cell is occupied exactly when its twin is. */
+export function wrapRuns(grid: CSpaceGrid): WrapRuns {
+  const { n, occupied } = grid;
+  const at = (row: number, col: number) => occupied[row * n + col] === 1;
+  return {
+    theta1: runsOf((row) => at(row, 0) && at(row, n - 1), n),
+    theta2: runsOf((col) => at(0, col) && at(n - 1, col), n),
+  };
+}
+
+/**
+ * Matching arrowheads on opposite edges where a C-obstacle band runs off one edge and continues on the other: the
+ * joints turn freely, so θ = -π and θ = +π are the same angle (a torus, chapter 01). They point the way the band goes
+ * on (off the right edge, back in at the left), as in the course figures. `fill` is the widget's C-obstacle colour; the
+ * arrowheads use it opaque.
+ */
+export function wrapMarkers(ctx: CanvasRenderingContext2D, view: SquareView, grid: CSpaceGrid, fill: string): void {
+  const { theta1, theta2 } = wrapRuns(grid);
+  if (!theta1.length && !theta2.length) return;
+  const [r, g, b] = rgbaBytes(fill);
+  const step = (grid.max - grid.min) / (grid.n - 1);
+  const mid = ([first, last]: [number, number]) => grid.min + step * (first + last) / 2;
+  const s = Math.max(5, view.canvas.width / 60);
+  const { width: W, height: H } = view.canvas;
+  const triangle = (points: Vec2[]) => {
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const p of points.slice(1)) ctx.lineTo(...p);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.lineWidth = 1;
+  for (const run of theta1) {   // pointing +θ₁: leaving at the right edge, coming back in at the left
+    const y = view.toPx(0, mid(run))[1];
+    triangle([[0, y - s], [s, y], [0, y + s]]);
+    triangle([[W - s, y - s], [W, y], [W - s, y + s]]);
+  }
+  for (const run of theta2) {   // pointing +θ₂ (up): leaving at the top, coming back in at the bottom
+    const x = view.toPx(mid(run), 0)[0];
+    triangle([[x - s, H], [x, H - s], [x + s, H]]);
+    triangle([[x - s, s], [x, 0], [x + s, s]]);
+  }
+  ctx.restore();
+}
+
 export interface Canvas2d {
   ctx: CanvasRenderingContext2D;
   w: number;
