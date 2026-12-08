@@ -216,7 +216,8 @@ Pick one route per lab and test it on a lab machine before week 1.
 |---|---|---|
 | **pip** (recommended) | Linux, macOS 15+, Python 3.10–3.13 | `pip install -e ".[all,notebooks]"` |
 | **Docker** | Windows without WSL2, locked-down lab images | `cd docker && docker compose build && docker compose up -d && docker compose exec arm-planning bash` |
-| **Colab** | No install at all, Chromebooks, a first session | the "Open in Colab" badge on each notebook |
+| **Browser (beta)** | No install and no accounts: Chromebooks, school networks that block Google, a first session | the "Run in your browser (beta)" badge on chapters 01–07 and 10 |
+| **Colab** | No install, when every student has a Google account | the "Open in Colab" badge on each notebook (all ten) |
 
 **pip:** follow [chapter 00](00_setup.md). It covers the Python versions, the install extras and Windows (WSL2 or
 Docker). For a lab, install with `.[all,notebooks]` so Jupyter is there too.
@@ -226,6 +227,13 @@ Docker). For a lab, install with `.[all,notebooks]` so Jupyter is there too.
 Meshcat from Docker, start the container (`make up`, then `make shell`) and run a demo there. The viewer listens on
 port 7000 inside the container, which docker-compose maps to **7001** on the host: open
 http://localhost:7001/static/, not the URL the demo prints (that one is the container's).
+
+**Browser (beta):** Python runs inside the page, so nothing is installed and nobody signs in, and everything it loads
+comes from the course site itself (no Google, no Colab). Notebooks 01–07 and 10 run there; 08 and 09 need Colab or an
+install (they use Ruckig and TOPP-RA's own solver, which have no browser build). The first visit downloads about
+55 MB, cached after that: on a shared lab network, open one notebook on each machine before class. A student's edits
+stay in that browser (File → Download keeps a copy). The beta is shared by every release, so it runs the current
+course, not the one your term is pinned to.
 
 **Colab:** each notebook's first cell installs the package from GitHub when it detects Colab (about a minute).
 The notebooks run fully there. The Meshcat demos (00, 03, 05_planners_meshcat) open a browser 3D viewer and are

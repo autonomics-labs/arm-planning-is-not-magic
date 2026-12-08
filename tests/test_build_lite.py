@@ -151,3 +151,30 @@ def test_a_download_with_the_wrong_sha256_is_never_shipped(tmp_path):
     with pytest.raises(RuntimeError, match="sha256 mismatch"):
         build_lite.fetch(source.as_uri(), good, cache)
     assert not (cache / "pkg.whl").exists()
+
+
+def _chapters(notebooks):
+    """'01–07 and 10' for notebooks 01..07 and 10: runs of consecutive chapters, as the docs write them."""
+    nums, runs = sorted(int(nb[:2]) for nb in notebooks), []
+    for n in nums:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    parts = [f"{a:02d}–{b:02d}" if b > a else f"{a:02d}" for a, b in runs]
+    return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]
+
+
+def test_the_teaching_guides_lab_setup_offers_the_browser_route_as_build_lite_defines_it():
+    """A Chromebook lab with no Google accounts needs the browser route, with the right chapters and size (#145)."""
+    guide = (REPO / "docs" / "teaching_guide.md").read_text(encoding="utf-8")
+    setup = guide[guide.index("## Lab setup"):]
+    setup = setup[:setup.index("\n## ", 1)]
+    row = next(line for line in setup.splitlines() if line.startswith("| **Browser (beta)**"))
+    chapters = _chapters(build_lite.IN_BROWSER)
+    assert f"chapters {chapters}" in row and "Chromebooks" in row and "no accounts" in row
+    size = re.search(r"about (\d+ MB)", build_lite.SIZE_NOTE).group(1)
+    prose = " ".join(setup.split())
+    assert f"Notebooks {chapters} run there" in prose and f"about {size}" in prose
+    kit = " ".join((REPO / "instructor" / "README.md").read_text(encoding="utf-8").split())
+    assert f"with no account, for chapters {chapters}" in kit
