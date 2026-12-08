@@ -44,7 +44,7 @@ account, in your browser (beta), and the full install takes about a minute ([thr
 <a href="docs/assets/hero_still.png"><picture>
   <source srcset="docs/assets/hero_still.png" media="(prefers-reduced-motion: reduce)">
   <img src="docs/assets/hero.gif" width="800"
-       alt="Animation captured in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest on this seed at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest on seed 1; it plays at real speed along a green path, with the other three paths faint behind it.">
+       alt="Animation captured in the viser browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal, with red, green and blue axes marking the tool and goal frames. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest on this seed at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest on seed 1; it plays at real speed along a green path, with the other three paths faint behind it.">
 </picture></a>
 
 <sub>Demo 00: four of the course's own planners solve the same problem. On this seed RRT* is the fastest, so it plays last
@@ -56,7 +56,7 @@ at real speed, but <strong>only on this seed</strong>: over 30 seeds it was fast
 <details>
 <summary>What you're looking at</summary>
 
-<sub>Demo 00's problem, captured from Meshcat: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>) on seed 1, each path smoothed and timed with TOPP-RA as the demo does.
+<sub>Demo 00's problem, captured from viser: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>) on seed 1, each path smoothed and timed with TOPP-RA as the demo does.
 They run with their default settings: a 2.5 rad step, goal bias 0.2 (0.25 for RRT*), RRT* rewiring within 3.25 rad,
 at most 8,000 iterations for RRT, 5,000 for RRT-Connect and 40,000 for RRT*, and 150 samples for PRM.
 RRT* is the fastest <em>on this seed</em>, so it plays last at real speed; the others play at 5×.
@@ -127,8 +127,8 @@ Every picture is a real capture of this repo running (regenerate them with `pyth
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="demos/00_start_here.py"><img src="docs/assets/start_here_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, mid-motion along a thick green tool path from a teal start to a yellow goal beyond a red slab and an orange pillar, with three other planners' tool paths drawn as faint loops above it"></a><br><b>3D in your browser:</b> demo 00's problem, mid-motion (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
-<td align="center" width="50%"><a href="demos/05_planners_meshcat.py"><img src="docs/assets/planners_meshcat.png" width="400" alt="Meshcat view of the UR5, drawn with Universal Robots' own meshes, beside a blue sphere obstacle, with four colored end-effector paths from RRT-Connect, RRT*, KPIECE1 and BKPIECE1"></a><br><b>Four planners, one problem:</b> demo 05 overlays their paths (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
+<td align="center" width="50%"><a href="demos/00_start_here.py"><img src="docs/assets/start_here_viser.png" width="400" alt="Viser view of the UR5, drawn with Universal Robots' own meshes, mid-motion along a thick green tool path from a teal start to a yellow goal beyond a red slab and an orange pillar, with three other planners' tool paths drawn as faint loops above it"></a><br><b>3D in your browser:</b> demo 00's problem, mid-motion (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
+<td align="center" width="50%"><a href="demos/05_planners_meshcat.py"><img src="docs/assets/planners_viser.png" width="400" alt="Viser view of the UR5, drawn with Universal Robots' own meshes, beside a blue sphere obstacle, with four colored end-effector paths from RRT-Connect, RRT*, KPIECE1 and BKPIECE1"></a><br><b>Four planners, one problem:</b> demo 05 overlays their paths (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
 </tr>
 <tr>
 <td align="center" width="50%"><a href="docs/01_configuration_space.md"><img src="docs/assets/gallery/01_cspace_2link_twin.png" width="400" alt="Left: a 2-link arm and two disks in the workspace. Right: the same scene in configuration space, where the disks become curved forbidden bands"></a><br><b>A disk becomes a curved band</b> in C-space (<a href="docs/01_configuration_space.md">chapter 01</a>)</td>
