@@ -323,3 +323,24 @@ def test_point_shortcuts_never_raise_where_the_default_doesnt():
         default = smooth_path(path, hit, shortcut_iterations=0, round_corners=round_corners)
         points = smooth_path(path, hit, shortcut_iterations=0, shortcuts="points", round_corners=round_corners)
         np.testing.assert_array_equal(points, default)
+
+
+def test_when_point_shortcuts_start_over_they_make_the_defaults_own_picks():
+    """Starting over as the default must draw what a fresh default call draws, whatever the point shortcuts used up:
+    from a generator passed in, or from NumPy's global state."""
+    path = np.array([[0., 0.], [0.15, 0.2], [0.3, -0.1], [0.45, 0.2], [0.6, -0.1], [0.75, 0.2], [0.9, -0.1],
+                     [1.05, 0.2]])
+    # A wall 0.008 thick across the whole space, which every path crosses, and a disc the curve clips
+    hit = lambda q: abs(q[0] - 0.13) < 0.004 or np.linalg.norm(q - [0.62, 0.14]) < 0.032  # noqa: E731
+    assert all(_is_path_clear(a, b, hit, 0.05) for a, b in zip(path, path[1:]))
+    assert not _is_path_clear(path[0], path[1], hit, 0.01)     # the wall hides between the 0.05 samples
+    kwargs = dict(shortcut_iterations=6, spline_points=50)
+    for make in (lambda: np.random.RandomState(3), lambda: np.random.default_rng(3)):
+        np.testing.assert_array_equal(smooth_path(path, hit, rng=make(), shortcuts="points", **kwargs),
+                                      smooth_path(path, hit, rng=make(), **kwargs))
+    np.random.seed(5)
+    points = smooth_path(path, hit, shortcuts="points", **kwargs)
+    after_points = np.random.get_state()[1].copy()
+    np.random.seed(5)
+    np.testing.assert_array_equal(points, smooth_path(path, hit, **kwargs))
+    assert np.array_equal(np.random.get_state()[1], after_points)   # and the global state ends where the default's does

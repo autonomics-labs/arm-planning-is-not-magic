@@ -14,6 +14,7 @@ Two opt-in steps shorten and round a path further (``smooth_path(..., shortcuts=
 ``round_polyline_corners`` rounds each corner on its own when the one curve through all of them hits something.
 """
 
+import copy
 from typing import Callable, List, Optional, Tuple, Union
 
 import numpy as np
@@ -37,6 +38,22 @@ def make_rng(rng: RNG = None):
     if isinstance(rng, (int, np.integer)):
         return np.random.default_rng(rng)
     return rng
+
+
+def _replay(rng: RNG) -> Callable[[], RNG]:
+    """A way to make the same draws as ``rng`` again, from where it is now: for a call that has to start over.
+    The global state is put back as it was; a generator is copied; an int seed is simply reused."""
+    if rng is None:
+        state = np.random.get_state()
+
+        def again():
+            np.random.set_state(state)
+            return None
+        return again
+    if isinstance(rng, (int, np.integer)):
+        return lambda: rng
+    saved = copy.deepcopy(rng)
+    return lambda: copy.deepcopy(saved)
 
 
 def _integer(rng, low: int, high: int) -> int:
@@ -398,12 +415,13 @@ def smooth_path(
 
     Raises:
         ValueError: If neither the candidate nor original path is valid at
-            step_size resolution, or if the input is empty/nonfinite.
+            step_size resolution, or if the input is empty/nonfinite. With
+            ``shortcuts="points"``, only where the default would raise too.
     """
     _validate_step_size(step_size)
     if shortcuts not in ("waypoints", "points"):
         raise ValueError(f"shortcuts must be 'waypoints' or 'points', got {shortcuts!r}")
-    original = path
+    original, replay = path, _replay(rng)
     path = _path_array(path)
     is_invalid = _validity_check(collision_check, joint_limits)
     check_step = step_size / POINT_SHORTCUT_REFINE if shortcuts == "points" else step_size
@@ -428,9 +446,9 @@ def smooth_path(
                 raise
             # The planner checked its edges more coarsely than "points" re-checks them, and one this path still
             # uses crosses something between the planner's samples. Nothing built on it can be clear at the finer
-            # step, so do what the default does with the same path.
+            # step, so do what the default does with the same path, and the same random picks.
             return smooth_path(original, collision_check, shortcut_iterations, spline_points, step_size,
-                               joint_limits, rng, round_corners=round_corners)
+                               joint_limits, replay(), round_corners=round_corners)
 
     return smoothed
 
