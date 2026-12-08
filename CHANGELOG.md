@@ -15,6 +15,7 @@ Smoothing can now shorten a path between any two points on it, not only between 
   - `round_corners=True` (`round_polyline_corners`) rounds each corner on its own when the curve through all of them hits something, instead of falling back to the sharp polyline.
   - Both are off by default, so every published number is unchanged. Chapter 06 explains both, and why the shortest path is not the fastest.
 - **How far from optimal the README's RRT\* is:** the animation's caption says that RRT\* stops 50 iterations after its first path, that its 6.65 rad is the best of four on one seed rather than near-optimal (the shortest path found is about 1.9 rad), and that the lengths are in joint space while the drawn line is the tool's path. Chapter 05 has a table of how close this repo's and OMPL's planners get on demo 00, and shows that joint length and tool travel rank the planners differently.
+- **The support window names 2.1:** pin a class to the newest `v2.1.x`. 2.0 keeps getting fixes for six months, so a class already on it can finish its term.
 
 
 ## [2.0.0] - 2026-12-08
