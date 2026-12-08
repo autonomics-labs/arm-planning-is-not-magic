@@ -20,18 +20,19 @@ Or optionally inside Docker:
 """
 
 import argparse
+import itertools
 import os
 import time
 
 import numpy as np
 
-from core.collision_manager import Box, Sphere
+from core.collision_manager import Box, ShapeCollisionManager, Sphere
 from core.path_smoothing import smooth_path
 from core.robot_model import ROBOTS, robot_model
 from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPL_AVAILABLE, ScratchPlanner
-from visualization.scene import HeadlessVisualizer, Scene, SceneObstacle
+from visualization.scene import HeadlessVisualizer, Scene, SceneObstacle, scene_scale
 
 UR5_VEL_LIMITS = np.array([2.0, 2.0, 2.0, 2.0, 2.0, 2.0])
 UR5_ACC_LIMITS = np.array([1.5, 1.5, 1.5, 1.5, 1.5, 1.5])
@@ -61,13 +62,32 @@ SCENE = Scene(
     ],
 )
 
-# How far to move SCENE for each arm (x, y, z factors about the base), so that start and goal stay at least 5 mm clear
-# and the direct move is still blocked (tests/test_more_robots.py checks both). For this demo the table overrides
-# visualization.scene.scene_scale, which the other demos use: the UR10e's entry is what scene_scale computes (the UR5
-# scaled to its reach and height), but the UR3e needs its obstacles a little further out, because its capsules are
-# thick for its size (they enclose Universal Robots' coarse collision meshes).
-SCENE_SCALE = {"ur5": (1.0, 1.0, 1.0), "ur3e": (0.816, 0.816, 0.667), "ur10e": (1.428, 1.428, 1.567)}
+# Another arm gets the same scene moved to its size: SCENE.scaled(fit_scale(robot)). The task must still hold:
+CLEARANCE = 0.005   # start and goal at least 5 mm clear of every obstacle (tests/test_more_robots.py checks it too),
+BLOCKED = 10        # and the direct move blocked at 10 or more of 101 samples along it, so the arm needs a detour.
 
+
+def task_holds(robot, scene) -> bool:
+    """Demo 00's task in ``scene``: start and goal ``CLEARANCE`` clear, and the straight move ``BLOCKED``."""
+    padded = ShapeCollisionManager(robot, scene.collision_shapes, link_radii=robot.link_radii + CLEARANCE)
+    if padded.in_collision(Q_START) or padded.in_collision(Q_GOAL):
+        return False
+    checker = ShapeCollisionManager(robot, scene.collision_shapes)
+    straight = [checker.in_collision(Q_START + s * (Q_GOAL - Q_START)) for s in np.linspace(0, 1, 101)]
+    return sum(straight) >= BLOCKED
+
+
+def fit_scale(robot, step=0.02, reach=15):
+    """The (x, y, z) factors that move SCENE onto ``robot`` and keep the task: ``scene_scale``'s, which follows the
+    arm's reach and height (exactly 1 for the UR5), or the nearest one on a 2 % grid around it that holds. An arm
+    whose capsules are thick for its size (the UR3e) needs its obstacles a little further out than its reach says."""
+    xy, _, z = scene_scale(robot, Q_START)
+    grid = sorted(itertools.product(range(-reach, reach + 1), repeat=2), key=lambda ij: (ij[0] ** 2 + ij[1] ** 2, ij))
+    for i, j in grid:
+        scale = (round(float(xy) * (1 + i * step), 3),) * 2 + (round(float(z) * (1 + j * step), 3),)
+        if task_holds(robot, SCENE.scaled(scale)):
+            return scale
+    raise ValueError(f"no scale within {reach * step:.0%} of {robot.name}'s reach keeps demo 00's task")
 
 def main():
     parser = argparse.ArgumentParser(description="Meshcat collision-aware planning demo")
@@ -89,10 +109,11 @@ def main():
 
     robot = robot_model(args.robot)
     # The obstacles were placed around the UR5's tool; move them to the same place for another arm.
-    scene = SCENE.scaled(SCENE_SCALE[args.robot])
+    scale = fit_scale(robot)
+    scene = SCENE.scaled(scale)
     scene.apply_collision(robot)
     if args.robot != "ur5":                                  # the default output stays as it was
-        print(f"Robot: {robot.name} (scene scaled by {SCENE_SCALE[args.robot]})")
+        print(f"Robot: {robot.name} (scene scaled by {scale})")
     fk = robot.kinematics
     state_space = JointStateSpace(robot)
 

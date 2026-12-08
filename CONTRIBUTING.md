@@ -357,6 +357,34 @@ Entries are learners' code, so they never run on your machine directly.
    fewest-checks count is HELD when the entry touches the scorer or the collision checker: read that entry before it
    ranks on fewest-checks.
 
+## How to Add a Robot (UR family)
+
+The course loads Universal Robots arms: `URDFRobotModel` reads a chain from `base_link` to `ee_link` of six revolute
+joints, in the UR5's link frames and joint names, which the closed-form IK (chapter 03) relies on. Any UR arm fits,
+e.g. a UR16e; an arm of another shape doesn't yet (a 7-DOF arm, or a desktop arm with its own link names). The UR3e
+and UR10e were added this way: copy one of them.
+
+1. **The URDF:** `robots/<name>/<name>.urdf`, from a copy of `robots/ur10e/ur10e.urdf` (or `ur3e`). Change the
+   `<robot name>`, the joint origins to Universal Robots' DH values for your arm (`config/<name>/default_kinematics.yaml`
+   in [Universal_Robots_ROS2_Description](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description)), the
+   limits to its `joint_limits.yaml`, and the meshes' `<visual><origin>` to its `visual_parameters.yaml`. Say where
+   each number came from in the header comment, as the UR10e's does.
+2. **The meshes:** copy UR's collision STLs to `robots/<name>/meshes/collision/`, with that repository's `LICENSE` and
+   a `NOTICE` giving the release, the commit and the paths (copy `robots/ur10e/meshes/NOTICE`). Leave the visual DAE
+   meshes out: about 10 MB each.
+3. **The capsules:** `python tools/fit_capsules.py robots/<name>/<name>.urdf --write` fits the collision capsules
+   around those meshes and writes them into the URDF.
+4. **The registry:** add `"<name>": _ROBOTS_DIR / "<name>" / "<name>.urdf"` to `ROBOTS` in `core/robot_model.py`, and
+   an empty `robots/<name>/__init__.py`. In `pyproject.toml`, add `"robots.<name>"` to the package data and its
+   `meshes/LICENSE` to `license-files`, as for `ur10e`.
+5. **Run it:** `python demos/00_start_here.py --headless --robot <name>` and `python demos/07_plan_and_time.py
+   --headless --robot <name>`. Both scale their scene to the arm's reach on their own (demo 00's `fit_scale`); demo
+   00 stops with a clear error if no scale near its reach keeps its task.
+6. **Test it:** `pytest tests/test_more_robots.py tests/test_fit_capsules.py tests/test_ur5_meshes.py` picks the new
+   entry up: every mesh point inside the capsules, the capsules as the tool fits them, demo 00's task at its scale,
+   and the package data and licence. To check its FK against UR's DH table too, add your arm's DH values
+   to `UR_DH` (and its upstream frames to `UPSTREAM`) in `tests/test_more_robots.py`, and its name to `E_SERIES`.
+
 ## How to Add a New Planner
 
 1. Add one entry mapping a display name to the OMPL class in `PLANNERS` in `planners/ompl.py`.
