@@ -74,7 +74,7 @@ These bounds depend on:
 
 Above some speed the interval $[\ddot s_{\min}, \ddot s_{\max}]$ is empty: the curvature term alone already exceeds
 an acceleration limit. That speed, over all $s$, is the **maximum velocity curve** (Bobrow et al. 1985; Shin & McKay
-1985). On a bend it is lower than the velocity limit curve of section 3, and it is usually what binds.
+1985). On a bend it is lower than the velocity limit curve of section 3, and it is usually the **active limit**: the one the motion actually reaches.
 
 This makes naive forward integration unsafe.
 
@@ -236,7 +236,7 @@ gridpoint caveat above). A controller would be sent the first numbers if you exp
 `parameterization.trajectory_export` writes the exact ones.
 
 <toppra-phase-plane data-preset="chapter08"><img src="figures/08_toppra_phase_profile.png" alt="Left: the phase plane, path speed ṡ against arc length s for one 3-waypoint path. The smooth timing (1.95 s) and the stop-at-waypoints timing (2.00 s) both rise and fall along the acceleration limits; at the middle waypoint the stop version drops to zero while the smooth one dips only to about 0.3 rad/s. Right: the three joint velocities of the smooth timing over 1.95 s, all inside the ±2 rad/s limit lines."></toppra-phase-plane>
-*What to notice: the whole timing problem lives in this 2D (s, ṡ) plane. Each limit becomes a ceiling on ṡ, and the corner is where the ceiling dips. Here it is acceleration, not velocity, that binds. The acceleration panel jumps at the start, the end and every switch: that is the time-optimal (bang-bang) profile, unbounded jerk by design, not a bug. What a jerk limit costs is [chapter 09](09_ruckig_vs_toppra.md)'s widget.*
+*What to notice: the whole timing problem lives in this 2D (s, ṡ) plane. Each limit becomes a ceiling on ṡ, and the corner is where the ceiling dips. Here acceleration, not velocity, is the active limit. The acceleration panel jumps at the start, the end and every switch: that is the time-optimal (bang-bang) profile, unbounded jerk by design, not a bug. What a jerk limit costs is [chapter 09](09_ruckig_vs_toppra.md)'s widget.*
 
 ---
 
@@ -273,9 +273,9 @@ Ruckig                      2.61 s      1.69          5.3
 ```
 
 > [!TIP]
-> **Break it.** Find out which limit is really in charge.
+> **Break it.** Find out which limit really sets the duration.
 >
-> 1. **Change:** make acceleration nearly free. **Predict:** how long can the move possibly take if only `v_max = 1 rad/s` binds? (The largest single-joint travel on this path is 0.7 rad.) **Then run:** `python demos/09_toppra_vs_ruckig.py --a-max 1000` **You should see:** both TOPP-RA rows drop to `0.71 s`: purely velocity-limited, and stopping at `q_mid` now costs nothing. Ruckig stays at `2.61 s`: its jerk limit was already what bound it (its peak acceleration never reached `a_max = 2`, even before).
+> 1. **Change:** make acceleration nearly free. **Predict:** how long can the move possibly take if only `v_max = 1 rad/s` limits it? (The largest single-joint travel on this path is 0.7 rad.) **Then run:** `python demos/09_toppra_vs_ruckig.py --a-max 1000` **You should see:** both TOPP-RA rows drop to `0.71 s`: purely velocity-limited, and stopping at `q_mid` now costs nothing. Ruckig stays at `2.61 s`: its jerk limit was already its active limit (its peak acceleration never reached `a_max = 2`, even before).
 > 2. **Change:** let the smooth mode cut a sharp 90° corner wider, using `max_deviation`. **Predict:** does a looser tolerance buy much, and what happens if it's very tight? **Then run:**
 >    ```bash
 >    python -c "import numpy as np; from parameterization import ToppraTimeParameterizer as T; c = np.array([[0., 0.], [1., 0.], [1., 1.]]); print([round(float(T(np.ones(2), np.ones(2), max_deviation=d).compute(c)[0][-1]), 2) for d in (0.001, 0.01, 0.1, 0.3)])"
@@ -322,7 +322,7 @@ Answer each question in your head first, then open it.
 <details>
 <summary><strong>My trajectory's acceleration jumps at the start and the end. Is that a bug?</strong></summary>
 
-**No: it is what time-optimal means.** The fastest way to leave rest under an acceleration limit is to use the whole limit at once, so TOPP-RA's acceleration steps from 0 to a_max at t = 0 (on the joint that binds; 3 rad/s² in demo 10), back to 0 at the end, and between the limits at every switch. You see the steps in notebook 08's acceleration plot, the widget's acceleration panel, `demos/07_trajectory_plots.py` and demo 10's feedforward. A finite-difference plot rounds each step over a sample or two; it doesn't remove it.
+**No: it is what time-optimal means.** The fastest way to leave rest under an acceleration limit is to use the whole limit at once, so TOPP-RA's acceleration steps from 0 to a_max at t = 0 (on the joint whose limit is reached; 3 rad/s² in demo 10), back to 0 at the end, and between the limits at every switch. You see the steps in notebook 08's acceleration plot, the widget's acceleration panel, `demos/07_trajectory_plots.py` and demo 10's feedforward. A finite-difference plot rounds each step over a sample or two; it doesn't remove it.
 
 When the steps matter (a real arm's gearboxes and links ring when the torque jumps), bound jerk: Ruckig's timing starts and ends with zero acceleration and changes it by at most j_max rad/s² per second. It costs time: demo 09 prints 1.20 s for TOPP-RA and 2.61 s for Ruckig on the same waypoints, and demo 09 and notebook 09 plot the two side by side. [Chapter 09](09_ruckig_vs_toppra.md)'s widget lets you change the jerk limit and see how much of that time it costs. `demos/10_tracking_controller.py --jerk-limit 10` shows what it changes for chapter 10's controller.
 

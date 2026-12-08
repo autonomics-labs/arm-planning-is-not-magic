@@ -124,3 +124,18 @@ def test_a3_says_what_a_plain_kd_tree_cannot_do():
     assert "boxsize=2 * np.pi" in text and "scaled by the square root of its weight" in text
     assert "why a *plain* k-d tree cannot" in text
     assert "(poses, mixed spaces)" in text
+
+
+# --- #154: plain English in chapters 07-09 for readers whose first language isn't English ----------------------------
+
+IDIOMS = (r"\bbinds?\b", r"\bbound it\b", r"\bin charge\b", r"apples-to-apples", r"torque ripple", r"converse trap",
+          r"\bcare about\b", r"the floor that")
+
+
+def test_chapters_07_to_09_use_plain_words_for_the_active_limit():
+    for name in ("07_path_vs_trajectory.md", "08_toppra.md", "09_ruckig_vs_toppra.md", "glossary.md"):
+        text = flat(doc(name))
+        found = [idiom for idiom in IDIOMS if re.search(idiom, text)]
+        assert not found, f"{name}: {found}"
+    assert re.search(r"^\| \*\*Active limit \(also: active or binding constraint\)\*\* \|.*\| \[08 TOPP-RA\]\(08_toppra\.md\) \|$",
+                     doc("glossary.md"), re.M)

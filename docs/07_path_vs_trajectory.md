@@ -154,7 +154,7 @@ Increasing speed does **not**:
 
 > Waypoints are not a timing mechanism.
 
-The converse trap is just as real: a time parameterizer that treats every waypoint as a place to **stop** turns waypoint count straight into execution time. In this repo, `ToppraTimeParameterizer` therefore times the waypoints as one continuous curve by default and stops at each waypoint only if you ask for `mode="stop_at_waypoints"` (see [TOPP-RA, section 12](08_toppra.md)).
+The opposite mistake is just as real: a time parameterizer that treats every waypoint as a place to **stop** turns waypoint count straight into execution time. In this repo, `ToppraTimeParameterizer` therefore times the waypoints as one continuous curve by default and stops at each waypoint only if you ask for `mode="stop_at_waypoints"` (see [TOPP-RA, section 12](08_toppra.md)).
 
 ---
 
@@ -229,7 +229,7 @@ If the path is bad:
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/07_path_vs_trajectory.ipynb) *(the first visit downloads about 55 MB)*
 
 Notebook 07 times one geometry three ways, shows how constant speed along the path breaks the acceleration limit
-where the path curves, and raises v_max until the duration stops falling: the floor that the acceleration limit sets.
+where the path curves, and raises v_max until the duration stops falling: the shortest duration the acceleration limit allows.
 
 ```bash
 python demos/07_plan_and_time.py      # plan -> smooth -> time, in one table (seeded, same numbers every run)
@@ -241,7 +241,7 @@ python demos/07_trajectory_plots.py   # a matplotlib tour: joint profiles, limit
 > [!TIP]
 > **Break it.** "Just make it faster" and "the waypoints are where it stops" are both wrong. Demo 07 lets you test each with one flag.
 >
-> 1. **Change:** double the speed limit. **Predict:** twice the speed limit, half the time? **Then run:** `python demos/07_plan_and_time.py --v-max 2` **You should see:** the smoothed path go from `9.57 s` to only `6.29 s`, about a third faster, not 50 %. The acceleration ramps and the curvature in the bends don't care about `v_max`. Even `--v-max 100` only reaches `5.86 s`.
+> 1. **Change:** double the speed limit. **Predict:** twice the speed limit, half the time? **Then run:** `python demos/07_plan_and_time.py --v-max 2` **You should see:** the smoothed path go from `9.57 s` to only `6.29 s`, about a third faster, not 50 %. The acceleration ramps and the curvature in the bends don't depend on `v_max`. Even `--v-max 100` only reaches `5.86 s`.
 > 2. **Change:** make TOPP-RA stop at every waypoint. **Predict:** which row suffers most: the 11-waypoint raw path or the 100-sample smoothed path? **Then run:** `python demos/07_plan_and_time.py --mode stop_at_waypoints` **You should see:** the smoothed path jump from `9.57 s` to `39.19 s` (100 stops), while the raw path barely changes (`21.78 s` to `22.30 s`): its corners are so sharp that the robot nearly stops there anyway.
 
 ## Check yourself
