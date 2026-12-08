@@ -26,6 +26,11 @@ def test_toppra_optimality_is_stated_with_the_theorems_conditions():
     assert "TOPP-RA produces the time-optimal timing **on its grid**" not in flat(doc("08_toppra.md"))
     glossary = doc("glossary.md")
     assert re.search(r"^\| \*\*Zero-inertia point\*\* \|.*\| \[08 TOPP-RA\]\(08_toppra\.md\) \|$", glossary, re.M)
+    # The short mentions keep the caveat too (Theorem 3): the chapter's Result bullet and the glossary's TOPP-RA row.
+    result = flat(doc("08_toppra.md").split("Result:")[1].split("---")[0])
+    assert "Time-optimal, or within O(Δ) of it where a joint turns around" in result
+    row = next(line for line in glossary.splitlines() if line.startswith("| **TOPP-RA** |"))
+    assert "optimal, or within O(Δ) where a joint turns around, on a fine enough grid" in row
 
 
 # --- #149: appendix A1 says its CHOMP objective is simpler than the paper's ------------------------------------------

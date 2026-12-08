@@ -152,7 +152,8 @@ This is where **Seidel’s LP solver** fits ([appendix A2](A2_seidel_and_linear_
 
 Result:
 
-* Time-optimal on the grid, when the grid is fine enough (section 10)
+* Time-optimal, or within O(Δ) of it where a joint turns around (a zero-inertia point), on a fine enough grid
+  (section 10)
 * Limits respected at every gridpoint
 
 ---
