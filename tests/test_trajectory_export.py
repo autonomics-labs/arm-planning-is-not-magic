@@ -185,3 +185,26 @@ def test_csv_has_one_named_column_per_joint_and_derivative(tmp_path):
 def test_export_rejects_what_a_controller_could_not_use(t, q, kwargs, message):
     with pytest.raises(ValueError, match=message):
         joint_trajectory(t, q, **kwargs)
+
+
+def test_chapter_10s_export_example_writes_the_files_a_controller_reads(tmp_path, monkeypatch):
+    """Chapter 10 §6 shows the file to send a real robot (#153): its snippet runs and writes both files."""
+    import re
+    import runpy
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    doc = (root / "docs" / "10_controllers_and_execution.md").read_text(encoding="utf-8")
+    section = doc[doc.index("### Your own robot"):doc.index("## Run it")]
+    snippet = re.search(r"```python\n(.*?)```", section, re.S).group(1)
+    assert "07_path_vs_trajectory.md" in section, "point back to where chapter 07 introduces the export"
+    (tmp_path / "snippet.py").write_text(snippet, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.syspath_prepend(str(root))
+    runpy.run_path(str(tmp_path / "snippet.py"), run_name="__main__")
+    t, q, qd, qdd, names = load_joint_trajectory(tmp_path / "plan.json")
+    assert names[0] == "shoulder_pan_joint" and q.shape == (len(t), 6) and qd is not None and qdd is not None
+    assert t[-1] == pytest.approx(2.05, abs=0.005), "chapter 10 quotes demo 10's motion as 2.05 s"
+    rows = np.loadtxt(tmp_path / "plan.csv", delimiter=",", skiprows=1)
+    np.testing.assert_allclose(rows[:, 0], t, atol=1e-9)
+    np.testing.assert_allclose(rows[:, 1:7], q, atol=1e-12)
