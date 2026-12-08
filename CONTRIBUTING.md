@@ -363,8 +363,9 @@ Entries are re-scored by hand, in the sandbox: the steps are in
 
 The course loads Universal Robots arms: `URDFRobotModel` reads a chain from `base_link` to `ee_link` of six revolute
 joints, in the UR5's link frames and joint names, which the closed-form IK (chapter 03) relies on. Any UR arm fits,
-e.g. a UR16e; an arm of another shape doesn't yet (a 7-DOF arm, or a desktop arm with its own link names). The UR3e
-and UR10e were added this way: copy one of them.
+e.g. a UR16e. The UR3e and UR10e were added this way: copy one of them.
+For another serial revolute arm, see [A5: Bring your own arm](docs/A5_bring_your_own_arm.md) and `OTHER_ARMS`: the
+SO-101 walkthrough uses a named tip, fitted capsules and numerical IK.
 
 1. **The URDF:** `robots/<name>/<name>.urdf`, from a copy of `robots/ur10e/ur10e.urdf` (or `ur3e`). Change the
    `<robot name>`, the joint origins to Universal Robots' DH values for your arm (`config/<name>/default_kinematics.yaml`

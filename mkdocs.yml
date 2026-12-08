@@ -119,6 +119,7 @@ nav:
       - A1 Trajectory optimization (CHOMP): A1_ceres_and_trajectory_optimization.md
       - A2 Seidel and linear programming: A2_seidel_and_linear_programming.md
       - A3 Nearest neighbours: A3_nearest_neighbours.md
+      - A5 Bring your own arm (SO-101): A5_bring_your_own_arm.md
   - Glossary: glossary.md
   - Teaching guide: teaching_guide.md
   - Privacy: privacy.md
