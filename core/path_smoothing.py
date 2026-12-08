@@ -382,7 +382,8 @@ def smooth_path(
             ``"points"`` joins pairs of points anywhere on the path (``point_shortcut_smoothing``), which also
             shortens a path made of a few long edges. With ``"points"`` everything new is checked
             ``POINT_SHORTCUT_REFINE`` times more finely than ``step_size``: the shortcuts, the curve, and the
-            path's own edges if it falls back to them.
+            path's own edges if it falls back to them. If one of the path's own edges is not clear at that finer
+            step (the planner checked it more coarsely), the result is what ``"waypoints"`` gives instead.
         round_corners: If the curve is invalid, round each corner of the polyline on its own
             (``round_polyline_corners``) before falling back to the sharp polyline. Off by default.
 
@@ -399,6 +400,7 @@ def smooth_path(
     _validate_step_size(step_size)
     if shortcuts not in ("waypoints", "points"):
         raise ValueError(f"shortcuts must be 'waypoints' or 'points', got {shortcuts!r}")
+    original = path
     path = _path_array(path)
     is_invalid = _validity_check(collision_check, joint_limits)
     check_step = step_size / POINT_SHORTCUT_REFINE if shortcuts == "points" else step_size
@@ -416,7 +418,16 @@ def smooth_path(
     # Step 3: Check the curve itself; if it is invalid, round the corners one by one (if asked to) or fall back
     # to the polyline
     if is_invalid is not None:
-        smoothed = _fix_collisions(smoothed, is_invalid, path, check_step, round_corners=round_corners)
+        try:
+            smoothed = _fix_collisions(smoothed, is_invalid, path, check_step, round_corners=round_corners)
+        except ValueError:
+            if shortcuts != "points":
+                raise
+            # The planner checked its edges more coarsely than "points" re-checks them, and one this path still
+            # uses crosses something between the planner's samples. Nothing built on it can be clear at the finer
+            # step, so do what the default does with the same path.
+            return smooth_path(original, collision_check, shortcut_iterations, spline_points, step_size,
+                               joint_limits, rng, round_corners=round_corners)
 
     return smoothed
 

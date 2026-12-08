@@ -304,3 +304,16 @@ def test_point_shortcuts_check_the_pieces_of_the_edges_they_cut_into():
     for a, b in zip(result, result[1:]):
         if not (np.array_equal(a, path[0]) and np.array_equal(b, path[1])):
             assert _is_path_clear(a, b, wall, 0.001)
+
+
+def test_point_shortcuts_never_raise_where_the_default_doesnt():
+    """A planner that checked its edges every 0.05 rad can step over a wall 0.008 rad thick. Re-checked 5 times
+    more finely, that edge is in collision, so "points" can't keep it: it returns the default's result instead of
+    raising."""
+    path = np.array([[0., 0.], [1., 0.], [1., 1.]])
+    hit = lambda q: (abs(q[0] - 0.33) < 0.004 and 0 <= q[1] < 0.5) or np.linalg.norm(q - [0.625, -0.1]) < 0.07  # noqa: E731
+    assert _is_path_clear(path[0], path[1], hit, 0.05) and not _is_path_clear(path[0], path[1], hit, 0.01)
+    for round_corners in (False, True):                      # the spline clips the disc, so both fall back
+        default = smooth_path(path, hit, shortcut_iterations=0, round_corners=round_corners)
+        points = smooth_path(path, hit, shortcut_iterations=0, shortcuts="points", round_corners=round_corners)
+        np.testing.assert_array_equal(points, default)
