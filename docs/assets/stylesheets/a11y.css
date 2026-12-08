@@ -115,3 +115,8 @@ dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
 /* L14: white figure cards glare less on the dark page. */
 [data-md-color-scheme="slate"] .md-typeset img[src*="figures/"],
 [data-md-color-scheme="slate"] .md-typeset .jp-RenderedImage img { filter: brightness(0.9); }
+
+/* The theme draws no focus ring on the version menu's button and links (outline: none), so a keyboard user couldn't
+   see where focus was (#160). The header's own text colour keeps the ring's contrast in light and dark. */
+.md-version__current:focus-visible, .md-version__current.focus-visible,
+.md-version__link:focus-visible, .md-version__link.focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

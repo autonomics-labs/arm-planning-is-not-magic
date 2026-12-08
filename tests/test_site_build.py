@@ -6,6 +6,7 @@ and alerts translated, notebooks converted with their plots. site_post finishes 
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -218,6 +219,30 @@ def test_task_boxes_and_code_line_anchors_are_hidden_from_screen_readers():
     assert '<input type="checkbox" disabled checked aria-hidden="true">' in out
     assert '<a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1" aria-hidden="true" tabindex="-1"></a>' in out
     assert post.quiet_decorations(out) == out  # idempotent: running the step twice changes nothing
+
+
+def test_headings_read_cleanly_in_a_screen_readers_headings_list():
+    """#160: no "¶" at the end of every heading's name, maths kept in it, no TeX in landmark labels."""
+    math = ('<math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mi>E</mi><mo>(</mo><mn>3</mn>'
+            '<mo>)</mo></mrow><annotation encoding="application/x-tex">SE(3)</annotation></semantics></math>')
+    html = (f'<nav class="md-nav" aria-label="2. Homogeneous Transforms (\\(SE(3)\\))"></nav>'
+            f'<h2 id="t">2. Homogeneous Transforms (<span class="katex-mathml">{math}</span>)'
+            '<a class="headerlink" href="#t" title="Permanent link">&para;</a></h2>'
+            f'<a class="md-nav__link" href="#t">2. Homogeneous Transforms ({math})</a><p>Body {math}</p>')
+    out = post.quiet_decorations(html)
+    assert '<nav class="md-nav" aria-label="2. Homogeneous Transforms (SE(3))">' in out
+    assert '<a class="headerlink" href="#t" title="Permanent link" aria-hidden="true" tabindex="-1">&para;</a>' in out
+    heading, body = out.split("<p>")
+    assert heading.count('<math xmlns="http://www.w3.org/1998/Math/MathML" aria-label="SE(3)">') == 2   # h2 and link
+    assert "aria-label" not in body          # a formula in the text is read as MathML, as before
+    assert post.quiet_decorations(out) == out
+
+
+def test_the_version_menu_shows_keyboard_focus():
+    """#160: the theme removes the outline on the version menu's button and links."""
+    css = (TOOLS.parent / "docs" / "assets" / "stylesheets" / "a11y.css").read_text()
+    rule = re.search(r"\.md-version__current:focus-visible[^{]*\{([^}]*)\}", css)
+    assert rule and ".md-version__link:focus-visible" in rule.group(0) and "outline: 2px solid" in rule.group(1)
 
 
 def test_other_checkboxes_and_links_are_left_alone():

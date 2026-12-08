@@ -10,7 +10,9 @@
 4. Markup that carries nothing for a screen reader is hidden from it (axe-core, engine-independent):
    - a task list's disabled checkboxes (the README's "What you'll learn"), which axe reports as unlabelled form fields;
    - the code blocks' empty line-number anchors (`anchor_linenums`), which keep working as link targets but are not
-     announced or tab stops. Material's CSS happens to hide them; Zensical's doesn't (axe "link-name", ~88 a page).
+     announced or tab stops. Material's CSS happens to hide them; Zensical's doesn't (axe "link-name", ~88 a page);
+   - each heading's "¶" permalink, which ended every heading's name in a screen reader's headings list.
+   Formulas in headings and links get a name, and landmark labels lose the TeX delimiters the engine copies into them.
 5. "Edit this page" opens the file the page is made from. The engine points every page at docs/<page>.md, but
    site_prep writes the home page, the exercises page and the notebook pages from README.md, exercises/README.md and
    notebooks/*.ipynb (site_prep._repo_path), so their button is re-pointed there. A notebook page loses it: GitHub's
@@ -27,6 +29,7 @@ Used after `zensical build --strict`; the live `zensical serve` preview omits th
 Engine-independent on purpose (see tools/site_prep.py): it only reads and writes the built .html files.
 """
 
+import html as html_lib
 import posixpath
 import re
 import shutil
@@ -192,12 +195,36 @@ def pin_third_party(html: str, page: str) -> str:
 
 _TASK_BOX = re.compile(r'<input type="checkbox" disabled( checked)?\s*/?>')
 _LINE_ANCHOR = re.compile(r'<a id="(__codelineno-[\w-]+)" name="\1" href="#\1"></a>')
+_HEADERLINK = re.compile(r'<a class="headerlink" href="([^"]*)" title="Permanent link">')
+_NAMED_BY_CONTENT = re.compile(r"(<(h[1-6]|a)\b[^>]*>)(.*?)(</\2>)", re.DOTALL)   # headings and links
+_MATH = re.compile(r"<math\b(?![^>]*\baria-label=)([^>]*)>(.*?)</math>", re.DOTALL)
+_ANNOTATION = re.compile(r"<annotation\b.*?</annotation>", re.DOTALL)
+_TEX_IN_LABEL = re.compile(r'aria-label="([^"]*\\[()\[\]][^"]*)"')
+
+
+def _math_named(element: re.Match) -> str:
+    """A heading's or a link's name is read from its content, and a <math> element adds nothing to it: chapter 02's
+    "2. Homogeneous Transforms (SE(3))" reached the headings list, and "On this page", as "( )". Name each formula
+    there by its own text."""
+    def name(math: re.Match) -> str:
+        text = html_lib.unescape(re.sub(r"<[^>]+>", "", _ANNOTATION.sub("", math.group(2))))
+        return f'<math{math.group(1)} aria-label="{html_lib.escape(" ".join(text.split()))}">{math.group(2)}</math>'
+    return element.group(1) + _MATH.sub(name, element.group(3)) + element.group(4)
 
 
 def quiet_decorations(html: str) -> str:
-    """Hide the task-list boxes and code line anchors from assistive technology (step 4)."""
+    """Step 4, for screen readers (#160):
+    - hide the task-list boxes and the code line anchors;
+    - hide each heading's "¶" permalink and take it out of the Tab order: inside the heading it ended every heading's
+      name ("At a glance ¶") and was a Tab stop per heading. Mouse users keep it; "On this page" links the same
+      anchors;
+    - name the formulas inside headings and links (only once the maths is rendered here, step 8);
+    - drop the TeX delimiters, \\( \\) \\[ \\], that the engine copies into the table of contents' landmark labels."""
     html = _TASK_BOX.sub(lambda m: f'<input type="checkbox" disabled{m.group(1) or ""} aria-hidden="true">', html)
-    return _LINE_ANCHOR.sub(r'<a id="\1" name="\1" href="#\1" aria-hidden="true" tabindex="-1"></a>', html)
+    html = _LINE_ANCHOR.sub(r'<a id="\1" name="\1" href="#\1" aria-hidden="true" tabindex="-1"></a>', html)
+    html = _HEADERLINK.sub(r'<a class="headerlink" href="\1" title="Permanent link" aria-hidden="true" tabindex="-1">', html)
+    html = _NAMED_BY_CONTENT.sub(_math_named, html)
+    return _TEX_IN_LABEL.sub(lambda m: 'aria-label="' + re.sub(r"\\[()\[\]]", "", m.group(1)) + '"', html)
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
