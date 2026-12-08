@@ -178,6 +178,7 @@ export class JacobianEllipseElement extends Widget {
       this.sliders[key].addEventListener("input", () => {
         this.values[key] = Number(this.sliders[key].value);
         this.update();
+        if (key === "lambda") this.announcer.say(dampingMessage(this.state));
       });
     }
     this.arm = this.root.getElementById("arm") as HTMLCanvasElement;
@@ -302,6 +303,14 @@ export class JacobianEllipseElement extends Widget {
     ctx.lineTo(X(this.values.q2), h - pad.b);
     ctx.stroke();
   }
+}
+
+/** What raising λ gives up, in words (the prompt's last question), spoken once the slider settles (#160). */
+export function dampingMessage(s: JacobianState): string {
+  const head = `Damping ${s.lambda.toFixed(3)} metres: for ${TOOL_SPEED} m/s straight out, the joints need ${fmt(s.dlsSpeed)} rad/s`;
+  return s.near
+    ? `${head}, and the tool moves at ${(100 * s.dlsToolFraction).toFixed(0)} % of the asked speed.`
+    : `${head}; the plain inverse needs ${fmt(s.plainSpeed)} rad/s.`;
 }
 
 function fmt(v: number): string {

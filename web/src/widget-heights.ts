@@ -2,7 +2,7 @@
 // Each widget's height (px) once it is live, at these screen widths (px); web/src/loader.ts reserves it.
 export const WIDTHS = [320, 375, 412, 600, 768, 1024, 1280];
 export const HEIGHTS: Record<string, number[]> = {
-  "cspace-twin chapter01": [1715, 1673, 1587, 968, 892, 856, 969],
+  "cspace-twin chapter01": [1810, 1745, 1659, 992, 916, 880, 993],
   "edge-tunnel": [1872, 1899, 1892, 1106, 1045, 1052, 1021],
   "edge-tunnel chapter04": [1872, 1899, 1892, 1106, 1045, 1052, 1021],
   "jacobian-ellipse": [1585, 1488, 1373, 1152, 748, 748, 780],

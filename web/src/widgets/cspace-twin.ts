@@ -31,6 +31,7 @@ export class CSpaceTwinElement extends Widget {
   private drag: DragTarget = { kind: "none" };
   private hoveredObs = -1;
   private selectedObs = -1; // obstacle moved by the arrow keys (O selects, Esc releases)
+  private keyMoved: "arm" | "obstacle" | null = null; // what the last key press moved, to say once it settles
   private announcer!: Announcer;
 
   private wsCanvas!: HTMLCanvasElement;
@@ -132,8 +133,10 @@ export class CSpaceTwinElement extends Widget {
         <div class="readout" id="readout"></div>
         <p class="sr" id="announce" aria-live="polite"></p>
         <div class="prompt">
-          <strong>Predict, then try:</strong> Drag <em>Obstacle 1</em> straight toward the square shoulder base at (0, 0).
-          Predict whether all θ₁ values or all θ₂ values vanish first, then watch the orange C-obstacle sweep across the right plot.
+          <strong>Predict, then try:</strong> Drag <em>Obstacle 1</em> (or press <kbd>O</kbd> in the workspace plot and use
+          the arrow keys) straight toward the square shoulder base at (0, 0). Predict whether all θ₁ values or all θ₂
+          values vanish first, then watch the orange C-obstacle sweep across the right plot, or listen to how much of
+          C-space it blocks.
         </div>
       </div>
     `;
@@ -288,10 +291,11 @@ export class CSpaceTwinElement extends Widget {
           const obs = this.arm.obstacles[this.selectedObs];
           obs.cx = Math.max(-1.85, Math.min(1.85, obs.cx + dx));
           obs.cy = Math.max(-1.85, Math.min(1.85, obs.cy + dy));
-          this.announcer.say(`${this.obstacleName(this.selectedObs)} at (${obs.cx.toFixed(2)}, ${obs.cy.toFixed(2)}) m.`);
+          this.keyMoved = "obstacle"; // said in render(), once the C-space grid is recomputed
           this.scheduleRender(true);
         } else {
           this.q = [wrapToPi(this.q[0] + dx), wrapToPi(this.q[1] + dy)];
+          this.keyMoved = "arm";
         }
       } else {
         return;
@@ -351,6 +355,16 @@ export class CSpaceTwinElement extends Widget {
       ? "Collision: the arm is inside a C-obstacle."
       : `Free: clearance ${clearance.toFixed(2)} metres.`;
     this.announcer.sayOnChange(String(inHit), verdict);
+    // A key press on a plot says what it did, after things settle (#160); the verdict above alone is silent while
+    // it doesn't change. Moving an obstacle also says what its C-obstacle now blocks, the prompt's question.
+    if (this.keyMoved === "arm") {
+      this.announcer.say(`Shoulder ${this.q[0].toFixed(2)} rad, elbow ${this.q[1].toFixed(2)} rad. ${verdict}`);
+    } else if (this.keyMoved === "obstacle" && this.selectedObs >= 0) {
+      const obs = this.arm.obstacles[this.selectedObs];
+      this.announcer.say(`${this.obstacleName(this.selectedObs)} at (${obs.cx.toFixed(2)}, ${obs.cy.toFixed(2)}) m. ` +
+        describeCObstacles(this.grid));
+    }
+    this.keyMoved = null;
     this.statusBadge.className = `badge ${inHit ? "hit" : "safe"}`;
 
     this.readoutEl.innerHTML =
@@ -462,3 +476,32 @@ export class CSpaceTwinElement extends Widget {
 }
 
 export const registerCSpaceTwin = define("cspace-twin", CSpaceTwinElement);
+
+/**
+ * The C-obstacles in words, from the grid the right plot draws: how much of C-space they cover, and the shoulder
+ * angles (columns) and elbow angles (rows) where no pose is free. Those two answer the Predict question without the
+ * picture (#160).
+ */
+export function describeCObstacles(grid: CSpaceGrid): string {
+  const { n, occupied } = grid;
+  let total = 0;
+  let fullColumns = 0;
+  let fullRows = 0;
+  const columnCount = new Uint32Array(n);
+  for (let r = 0; r < n; r++) {
+    let rowCount = 0;
+    for (let c = 0; c < n; c++) {
+      if (occupied[r * n + c]) {
+        rowCount++;
+        columnCount[c]++;
+      }
+    }
+    total += rowCount;
+    if (rowCount === n) fullRows++;
+  }
+  for (let c = 0; c < n; c++) if (columnCount[c] === n) fullColumns++;
+  const pct = (k: number, of: number) => `${Math.round((100 * k) / of)} %`;
+  return `C-obstacles cover ${pct(total, n * n)} of C-space. ` +
+    `At ${pct(fullColumns, n)} of shoulder angles no elbow angle is free; ` +
+    `at ${pct(fullRows, n)} of elbow angles no shoulder angle is free.`;
+}

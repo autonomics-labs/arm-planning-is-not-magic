@@ -52,6 +52,11 @@ describe("<ur5-viewer> re-connect", () => {
     await new Promise((resolve) => setTimeout(resolve, 50)); // let a second (wrong) mount finish, if any
     expect(h.created - h.disposed).toBe(1);
     expect(h.observing).toBe(1);
+    // #160: each angle is spoken by its slider's aria-valuetext, so the <output> showing it is hidden from screen
+    // readers (an <output> is a live region of its own).
+    const outputs = [...el.shadowRoot!.querySelectorAll("output")];
+    expect(outputs.length).toBe(6);
+    expect(outputs.every((o) => o.getAttribute("aria-hidden") === "true")).toBe(true);
 
     el.remove();
     expect(h.created - h.disposed).toBe(0);

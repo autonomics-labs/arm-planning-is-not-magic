@@ -98,7 +98,7 @@ export class Ur5ViewerElement extends BaseElement {
         <canvas tabindex="0" role="application" aria-roledescription="3D view"
           aria-label="UR5 arm in 3D. Arrow keys turn the view, plus and minus zoom, 0 resets it."></canvas>
         <div>
-          ${LABELS.map((label) => `<label>${label}<input type="range" min="-3.1416" max="3.1416" step="0.01"><output></output></label>`).join("")}
+          ${LABELS.map((label) => `<label>${label}<input type="range" min="-3.1416" max="3.1416" step="0.01"><output aria-hidden="true"></output></label>`).join("")}
           <div class="readout"></div>
           <p class="sr" aria-live="polite"></p>
           ${target ? `<button class="toggle" aria-pressed="false">Show IK ghosts (${n})</button>
@@ -116,6 +116,8 @@ export class Ur5ViewerElement extends BaseElement {
     this.scene = scene;
 
     const sliders = [...root.querySelectorAll("input")];
+    // Each <output> shows the angle; screen readers hear it from the slider's aria-valuetext instead, since an
+    // <output> is a live region of its own and made every key press three announcements (#160).
     const outputs = [...root.querySelectorAll("output")];
     const readout = root.querySelector(".readout")!;
     // Screen readers hear the readout once the arm stops moving, not on every slider step, and not on load.
