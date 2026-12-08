@@ -44,6 +44,9 @@ or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.co
 <summary>What you're looking at</summary>
 
 <sub>Demo 00's problem, captured from Meshcat: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>), same seed, each path smoothed and timed with TOPP-RA as the demo does.
+They run with their default settings: a 2.5 rad step, goal bias 0.2 (0.25 for RRT*), RRT* rewiring within 3.25 rad,
+at most 8,000 iterations for RRT, 5,000 for RRT-Connect and 40,000 for RRT*, and 150 samples for PRM; other settings
+would rank them differently (<a href="docs/05_sampling_based_planning.md#reading-a-planner-comparison">chapter 05</a>).
 The fastest, RRT*, plays last at real speed; the others play at 5×. Another seed can rank them differently, and chapter 05 shows why.
 Click it for a still image; with "reduce motion" switched on, you only see the still.
 The arm is drawn with Universal Robots' own UR5 meshes, for display only; planning uses the simple capsule model of

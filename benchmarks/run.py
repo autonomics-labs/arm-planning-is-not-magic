@@ -6,7 +6,9 @@ Measures median and p95 latency (ms) across:
   - URDF forward kinematics (`UR5RobotModel.fk`) and 9-point skeleton (`link_positions`)
   - Exact closed-form UR5 IK (`URKinematics.inverse_kinematics`)
   - `ShapeCollisionManager.in_collision` on the demo-00 scene (free + colliding, self + floor)
-  - `ScratchPlanner` vs `OMPLPlanner` (`RRT-Connect` on demo-00; OMPL seeds once per process)
+  - `ScratchPlanner` vs `OMPLPlanner` (`RRT-Connect` on demo-00; OMPL seeds once per process), each with its
+    default settings (scratch: a 2.5 rad step, edges every 0.1 rad; OMPL: its own range, edges every 0.05 rad).
+    A latency regression check of this code, not a ranking of the two: the settings differ.
   - `smooth_path` (150 shortcut iterations + spline + collision validation)
   - `ToppraTimeParameterizer` (`mode="smooth"`)
 
