@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+
+## [1.4.3] - 2026-12-08
+
 Each limit of what the course shows is now stated where a learner meets the claim, not in a footnote. Comparisons say what settings and how many seeds they rest on. Chapters 00–10 stay the main course path, with the same times.
 
 - **"Collision-free" means free at every point checked:** the README's animation, chapter 05's RRT step, chapter 07's definition of a path, notebook 06 and the glossary now say that a planner checks each move at points a fixed step apart (0.1 rad on its edges, 0.05 rad on the smoothed curve), and point to chapter 04's thin wall that slips between two of them. Demo 04 used to say "Path is collision-free!" after checking only the waypoints; it now checks every edge between them too.
