@@ -185,6 +185,15 @@ def test_demo00_scale_is_the_arms_reach_wherever_that_keeps_the_task():
         assert demo.task_holds(robot, demo.SCENE.scaled(reach)) == (demo.fit_scale(robot) == reach)
     assert demo.fit_scale(robot_model("ur10e")) == (1.428, 1.428, 1.567)
 
+def test_demo00_runs_on_an_arm_added_only_to_robots(monkeypatch, capsys):
+    """Registering an arm in ROBOTS is enough for `--robot`: demo 00 fits its scene, with no table to extend."""
+    demo = _demo00()
+    monkeypatch.setitem(ROBOTS, "spare-ur3e", ROBOTS["ur3e"])
+    monkeypatch.setattr(sys, "argv", ["00_start_here.py", "--headless", "--robot", "spare-ur3e"])
+    demo.main()
+    assert "Robot: UR3e (scene scaled by" in capsys.readouterr().out
+
+
 def test_scene_scale_follows_the_tool():
     """scene_scale maps the UR5's tool position at q onto another arm's (horizontal reach and height)."""
     for model in E_SERIES:
