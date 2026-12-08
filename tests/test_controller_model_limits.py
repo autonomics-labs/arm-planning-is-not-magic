@@ -1,0 +1,66 @@
+"""Chapter 10's box on what its controller simulation leaves out: its numbers, recomputed from the UR5's URDF masses
+and the demo's own gains, so the chapter can't drift from them."""
+
+import importlib.util
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+DISTAL = ("upper_arm_link", "forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link")
+
+
+def _demo():
+    spec = importlib.util.spec_from_file_location("demo10", ROOT / "demos" / "10_tracking_controller.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _arm(q):
+    """(gravity torque at the shoulder [N m], shoulder and base inertia [kg m^2]) at `q`, links as point masses."""
+    yourdfpy = pytest.importorskip("yourdfpy")
+    urdf = yourdfpy.URDF.load(str(ROOT / "robots" / "ur5" / "ur5.urdf"))
+    urdf.update_cfg(np.asarray(q, dtype=float))
+    joints = {j.name: j for j in urdf.robot.joints}
+
+    def axis(name):
+        T = urdf.get_transform(joints[name].child)
+        return T[:3, 3], T[:3, :3] @ np.asarray(joints[name].axis, dtype=float)
+
+    (p_lift, a_lift), (p_base, a_base) = axis("shoulder_lift_joint"), axis("shoulder_pan_joint")
+    torque = lift = base = 0.0
+    for link in urdf.robot.links:
+        if link.name not in DISTAL + ("shoulder_link",):
+            continue
+        origin = link.inertial.origin if link.inertial.origin is not None else np.eye(4)
+        c, m = (urdf.get_transform(link.name) @ origin)[:3, 3], link.inertial.mass
+        if link.name in DISTAL:
+            r = c - p_lift
+            torque += np.dot(np.cross(r, [0.0, 0.0, -9.81 * m]), a_lift)
+            lift += m * np.sum((r - np.dot(r, a_lift) * a_lift) ** 2)
+        rb = c - p_base
+        base += m * np.sum((rb - np.dot(rb, a_base) * a_base) ** 2)
+    return abs(torque), lift, base
+
+
+def test_chapter_10_says_what_gravity_and_coupling_would_change_with_the_right_numbers():
+    demo = _demo()
+    start, stretched, folded = [0, -1.2, 1.2, -1.57, -1.57, 0], [0] * 6, [0, -1.57, 2.8, -1.2, 0, 0]
+    (g_start, _, _), (g_out, lift_out, base_out), (_, lift_in, base_in) = _arm(start), _arm(stretched), _arm(folded)
+    kp = demo.INERTIA[1] / 1.1 * demo.OMEGA ** 2                  # the shoulder's gain with the default 10 % model error
+    sag_start, sag_out = np.degrees(g_start / kp), np.degrees(g_out / kp)
+
+    text = (ROOT / "docs" / "10_controllers_and_execution.md").read_text(encoding="utf-8")
+    box = text[text.index("**What this simulation leaves out"):text.index("**Break it.**")]
+    assert f"about {g_start:.0f} N·m in this demo's start pose and {g_out:.0f} N·m" in box
+    assert f"Kp ≈ {round(kp, -1):.0f} N·m/rad" in box
+    assert f"about {sag_start:.1f}° here and {sag_out:.1f}°" in box
+    assert f"about {lift_out / lift_in:.0f}× larger stretched out than folded, and the base's about " \
+           f"{base_out / base_in:.0f}×" in box
+    # Where a learner meets the numbers: the box comes before the Break-its, and the widget's caption says it too.
+    assert text.index("What this simulation leaves out") < text.index("**Break it.**")
+    caption = text[text.index("<tracking-controller>"):]
+    assert re.search(r"no gravity.*none of the coupling", caption.split("## Check yourself")[0], re.S)
