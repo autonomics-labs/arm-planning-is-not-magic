@@ -34,3 +34,26 @@ def test_requirements_txt_states_the_same_lower_bounds_as_pyproject():
     lines = [line for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.startswith("#")]
     assert [line.replace('"', "'") for line in lines] == [spec.replace('"', "'") for spec in stated]
+
+
+def test_ci_tests_the_declared_minimums_on_python_310():
+    """CI's 3.10 entry installs each runtime dependency at its lower bound, so the bounds pyproject states are tested."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("minimums", ROOT / ".github" / "scripts" / "minimums.py")
+    minimums = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(minimums)
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    block = pyproject.split("\ndependencies = [", 1)[1].split("]", 1)[0]
+    bounds = [spec.replace(">=", "==") for spec in re.findall(r'"([^"]+)"', block)]
+    assert minimums.minimums(pyproject) == bounds and len(bounds) == 5
+
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    job = ci[ci.index("\n  test:\n"):ci.index("\n  notebooks:\n")]
+    assert "MINIMUMS: ${{ matrix.python-version == '3.10' && 'yes' || '' }}" in job
+    assert "python .github/scripts/minimums.py > minimums.txt" in job
+    assert 'pip install -c minimums.txt -e ".[all,test]"' in job
+
+    import pytest
+    with pytest.raises(SystemExit, match="no plain lower bound"):
+        minimums.minimums('[project]\ndependencies = [\n    "numpy",\n]\n')

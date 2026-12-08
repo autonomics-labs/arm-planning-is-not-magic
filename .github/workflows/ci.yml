@@ -63,9 +63,21 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             .github/requirements-test.txt
-      # The documented one-line install (docs/00_setup.md), so CI proves it works.
+      # The documented one-line install (docs/00_setup.md), so CI proves it works. On Python 3.10 each runtime
+      # dependency is held to the lowest version pyproject.toml allows, so the declared minimums are what this entry
+      # tests, every run (CONTRIBUTING, "Dependency versions"); the other entries get the newest.
       # Two workers fit the hosted runner. Keep each file on one worker: several tests share module state.
-      - run: pip install -e ".[all,test]" -r .github/requirements-test.txt
+      - name: Install (the declared minimums on Python 3.10)
+        env:
+          MINIMUMS: ${{ matrix.python-version == '3.10' && 'yes' || '' }}
+        run: |
+          if [ -n "$MINIMUMS" ]; then
+            python .github/scripts/minimums.py > minimums.txt
+            cat minimums.txt
+            pip install -c minimums.txt -e ".[all,test]" -r .github/requirements-test.txt
+          else
+            pip install -e ".[all,test]" -r .github/requirements-test.txt
+          fi
       - name: Property-based tests (Hypothesis "ci" profile)
         timeout-minutes: 3        # about 10 s locally; the budget is 30 s, so 3 min means something broke
         env:

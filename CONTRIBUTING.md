@@ -448,8 +448,12 @@ running the tests on that version. When a CI job's oldest install moves up (for 
 **No bound above what Google Colab preinstalls.** Each notebook's first cell installs the course on Colab, and if
 that upgrades or downgrades a package Colab already has, the learner must restart the runtime before anything works.
 Before raising a bound, compare it with `pip-freeze.txt` in [googlecolab/backend-info](https://github.com/googlecolab/backend-info).
-That is why matplotlib's bound is 3.10.0, Colab's version, below CI's oldest (3.10.9): 3.10.0 was tested by hand
-(the full test suite and all ten notebooks pass), and it gets tested again when a bound changes.
+That is why matplotlib's bound is 3.10.0, Colab's version, below what the newer Pythons resolve.
+
+**CI tests the bounds as written.** Its Python 3.10 entry (`test (ubuntu-latest, 3.10)`) installs each runtime
+dependency at exactly its lower bound (`.github/scripts/minimums.py` turns `dependencies` into pip constraints); the
+other entries install the newest versions. So a PR that lowers or raises a bound is tested at the new bound, and
+every dependency needs a plain `>=` bound for the script to read.
 
 ## Code Style
 
