@@ -26,7 +26,7 @@ These issues came from **simulated persona testing**: AI agents role-played a ra
 - **For instructors:** the lab-setup table offers the browser notebooks, which need no install and no account (fixes #145); each release has the lab handouts as PDFs, `-handouts.zip` (fixes #144); generated lecture decks load the widgets and their figures (fixes #143).
 - **Video links on GitHub:** each chapter's "Watch the video" line is now in its Markdown, written from the same list as the site's, so a chapter read on GitHub shows it too.
 - **The README's first screen** says what you'll learn, what's different here, how to try it now in your browser, and who it's for, before the animation; the animation's long caption is folded under it.
-- **Grading's sandbox test now runs in CI:** the instructor kit's test that a student's symlink or FIFO can't reach the host needs Docker, so CI skipped it; it now runs with the image CI builds, and that step fails if it is skipped. `classroom.sh collect` gives each student a fresh work folder.
+- **Grading's sandbox test now runs in CI:** the instructor kit's test that a student's symlink or FIFO can't reach the host needs Docker, so CI skipped it; it now runs with the image CI builds, and that step fails if it is skipped. `classroom.sh collect` gives each student a fresh work folder. The grader (`tools/grade_class.py`) copies only the course files git tracks, so a cache or an untracked file in a teacher's checkout can neither stop grading nor reach the students' folders.
 
 
 ## [1.4.1] - 2026-12-08
