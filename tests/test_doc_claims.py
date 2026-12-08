@@ -171,6 +171,7 @@ def test_chapter_02_states_its_linear_algebra_and_the_glossary_defines_it():
     assert "plus matrix multiplication, the transpose and the cross product" in glance
     for lesson in ("matrix-multiplication", "inverse-matrices", "cross-products"):
         assert f"(https://www.3blue1brown.com/lessons/{lesson})" in glance
+    assert "(https://en.wikipedia.org/wiki/Transpose)" in glance              # the lessons above don't cover it
     assert "**Time:** ~25 min reading + ~20 min notebook." in glance          # the main path's time is unchanged
     glossary = doc("glossary.md")
     for term in LINEAR_ALGEBRA:
