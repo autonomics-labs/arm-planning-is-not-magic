@@ -435,6 +435,13 @@ class Pole(CollisionShape):
 Do not test only the link end points (`check_point` at each joint): an obstacle touching the middle of a
 long link is missed that way.
 
+## Dependency versions
+
+The lower bounds in `pyproject.toml` (mirrored in `requirements.txt`) are the oldest versions CI already installs and
+tests, read from its logs; the comment above `dependencies` names the job each comes from. Don't lower one without
+running the tests on that version. When a CI job's oldest install moves up (for example when a library drops Python
+3.10), raise the bound to match.
+
 ## Code Style
 
 - Formatter/linter: [ruff](https://docs.astral.sh/ruff/)

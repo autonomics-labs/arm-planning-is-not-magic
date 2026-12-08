@@ -20,12 +20,17 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
 ]
+# Each lower bound is the oldest version CI already installs and tests, read from its logs (CI run 48003350811 and
+# its siblings on master 338c368). numpy 1.26.4 is the Docker image's numpy<2 (test-ompl). scipy 1.15.3 and
+# matplotlib 3.10.9 are what the Python 3.10 test job resolves. toppra 0.6.3 is built from source by the macOS and
+# "toppra from source" workflows. ruckig 0.19.4 is what every job installs. A bound below what CI runs is a promise
+# nobody checks: test an older version before lowering one (CONTRIBUTING, "Dependency versions").
 dependencies = [
-    "numpy>=1.20.0",
-    "toppra>=0.2.0",
-    "ruckig>=0.11.0",
-    "matplotlib>=3.5.0",
-    "scipy>=1.7",
+    "numpy>=1.26.4",
+    "toppra>=0.6.3",
+    "ruckig>=0.19.4",
+    "matplotlib>=3.10.9",
+    "scipy>=1.15.3",
 ]
 
 [project.optional-dependencies]

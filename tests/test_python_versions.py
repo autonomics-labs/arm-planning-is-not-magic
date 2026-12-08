@@ -23,3 +23,14 @@ def test_classifiers_ci_and_the_ompl_marker_agree():
     assert all(tuple(map(int, v.split("."))) < first_without for v in tested)
     setup = (ROOT / "docs" / "00_setup.md").read_text(encoding="utf-8")
     assert f"Python {tested[0]}–{tested[-1]}: the versions CI tests" in setup
+
+
+
+def test_requirements_txt_states_the_same_lower_bounds_as_pyproject():
+    """requirements.txt mirrors pyproject.toml's runtime dependencies and the OMPL extra, bounds and markers included."""
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    block = pyproject.split("\ndependencies = [", 1)[1].split("]", 1)[0]
+    stated = re.findall(r'"([^"]+)"', block) + [re.search(r"^planning = \[\"(.+)\"\]$", pyproject, re.M).group(1)]
+    lines = [line for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#")]
+    assert [line.replace('"', "'") for line in lines] == [spec.replace('"', "'") for spec in stated]
