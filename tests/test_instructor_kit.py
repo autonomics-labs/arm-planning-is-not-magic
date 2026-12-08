@@ -394,6 +394,22 @@ def test_deck_wraps_widgets_in_generic_frame():
     assert ":is(" not in rendered
 
 
+def test_a_deck_written_anywhere_finds_its_figures_and_the_versioned_widgets(tmp_path, monkeypatch):
+    """#143: the bundle moved to /v<major>/ with the versioned site, and figures resolve from wherever -o writes."""
+    major = re.search(r'^version = "(\d+)\.', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
+    page = ROOT / "docs" / "05_sampling_based_planning.md"
+    monkeypatch.chdir(tmp_path)
+    for out in (tmp_path / "decks" / "05.md", Path("sibling") / "deep" / "05.md"):
+        assert materials.main(["deck", str(page), "-o", str(out)]) == 0
+        deck = out.read_text(encoding="utf-8")
+        src = re.search(r'<script type="module" src="([^"]+)"', deck).group(1)
+        assert src == f"https://autonomics-labs.github.io/arm-planning-is-not-magic/v{major}/assets/widgets/widgets.js"
+        figures = re.findall(r'src="([^"]+/figures/[^"]+\.png)"', deck)
+        assert figures and all((out.parent / f).resolve().is_file() for f in figures), figures
+    assert materials.main(["deck", str(page), "-o", "x.md", "--assets", "../course/docs"]) == 0   # still overridable
+    assert 'src="../course/docs/figures/' in Path("x.md").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("page", materials.chapters(), ids=lambda p: p.name[:2])
 def test_every_chapter_parses_into_a_deck_and_a_handout_without_answers(page):
     text = page.read_text(encoding="utf-8")

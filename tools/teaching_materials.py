@@ -18,6 +18,7 @@ printed: they are in the chapter and the deck's notes) and the exercises. --pdf 
 
 import argparse
 import html
+import os
 import re
 import sys
 from pathlib import Path
@@ -26,7 +27,18 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 CHAPTER = re.compile(r"(\d\d)_[a-z0-9_]+\.md")
 SITE = "https://autonomics-labs.github.io/arm-planning-is-not-magic"
-WIDGETS = f"{SITE}/assets/widgets/widgets.js"
+
+
+def _major() -> str:
+    """This checkout's major version ("1" for 1.4.1), from pyproject.toml."""
+    found = re.search(r'^version = "(\d+)\.', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)
+    return found.group(1) if found else "1"
+
+
+# The site is versioned: the bundle lives in the release's major version folder (/v1/ for 1.x, which keeps serving
+# 1.x after 2.0 ships, as tools/release_assets.py's site_url says). /latest/ only redirects pages, and the
+# unversioned path is a 404 (#143).
+WIDGETS = f"{SITE}/v{_major()}/assets/widgets/widgets.js"
 SKIP = {"Run it", "Check yourself", "What Comes Next", "At a glance", "Further reading"}
 NOTE_MAX = 1800
 
@@ -192,6 +204,15 @@ def _section_slide(title: str, body: str, assets: str) -> str:
     return "\n".join(out) + _notes(" ".join(t for k, t in bs if k in ("p", "li")))
 
 
+def assets_for(out: Path | None) -> str:
+    """The docs folder (for figures) as a deck at `out` links it: relative to the deck's folder, wherever that is.
+    With no `out` (the deck is printed), relative to the current folder."""
+    try:
+        return Path(os.path.relpath(DOCS, (out.parent if out else Path()).resolve())).as_posix()
+    except ValueError:      # on Windows, a deck on another drive: no relative path there
+        return DOCS.as_posix()
+
+
 def deck(path: Path, assets: str = "../../docs", widgets: str = WIDGETS) -> str:
     ch = chapter(path)
     out = [
@@ -343,7 +364,7 @@ def main(argv=None) -> int:
     d = sub.add_parser("deck", help="draft a Marp slide deck")
     d.add_argument("chapter", type=Path)
     d.add_argument("-o", "--out", type=Path, help="default: print it")
-    d.add_argument("--assets", default="../../docs", help="the docs folder, relative to the deck (for figures)")
+    d.add_argument("--assets", help="the docs folder, relative to the deck (for figures); default: found from -o")
     d.add_argument("--widgets", default=WIDGETS, help="the widgets bundle URL ('' for none)")
     h = sub.add_parser("handout", help="a printable lab handout (HTML, optionally PDF)")
     h.add_argument("chapter", type=Path, nargs="?")
@@ -353,7 +374,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     if args.what == "deck":
-        text = deck(args.chapter, args.assets, args.widgets)
+        text = deck(args.chapter, args.assets if args.assets is not None else assets_for(args.out), args.widgets)
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(text, encoding="utf-8")

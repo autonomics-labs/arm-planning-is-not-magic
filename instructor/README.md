@@ -130,7 +130,9 @@ npx @marp-team/marp-cli@4.5.1 --no-stdin --html 05_sampling_based_planning.md   
 npx @marp-team/marp-cli@4.5.1 --no-stdin --html --allow-local-files --pdf 05_sampling_based_planning.md   # handout PDF
 ```
 
-Generate decks to a folder outside the course checkout (nothing generated is committed here). A deck has:
+Generate decks to a folder outside the course checkout (nothing generated is committed here). A deck links the
+chapter's figures from the checkout, relative to wherever `-o` writes it, so keep the checkout where it was (or pass
+`--assets` with the docs folder's path from the deck). A deck has:
 
 - the chapter's goals;
 - one slide per section (its opening sentence and a few points; the **whole section text in the speaker notes**);
@@ -139,9 +141,9 @@ Generate decks to a folder outside the course checkout (nothing generated is com
 - the exercises and their check command.
 
 Where a chapter has an interactive widget, the **HTML deck runs the live widget** inside the slide (loaded from the
-course website, so the lecture room needs a network). PDF and image exports show the widget's figure instead.
-[Marp](https://marp.app) decks are plain Markdown: edit them in any editor, or preview them with the Marp extension for
-VS Code.
+course website's folder for this major version, `/v1/`, so the lecture room needs a network). PDF and image exports
+show the widget's figure instead. [Marp](https://marp.app) decks are plain Markdown: edit them in any editor, or
+preview them with the Marp extension for VS Code.
 
 **A generated deck is a draft.** Plan on about 30 minutes per chapter to cut, reorder and add your own examples.
 Write the deck into your own teaching folder and edit it there.
