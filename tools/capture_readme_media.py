@@ -24,7 +24,7 @@ What it writes to docs/assets/:
     hero.mp4                    the same animation as a video, which the docs site plays (needs ffmpeg)
     hero_still.png              one frame of it, labels included: the README's reduced-motion fallback
     start_here_viser.png        an unlabelled mid-motion frame from the hero
-    planners_viser.png          demos/05_planners_meshcat.py: several planners' paths overlaid (viser)
+    planners_viser.png          demos/05_planners_3d.py: several planners' paths overlaid (viser)
     compare_planners.png        terminal output of `python demos/05_compare_planners.py`
     exercises_check.png         terminal output of `python -m exercises check 05`, first with a classic bug
                                 planted in a temporary copy (your own exercise file is never touched), then
@@ -431,7 +431,7 @@ def capture_hero(playwright):
 
 
 # ---------------------------------------------------------------------------
-# 2. Several planners overlaid: demos/05_planners_meshcat.py
+# 2. Several planners overlaid: demos/05_planners_3d.py
 # ---------------------------------------------------------------------------
 
 def capture_planners(playwright):
@@ -442,7 +442,7 @@ def capture_planners(playwright):
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
     from planners import OMPL_AVAILABLE, benchmark
 
-    demo = load_demo("05_planners_meshcat")
+    demo = load_demo("05_planners_3d")
     robot = demo.UR5OneTurn(collision_manager=None)  # the demo's planning bounds: one turn per joint
     demo.SCENE.apply_collision(robot)
     space = JointStateSpace(robot)

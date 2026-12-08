@@ -21,7 +21,7 @@ python -m pip install -e ".[dev]"
 pre-commit install
 ```
 
-`[dev]` installs the test tools, OMPL, Meshcat, the notebook tooling and the linters; the docs preview needs
+`[dev]` installs the test tools, OMPL, the 3D viewer (viser), the notebook tooling and the linters; the docs preview needs
 the separate `[site]` extra below. Activate `.venv` in each new terminal. The first pre-commit run downloads
 its own hook environments and may take longer than later runs. CI runs the same
 pre-commit hooks on every file, so a clean `pre-commit run --all-files` means lint will pass.
@@ -474,8 +474,8 @@ All images are generated from the code, never drawn by hand, so they stay true w
   `python tools/make_figures.py --check` and fails if a figure is stale.
 - **README screenshots and hero GIF** (`docs/assets/`): `python tools/capture_readme_media.py` replays the demos in
   viser inside a headless Chromium and captures the real terminal output of the commands the README names.
-  Install `pip install playwright pyoxipng "viser[urdf]==1.1.1"` and `python -m playwright install chromium`, plus
-  ffmpeg and gifsicle for the hero. Viser is a capture-tool requirement only; the demos still use Meshcat.
+  It needs the course's 3D viewer (`pip install -e ".[all]"`), `pip install playwright pyoxipng` and
+  `python -m playwright install chromium`, plus ffmpeg and gifsicle for the hero.
   The hero uses the fixed goal-side camera, seed 1, the same planner labels and timing; `hero_still.png` is its
   final RRT* frame, and `start_here_viser.png` is an unlabelled mid-motion frame. Rerun when a scene, planner or
   printed table changes; `--only hero|planners|terminal|controller` redoes one item and leaves no server or browser

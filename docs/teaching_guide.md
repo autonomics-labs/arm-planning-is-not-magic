@@ -98,7 +98,7 @@ For an intensive unit inside a larger robotics course: about 3 hours of class pl
 
 - the appendices;
 - chapter 09 (keep the one-paragraph takeaway: jerk limits cost time);
-- the Meshcat demos (the notebooks cover the same ideas without a browser).
+- the 3D demos (the notebooks cover the same ideas without a browser).
 
 ## A 10-week class
 
@@ -109,7 +109,7 @@ and the "Break it" box, and start the exercise.
 |---|---|---|---|
 | 1 | 00 Setup, 01 Configuration space | Install and verify (below); notebook 01; chapter 01 "Break it" | — |
 | 2 | 02 Forward kinematics | Notebook 02; demo 02; Jacobian and singularities | Exercise 01 |
-| 3 | 03 IK is not planning | Notebook 03; demo 03 (Meshcat) | Exercise 02 |
+| 3 | 03 IK is not planning | Notebook 03; demo 03 (3D viewer) | Exercise 02 |
 | 4 | 04 Collision checking | Notebook 04; demo 04; edge resolution and tunnelling | Exercise 03 |
 | 5 | 05 Sampling-based planning (A3 as reading) | Notebook 05; `05_compare_planners.py`; seeds, step size, goal bias | Exercise 04 |
 | 6 | 06 Path smoothing | Notebook 06; demo 07 with `--shortcut-iterations 0` vs default | Exercise 05; open the planning challenges |
@@ -228,9 +228,8 @@ Docker). For a lab, install with `.[all,notebooks]` so Jupyter is there too.
 
 **Docker:** see [`docker/README.md`](../docker/README.md). The [Makefile](../docker/Makefile) wraps it as `make build`,
 `make up`, `make shell`; `make demo` and `make test` run in a throwaway container, so `make up` isn't needed. To see
-Meshcat from Docker, start the container (`make up`, then `make shell`) and run a demo there. The viewer listens on
-port 7000 inside the container, which docker-compose maps to **7001** on the host: open
-http://localhost:7001/static/, not the URL the demo prints (that one is the container's).
+the 3D viewer from Docker, start the container (`make up`, then `make shell`) and run a demo there, then open the URL
+it prints, http://localhost:8080.
 
 **Browser (beta):** Python runs inside the page, so nothing is installed and nobody signs in, and everything it loads
 comes from the course site itself (no Google, no Colab). Notebooks 01–07 and 10 run there; 08 and 09 need Colab or an
@@ -240,13 +239,14 @@ stay in that browser (File → Download keeps a copy). The beta is shared by eve
 course, not the one your term is pinned to.
 
 **Colab:** each notebook's first cell installs the package from GitHub when it detects Colab (about a minute).
-The notebooks run fully there. The Meshcat demos (00, 03, 05_planners_meshcat) open a browser 3D viewer and are
-meant for a local install; their `--headless` mode prints results without it. The badges open the `master` branch,
-so open one notebook in Colab yourself before the first class.
+The notebooks run fully there. The 3D demos (00, 03, 05_planners_3d) open a browser 3D viewer and are meant for a
+local install (no notebook uses the viewer, so Colab doesn't install it; showing it from Colab is untested); their
+`--headless` mode prints results without it. The badges open the `master` branch, so open one notebook in Colab
+yourself before the first class.
 
-**Remote machines and JupyterHub:** the Meshcat viewer is a web page served by the machine that runs the demo. On a
-remote lab server, forward the port in the printed URL (7000 unless it's taken), e.g.
-`ssh -L 7000:localhost:7000 user@host`, and open that URL. On JupyterHub,
+**Remote machines and JupyterHub:** the 3D viewer is a web page served by the machine that runs the demo. On a
+remote lab server, forward the port in the printed URL (8080 unless it's taken), e.g.
+`ssh -L 8080:localhost:8080 user@host`, and open that URL. On JupyterHub,
 use `--headless`, the notebooks, or the docs-site widgets instead.
 
 **The docs site** (https://autonomics-labs.github.io/arm-planning-is-not-magic/) renders every chapter and notebook,

@@ -5,7 +5,7 @@ services:
       dockerfile: docker/Dockerfile
     image: arm-planning-is-not-magic:latest
     container_name: arm-planning-dev
-    # A real init as PID 1 reaps orphaned processes (e.g. Meshcat's zmqserver), so `make test` behaves
+    # A real init as PID 1 reaps orphaned processes (a test's subprocess, say), so `make test` behaves
     # the same in a throwaway container (`run --rm`) as in a running one.
     init: true
     volumes:
@@ -17,13 +17,12 @@ services:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
     working_dir: /workspace/arm-planning-is-not-magic
     ports:
-      # Meshcat web UI — open http://localhost:7001/static/ in browser
-      # Uses 7001 on host to avoid conflicts; meshcat runs on 7000 inside container
-      - "7001:7000"
-      # Meshcat ZMQ server
-      - "6001:6000"
+      # The 3D viewer (demos 00, 03, 05_planners_3d): http://localhost:8080, published on this machine only
+      - "127.0.0.1:8080:8080"
     environment:
       - PYTHONPATH=/workspace/arm-planning-is-not-magic
+      # Inside the container the viewer must listen on every interface for the published port to reach it
+      - VISER_HOST=0.0.0.0
       - DISPLAY=${DISPLAY:-:0}
     stdin_open: true
     tty: true

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Demo 05 (Meshcat): Multi-Planner Trajectory Visualization in Meshcat.
+Demo 05 (3D): Several Planners' Paths in the 3D Viewer.
 
 Runs multiple motion planners on the same problem and overlays all trajectories
-in a browser tab via meshcat — no display server required. Use this to compare:
+in the 3D viewer (viser), in a browser tab: no display server required. Use this to compare:
 - Path quality (smoothness, directness)
 - Planning time per algorithm
 - Trajectory duration after TOPP-RA parameterization
@@ -15,16 +15,16 @@ exercises use: the same poses in a 32x smaller box, which single-tree RRT and RR
 plans in a ±π box").
 
 Run locally:
-    python demos/05_planners_meshcat.py
-    python demos/05_planners_meshcat.py --planners RRT RRT-Connect "RRT*"
-    python demos/05_planners_meshcat.py --execute
-    python demos/05_planners_meshcat.py --execute --speed 0.75
+    python demos/05_planners_3d.py
+    python demos/05_planners_3d.py --planners RRT RRT-Connect "RRT*"
+    python demos/05_planners_3d.py --execute
+    python demos/05_planners_3d.py --execute --speed 0.75
 
-The script prints the Meshcat viewer URL to open in your browser.
+The script prints the viewer's URL (http://localhost:8080) to open in your browser.
 
 Or optionally inside Docker:
-    docker run --rm -p 7000:7000 arm-planning-is-not-magic:ci \\
-        python3 demos/05_planners_meshcat.py
+    docker run --rm -p 8080:8080 -e VISER_HOST=0.0.0.0 arm-planning-is-not-magic:ci \\
+        python3 demos/05_planners_3d.py
 """
 
 import argparse
@@ -40,12 +40,7 @@ from core.state_space import JointStateSpace
 from parameterization.toppra_parameterization import ToppraTimeParameterizer
 from planners import OMPL_AVAILABLE, SCRATCH_PLANNERS, benchmark, print_comparison_table
 from visualization.scene import HeadlessVisualizer, Scene, SceneObstacle
-
-try:
-    from visualization.meshcat_visualizer import MeshcatVisualizer
-except ImportError:
-    MeshcatVisualizer = None
-
+from visualization.viser_visualizer import VISER_AVAILABLE, ViserVisualizer
 
 # Single-tree planners grow from the start only, so they get twice the base budget. RRT* also keeps
 # rewiring for a shorter path until its budget runs out, so it always uses all of it.
@@ -90,7 +85,7 @@ def main():
         available = list(SCRATCH_PLANNERS.keys())
         default_planners = ["RRT-Connect", "RRT*", "PRM"]
 
-    parser = argparse.ArgumentParser(description="Compare planners in Meshcat browser")
+    parser = argparse.ArgumentParser(description="Compare planners in the 3D viewer")
     parser.add_argument("--planners", nargs="+", default=default_planners, choices=available)
     parser.add_argument(
         "--timeout",
@@ -109,12 +104,12 @@ def main():
     headless = args.headless or bool(os.environ.get("HEADLESS"))
     base_timeout = min(args.timeout, 1.0) if headless else args.timeout
 
-    if not headless and MeshcatVisualizer is None:
-        print("ERROR: pip install meshcat")
+    if not headless and not VISER_AVAILABLE:
+        print('ERROR: pip install -e ".[viser]"')
         raise SystemExit(1)
 
     print("=" * 60)
-    print("MULTI-PLANNER MESHCAT VISUALIZATION")
+    print("SEVERAL PLANNERS IN THE 3D VIEWER")
     print("=" * 60)
 
     robot = UR5OneTurn(collision_manager=None)
@@ -132,7 +127,7 @@ def main():
     print("Planning bounds: one turn per joint (-pi..pi), not the URDF's -2pi..2pi: same poses, a 32x smaller")
     print("box to sample, which gives single-tree RRT* a fair chance (see UR5OneTurn).")
 
-    viz_cm = HeadlessVisualizer() if headless else MeshcatVisualizer(open_browser=False, fk=fk)
+    viz_cm = HeadlessVisualizer() if headless else ViserVisualizer(open_browser=False, fk=fk)
     with viz_cm as viz:
         print(f"\n==> Open in browser: {viz.url}")
         if not headless:
@@ -192,7 +187,7 @@ def main():
         viz.clear_path()
         viz.visualize_multi_planner_trajectories(
             successful,
-            show_labels=False,
+            show_labels=True,
             line_width=4,
             sample_every=2,
         )

@@ -112,11 +112,11 @@ Linux, install a C compiler (`build-essential`).
 git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git && cd arm-planning-is-not-magic
 python3 --version                  # needs 3.10–3.13 (3.14: no OMPL) (stock macOS python3 is 3.9: brew install python@3.12)
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[all]"            # core + OMPL planners + Meshcat viewer (on macOS/ARM, toppra builds from source: needs a C compiler)
+pip install -e ".[all]"            # core + OMPL planners + 3D viewer (on macOS/ARM, toppra builds from source: needs a C compiler)
 python demos/00_start_here.py
 ```
 
-Open the `==> Open in browser: http://127.0.0.1:…/static/` link the demo prints. You'll watch the arm plan
+Open the `==> Open in browser: http://localhost:8080` link the demo prints. You'll watch the arm plan
 and execute a 90° move around three obstacles.
 
 On Windows (WSL2), macOS older than 15, or with Docker, follow [docs/00_setup.md](docs/00_setup.md).
@@ -128,7 +128,7 @@ Every picture is a real capture of this repo running (regenerate them with `pyth
 <table>
 <tr>
 <td align="center" width="50%"><a href="demos/00_start_here.py"><img src="docs/assets/start_here_viser.png" width="400" alt="Viser view of the UR5, drawn with Universal Robots' own meshes, mid-motion along a thick green tool path from a teal start to a yellow goal beyond a red slab and an orange pillar, with three other planners' tool paths drawn as faint loops above it"></a><br><b>3D in your browser:</b> demo 00's problem, mid-motion (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
-<td align="center" width="50%"><a href="demos/05_planners_meshcat.py"><img src="docs/assets/planners_viser.png" width="400" alt="Viser view of the UR5, drawn with Universal Robots' own meshes, beside a blue sphere obstacle, with four colored end-effector paths from RRT-Connect, RRT*, KPIECE1 and BKPIECE1"></a><br><b>Four planners, one problem:</b> demo 05 overlays their paths (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
+<td align="center" width="50%"><a href="demos/05_planners_3d.py"><img src="docs/assets/planners_viser.png" width="400" alt="Viser view of the UR5, drawn with Universal Robots' own meshes, beside a blue sphere obstacle, with four colored end-effector paths from RRT-Connect, RRT*, KPIECE1 and BKPIECE1"></a><br><b>Four planners, one problem:</b> demo 05 overlays their paths (<a href="docs/05_sampling_based_planning.md">chapter 05</a>)</td>
 </tr>
 <tr>
 <td align="center" width="50%"><a href="docs/01_configuration_space.md"><img src="docs/assets/gallery/01_cspace_2link_twin.png" width="400" alt="Left: a 2-link arm and two disks in the workspace. Right: the same scene in configuration space, where the disks become curved forbidden bands"></a><br><b>A disk becomes a curved band</b> in C-space (<a href="docs/01_configuration_space.md">chapter 01</a>)</td>
@@ -244,9 +244,9 @@ include running the notebook or demo. Click a chapter to read it. **Run** is the
 | 00 | [Setup](docs/00_setup.md) | ~10 min | | [00_start_here](demos/00_start_here.py) | |
 | 01 | [Configuration space](docs/01_configuration_space.md) | ~40 min | [notebook](notebooks/01_configuration_space.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb) | | [`arm_hits_circle`](exercises/ch01_configuration_space.py) |
 | 02 | [Forward kinematics & the Jacobian](docs/02_forward_kinematics.md) | ~45 min | [notebook](notebooks/02_forward_kinematics.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/02_forward_kinematics.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/02_forward_kinematics.ipynb) | [02_fk_jacobian](demos/02_fk_jacobian.py) | [`geometric_jacobian`](exercises/ch02_forward_kinematics.py) |
-| 03 | [IK is not planning](docs/03_ik_vs_planning.md) | ~35 min | [notebook](notebooks/03_ik_solutions.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/03_ik_solutions.ipynb) | [03_ik_goal_meshcat](demos/03_ik_goal_meshcat.py) | [`select_ik_solution`](exercises/ch03_ik_vs_planning.py) |
+| 03 | [IK is not planning](docs/03_ik_vs_planning.md) | ~35 min | [notebook](notebooks/03_ik_solutions.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/03_ik_solutions.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/03_ik_solutions.ipynb) | [03_ik_goal_3d](demos/03_ik_goal_3d.py) | [`select_ik_solution`](exercises/ch03_ik_vs_planning.py) |
 | 04 | [Collision checking](docs/04_collision_checking.md) | ~25 min | [notebook](notebooks/04_collision_checking.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/04_collision_checking.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/04_collision_checking.ipynb) | [04_collision_checking](demos/04_collision_checking.py) | [`capsule_sphere_clearance`](exercises/ch04_collision_checking.py) |
-| 05 | [Sampling-based planning](docs/05_sampling_based_planning.md) | ~45 min | [notebook](notebooks/05_rrt_step_by_step.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/05_rrt_step_by_step.ipynb) | [05_compare_planners](demos/05_compare_planners.py), [05_planners_meshcat](demos/05_planners_meshcat.py) | [`nearest`](exercises/ch05_sampling_based_planning.py), [`steer`](exercises/ch05_sampling_based_planning.py) |
+| 05 | [Sampling-based planning](docs/05_sampling_based_planning.md) | ~45 min | [notebook](notebooks/05_rrt_step_by_step.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/05_rrt_step_by_step.ipynb) | [05_compare_planners](demos/05_compare_planners.py), [05_planners_3d](demos/05_planners_3d.py) | [`nearest`](exercises/ch05_sampling_based_planning.py), [`steer`](exercises/ch05_sampling_based_planning.py) |
 | 06 | [Path smoothing](docs/06_path_smoothing.md) | ~35 min | [notebook](notebooks/06_path_smoothing.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/06_path_smoothing.ipynb) | [00_start_here](demos/00_start_here.py) | [`shortcut`](exercises/ch06_path_smoothing.py) |
 | 07 | [Path vs trajectory](docs/07_path_vs_trajectory.md) | ~35 min | [notebook](notebooks/07_path_vs_trajectory.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/07_path_vs_trajectory.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/07_path_vs_trajectory.ipynb) | [07_plan_and_time](demos/07_plan_and_time.py), [07_trajectory_plots](demos/07_trajectory_plots.py) | [`rest_to_rest_duration`](exercises/ch07_path_vs_trajectory.py) |
 | 08 | [TOPP-RA](docs/08_toppra.md) | ~50 min | [notebook](notebooks/08_timing_comparison.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/08_timing_comparison.ipynb) | | [`slowest_speed_on_circle`](exercises/ch08_toppra.py) |
@@ -284,7 +284,7 @@ Prefer watching first? The [course videos](https://autonomics-labs.github.io/arm
 ## Demos
 
 The **See it** column above lists them. Run them from the repo root after `pip install -e ".[all]"`; add `--help`
-for a demo's flags, or `--headless` for no windows. Demos `00`, `03` and `05_planners_meshcat` open a 3D view in your
+for a demo's flags, or `--headless` for no windows. Demos `00`, `03` and `05_planners_3d` open a 3D view in your
 browser; the others print or plot.
 
 ## Notebooks
@@ -314,7 +314,7 @@ challenges with `python -m exercises challenge`. The rules are in [exercises/REA
 | [`core/`](core) | Robot model and kinematics, C-space, collision checking, path smoothing |
 | [`planners/`](planners) | From-scratch NumPy planners (RRT, RRT-Connect, RRT\*, PRM) and a table-driven OMPL wrapper |
 | [`parameterization/`](parameterization) | TOPP-RA and Ruckig: path to trajectory |
-| [`visualization/`](visualization) | Matplotlib plots and the Meshcat browser viewer |
+| [`visualization/`](visualization) | Matplotlib plots and the 3D browser viewer (viser) |
 | [`robots/ur5/`](robots/ur5) | The UR5 URDF everything is modelled on |
 | [`tests/`](tests) | pytest suite (OMPL-dependent tests are marked `ompl`) |
 
@@ -337,7 +337,7 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 - K. P. Hawkins, [Analytic inverse kinematics for the Universal Robots UR-5/UR-10 arms](https://hdl.handle.net/1853/50782), 2013 (the UR IK in chapter 03)
 - H. Pham & Q.-C. Pham, [A new approach to time-optimal path parameterization based on reachability analysis](https://arxiv.org/abs/1707.07239), 2018 (TOPP-RA)
 - L. Berscheid & T. Kröger, [Jerk-limited real-time trajectory generation with arbitrary target states](https://arxiv.org/abs/2105.04830), 2021 (Ruckig)
-- Libraries used here: [OMPL](https://ompl.kavrakilab.org/), [toppra](https://github.com/hungpham2511/toppra), [Ruckig](https://github.com/pantor/ruckig), [Meshcat](https://github.com/meshcat-dev/meshcat-python). The production stack this demystifies: [MoveIt](https://moveit.ai/)
+- Libraries used here: [OMPL](https://ompl.kavrakilab.org/), [toppra](https://github.com/hungpham2511/toppra), [Ruckig](https://github.com/pantor/ruckig), [viser](https://github.com/viser-project/viser). The production stack this demystifies: [MoveIt](https://moveit.ai/)
 
 ## Cite
 

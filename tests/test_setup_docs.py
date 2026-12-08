@@ -33,5 +33,6 @@ def test_the_docker_route_is_the_makefiles_commands_without_make():
 
 def test_the_docker_viewer_port_is_the_composes_host_port():
     compose = (ROOT / "docker" / "docker-compose.yml").read_text(encoding="utf-8")
-    host, container = re.search(r'"(\d+):(7000)"', compose).groups()
-    assert f"http://localhost:{host}/static/" in section("Docker (fallback)")
+    host, container = re.search(r'"127\.0\.0\.1:(\d+):(\d+)"', compose).groups()
+    assert host == container == "8080" and "VISER_HOST=0.0.0.0" in compose   # the URL the demo prints is right
+    assert f"http://localhost:{host}" in section("Docker (fallback)")

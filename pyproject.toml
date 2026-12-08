@@ -43,9 +43,11 @@ dependencies = [
 # and the course uses its own NumPy planners (planners.OMPL_AVAILABLE is False). CI doesn't test that Python; a 3.14
 # container ran the suite (OMPL tests skipped) when the marker was added. Drop it when OMPL has wheels for 3.14.
 planning = ["ompl>=2.0.1; python_version < '3.14'"]
-meshcat = ["meshcat>=0.3.2"]
-# Everything the course uses after the Quickstart: OMPL, Meshcat, and pytest for `python -m exercises check NN`.
-all = ["arm-planning-is-not-magic[planning,meshcat]", "pytest>=7.0", "pytest-timeout"]
+# The 3D viewer (demos 00, 03 and 05_planners_3d) and its URDF loader. viser's API moves between minor versions, so
+# the extra stays below the next one; CI's Python 3.10 entry tests the floor (.github/scripts/minimums.py).
+viser = ["viser[urdf]>=1.1.1,<1.2"]
+# Everything the course uses after the Quickstart: OMPL, the 3D viewer, and pytest for `python -m exercises check NN`.
+all = ["arm-planning-is-not-magic[planning,viser]", "pytest>=7.0", "pytest-timeout"]
 notebooks = [
     "nbmake==1.5.5",
     "pytest-timeout",
@@ -71,6 +73,7 @@ test = [
     "hypothesis>=6.100",  # tests/test_properties_*.py
     "yourdfpy>=0.0.53",   # an independent URDF reader that cross-checks ours (test_urdf_geometry, test_ur5_meshes)
     "pyoxipng==9.1.1",    # tools/optimize_images.py, tested by tests/test_optimize_images.py
+    "pyyaml>=6.0",        # tests that read the workflows and the pre-commit config (Meshcat used to bring it)
 ]
 dev = [
     "arm-planning-is-not-magic[test,all,notebooks]",

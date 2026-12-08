@@ -32,7 +32,7 @@ Every stage of the motion-planning pipeline depends on forward kinematics (FK):
 * **Visualization** places every 3D link mesh at its FK transform.
 * **Velocity control and numerical IK** differentiate FK with respect to joint angles to get the **Jacobian**.
 
-If FK disagrees with the rest of the pipeline—even by a few centimeters—every downstream module silently solves the wrong problem. That is why this repository parses **one** URDF file once and shares its joint frames across FK, analytic IK, collision proxies, and Meshcat.
+If FK disagrees with the rest of the pipeline—even by a few centimeters—every downstream module silently solves the wrong problem. That is why this repository parses **one** URDF file once and shares its joint frames across FK, analytic IK, collision proxies, and the 3D viewer.
 
 ---
 

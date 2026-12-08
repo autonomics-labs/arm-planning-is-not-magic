@@ -31,7 +31,7 @@
 - [ ] Relevant tests pass (list the exact command and result below)
 - [ ] `pytest tests/ -m "not ompl"` passes
 - [ ] Ran relevant demo(s)
-- [ ] Manually verified behaviour in a visualizer (Meshcat or matplotlib)
+- [ ] Manually verified behaviour in a visualizer (the 3D viewer or matplotlib)
 - [ ] Full suite `pytest tests/` passes, including OMPL tests (`pip install -e ".[all]"`)
 - [ ] N/A — docs / config only
 

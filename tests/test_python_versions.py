@@ -46,7 +46,7 @@ def test_ci_tests_the_declared_minimums_on_python_310():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     block = pyproject.split("\ndependencies = [", 1)[1].split("]", 1)[0]
     bounds = [spec.replace(">=", "==") for spec in re.findall(r'"([^"]+)"', block)]
-    assert minimums.minimums(pyproject) == bounds and len(bounds) == 5
+    assert minimums.minimums(pyproject) == bounds + ["viser==1.1.1"] and len(bounds) == 5   # and the 3D viewer's
 
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     job = ci[ci.index("\n  test:\n"):ci.index("\n  notebooks:\n")]
