@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
   - `smooth_path(..., shortcuts="points")` (`point_shortcut_smoothing`) joins random points anywhere along the path, not only waypoints. It checks everything new 5× more finely (every 0.01 rad by default). Demo 00's RRT\* path from the README's animation has 4 waypoints, and waypoint shortcuts can't shorten it at all; with this option it drops from 6.05 to 2.88 rad, and from 5.37 to 3.12 s.
   - `round_corners=True` (`round_polyline_corners`) rounds each corner on its own when the curve through all of them hits something, instead of falling back to the sharp polyline.
   - Both are off by default, so every published number is unchanged. Chapter 06 explains both, and why the shortest path is not the fastest.
+- **How far from optimal the README's RRT\* is:** the animation's caption says that RRT\* stops 50 iterations after its first path, that its 6.65 rad is the best of four on one seed rather than near-optimal (the shortest path found is about 1.9 rad), and that the lengths are in joint space while the drawn line is the tool's path. Chapter 05 has a table of how close this repo's and OMPL's planners get on demo 00, and shows that joint length and tool travel rank the planners differently.
 
 ## [2.0.0] - 2026-12-08
 

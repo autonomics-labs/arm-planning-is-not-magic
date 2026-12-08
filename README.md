@@ -44,12 +44,13 @@ account, in your browser (beta), and the full install takes about a minute ([thr
 <a href="docs/assets/hero_still.png"><picture>
   <source srcset="docs/assets/hero_still.png" media="(prefers-reduced-motion: reduce)">
   <img src="docs/assets/hero.gif" width="800"
-       alt="Animation captured in the viser browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal, with red, green and blue axes marking the tool and goal frames. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest on this seed at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest on seed 1; it plays at real speed along a green path, with the other three paths faint behind it.">
+       alt="Animation captured in the viser browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal, with red, green and blue axes marking the tool and goal frames. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest of the four on this seed at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest on seed 1; it plays at real speed along a green path, with the other three paths faint behind it. Its tool still loops round behind the base on the way: the shortest path found for this problem is about 1.9 rad.">
 </picture></a>
 
 <sub>Demo 00: four of the course's own planners solve the same problem. On this seed RRT* is the fastest, so it plays last
 at real speed, but <strong>only on this seed</strong>: over 30 seeds it was fastest on 7, and RRT-Connect on 12
-(see "What you're looking at").</sub>
+(see "What you're looking at"). It is the best of these four, not the best possible: the shortest path found for this
+problem is about 1.9 rad.</sub>
 
 </div>
 
@@ -58,7 +59,14 @@ at real speed, but <strong>only on this seed</strong>: over 30 seeds it was fast
 
 <sub>Demo 00's problem, captured from viser: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>) on seed 1, each path smoothed and timed with TOPP-RA as the demo does.
 They run with their default settings: a 2.5 rad step, goal bias 0.2 (0.25 for RRT*), RRT* rewiring within 3.25 rad,
-at most 8,000 iterations for RRT, 5,000 for RRT-Connect and 40,000 for RRT*, and 150 samples for PRM.
+at most 8,000 iterations for RRT, 5,000 for RRT-Connect and 40,000 for RRT*, and 150 samples for PRM. RRT* stops 50
+iterations after its first path, so it hardly refines it: on seed 1, rewiring shortened it by nothing.
+The numbers are each path's length in joint space (radians, all joints together); the line drawn is the tool's path,
+which ranks the planners differently (<a href="docs/05_sampling_based_planning.md#reading-a-planner-comparison">chapter 05</a>).
+RRT*'s 6.65 rad is far from optimal. The shortest path found for this problem is about 1.9 rad, and the best-timed one
+2.06 rad and 2.43 s (<a href="docs/05_sampling_based_planning.md#8-rrt-and-asymptotic-optimality">chapter 05, "How far from optimal?"</a>).
+Shortcuts between points on the path, rather than only between waypoints, take this same RRT* path to 2.88 rad and 3.12 s
+(<a href="docs/06_path_smoothing.md#when-no-two-waypoints-can-see-each-other">chapter 06</a>).
 RRT* is the fastest <em>on this seed</em>, so it plays last at real speed; the others play at 5×.
 <strong>It is not the fastest in general.</strong> Over seeds 1–30 on the same problem, RRT* was fastest on 7,
 RRT-Connect on 12, RRT on 10 and PRM on 1, with medians of 5.8, 5.9, 6.1 and 6.8 s. RRT also found no path within its
