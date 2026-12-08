@@ -178,6 +178,21 @@ So grade what a solution file can't give:
    checks and 0 on a variant). It doesn't stop copying the public reference solution, which passes any variant:
    that's what the copy flag and the oral check below are for. A student can run a variant too
    (`python -m exercises check 04 --class-seed 5`); only you know which one grades.
+
+   **What class variants stop, and what they don't:**
+   - **They stop** an answer tuned to the public inputs: a memorised table, or hard-coded cases. It passes the public
+     checks and fails the variant you grade on.
+   - **They don't stop** copying the reference solution, which passes every variant (the copy flag catches the
+     plain copies).
+   - **They don't stop a determined student either.** Their code runs in the same Python process as the checks, so it
+     can try to detect the variant or switch it off. The grader reads the class seed before their file is imported,
+     and flags any submission that touches it (or the checker, or the reference solutions). But code written by
+     someone who studies the grader can still get past both. The flag is a question, not a proof.
+   - **So grade alongside them:**
+     - the flags first: each `chNN flag` column in `grades.csv`, marked in bold in `grades.md`; ask before scoring;
+     - a short oral check on one function (item 3);
+     - the capstone, scored on scenes you pick (`python -m exercises capstone --scene-seed 17 42 91`): it has no public
+       answer to memorise, and its referee checks the motion the controller actually tracks.
 2. **Predictions (about 25 %): the handouts.** Grade the reasoning in "my prediction" and "what I saw", not whether
    the prediction was right. A wrong prediction that is explained well is the best answer on the sheet.
 3. **A 5-minute oral check:** pick one function from the student's own `exercises/chNN_*.py` and ask:

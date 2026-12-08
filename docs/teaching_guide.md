@@ -135,6 +135,15 @@ check both score 0. Copied or imported solutions are flagged for a conversation,
 [Grade at the deadline](../instructor/README.md#3-grade-at-the-deadline) for collecting the repos and what the grader
 can and can't detect.
 
+**Class variants, plainly.** Grade on a class variant you pick at grading time (`--class-seed N`):
+- **What they stop:** an answer that memorised the public checks' inputs.
+- **What they don't stop:** a copied reference solution, or a determined student whose code detects the variant or
+  switches it off. Their code runs alongside the checks, and the grader only flags such code; it can't prove a pass
+  is honest.
+- **What to grade with them:** read the flags first, add a short oral check on one function, and give real weight to
+  the capstone, scored on scenes you pick. The kit's [section 6](../instructor/README.md#6-the-answers-are-public-what-to-grade)
+  has the details.
+
 If you need a machine-readable report, pytest can write JUnit XML. Be careful: pytest counts untouched stubs as
 **skipped**, not failed, so it exits 0 for a blank submission. Only count a report as a pass if it shows
 `failures="0"` **and** `skipped="0"`:
