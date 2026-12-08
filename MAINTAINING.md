@@ -150,15 +150,15 @@ V=X.Y.Z; SITE=https://autonomics-labs.github.io/arm-planning-is-not-magic
 gh run list --workflow post-merge.yml --limit 1          # success
 gh run list --workflow pages.yml --limit 2               # the workflow_dispatch run after it: success
 gh release view "v$V" --json assets -q '.assets[].name'  # sdist, wheel, -$V.pdf, -$V-handouts.zip
-curl -s "$SITE/versions.json"                            # "v1 (X.Y.Z)" (for 1.x), aliases ["latest"]
-curl -s "$SITE/latest/00_setup/" | grep -c "v1/00_setup/" # not 0: /latest/<page>/ redirects to the release
+curl -s "$SITE/versions.json"                            # "v2 (X.Y.Z)" (for 2.x), aliases ["latest"]
+curl -s "$SITE/latest/00_setup/" | grep -c "v2/00_setup/" # not 0: /latest/<page>/ redirects to the release
 ```
 
 Then, in a browser:
-- `/v1/` shows `X.Y.Z` in the version selector, and `/dev/` shows the "development version" banner;
-- an old address such as `/08_toppra/#…` lands on the same section of `/v1/08_toppra/`;
+- `/v2/` shows `X.Y.Z` in the version selector (and `/v1/` still shows 1.5.1), and `/dev/` shows the "development version" banner;
+- an old address such as `/08_toppra/#…` lands on the same section of `/v2/08_toppra/`;
 - `/lite/` opens a notebook;
-- one link in the PDF opens a `/v1/` page.
+- one link in the PDF opens a `/v2/` page.
 
 **If something failed:**
 - **Post-Merge:** use **Re-run jobs** on the failed run. It replays the same commit. There is no manual trigger, on
@@ -169,13 +169,13 @@ Then, in a browser:
 ### The support window
 
 Classes plan a term around one release, so the newest minor release is supported for a term: **a class can pin
-`v1.5.x` and finish the term on it.**
-- **Only fixes ship as `v1.5.x`** (a `patch` release): wrong text or numbers, bugs, broken installs, security
+`v2.0.x` and finish the term on it.**
+- **Only fixes ship as `v2.0.x`** (a `patch` release): wrong text or numbers, bugs, broken installs, security
   fixes.
 - **A patch never changes what a class is graded on:** no check's inputs, no exercise's expected answer, no
   challenge's par and no chapter's order.
-- **New material waits for the next minor release** (1.6.0). 1.5.x keeps getting fixes for six months after 1.6.0 is
-  released, so a term that starts on 1.5 can end on it.
+- **New material waits for the next minor release** (2.1.0). From 2.0 on, a minor release keeps getting fixes for six
+  months after the next one is released, so a term that starts on it can end on it.
 - **Batch the fixes.** Tag a patch when something is broken for learners, not after every merged PR. A class can't
   follow a release a day.
 

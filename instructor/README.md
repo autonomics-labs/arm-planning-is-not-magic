@@ -40,8 +40,8 @@ APPLY=1 instructor/classroom.sh repos my-class-org class-template roster.csv    
 ```
 
 Pin the whole term to one release (`v1.5.1` above), so the chapters, checks and par numbers can't change under your
-students mid-term. Within `v1.5.x` only fixes ship, and none changes a check, an answer or a par number
-([the support window](../MAINTAINING.md#the-support-window)): moving to the newest `v1.5.x` mid-term is safe.
+students mid-term. Within `v2.0.x` only fixes ship, and none changes a check, an answer or a par number
+([the support window](../MAINTAINING.md#the-support-window)): moving to the newest `v2.0.x` mid-term is safe.
 
 ## 2. Students get feedback on every push
 
@@ -142,7 +142,7 @@ chapter's figures from the checkout, relative to wherever `-o` writes it, so kee
 - the exercises and their check command.
 
 Where a chapter has an interactive widget, the **HTML deck runs the live widget** inside the slide (loaded from the
-course website's folder for this major version, `/v1/`, so the lecture room needs a network). PDF and image exports
+course website's folder for this major version, `/v2/`, so the lecture room needs a network). PDF and image exports
 show the widget's figure instead. [Marp](https://marp.app) decks are plain Markdown: edit them in any editor, or
 preview them with the Marp extension for VS Code.
 
