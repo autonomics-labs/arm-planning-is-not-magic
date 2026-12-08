@@ -73,8 +73,8 @@ writes `submissions/grades.csv` (import it into your LMS) and `submissions/grade
   deadline. Commit dates are set by the student's computer and can be backdated, so they are only used for a repo
   with no runs, and the log says so for that student.
 - **Student code is untrusted code, so `collect` grades in a sandbox.** It refuses to run without `SANDBOX_IMAGE`:
-  each student is graded in their own container from `tools/sandbox.py`, the same sandbox the challenge leaderboard
-  uses: no network, a read-only system, course and submission, one writable results folder, limits on memory, CPUs,
+  each student is graded in their own container from `tools/sandbox.py`, the same sandbox a monthly challenge
+  entry is re-scored in: no network, a read-only system, course and submission, one writable results folder, limits on memory, CPUs,
   processes and time (`GRADE_TIMEOUT`, default 3600 s). Build the course's image with
   `cd docker && docker compose build`; it is tagged `arm-planning-is-not-magic:latest`.
   `collect --unsafe-host …` grades on your machine instead. Use it only for code you trust: it runs as you, with your

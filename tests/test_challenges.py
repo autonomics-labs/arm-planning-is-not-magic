@@ -1,4 +1,4 @@
-"""The challenge scorer: deterministic, machine-independent, and hard to game (the v1.2 leaderboard depends on it)."""
+"""The challenge scorer: deterministic, machine-independent, and hard to game (a month's re-score depends on it)."""
 
 import json
 import subprocess

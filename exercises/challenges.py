@@ -12,8 +12,8 @@
 How a score is made, so it means the same thing on every machine:
 - Every entry runs on 3 scene variants (seeds 1, 2, 3 by default). A variant moves the goal and nudges the
   obstacles (seed 0 is the public demo 00 scene). The score is the median, and an entry that fails any
-  variant is invalid. A monthly leaderboard scores on seeds kept secret until the month closes (committed to by
-  their SHA-256 when it opens, revealed at the close), so an entry tuned to the public seeds can't win.
+  variant is invalid. A monthly challenge scores on three new seeds picked after its deadline, so an entry tuned
+  to the public seeds can't win.
 - Scores are counts and lengths, never wall-clock time: collision checks (every call into the course's
   collision checker during your entry, however you reach it), path length in rad, and trajectory duration in s.
 - NumPy's global random generator and Python's `random` are seeded with the scene seed before each run, so an
@@ -21,12 +21,12 @@ How a score is made, so it means the same thing on every machine:
   global one too, unless an entry passes it an ``rng`` of its own (core.path_smoothing).
 - Every returned edge is re-checked every 0.02 rad, and every trajectory against the limits. Those checks
   are the scorer's own and are not counted.
-- A leaderboard re-checks paths and trajectories outside the entry's code, but the check count can only be measured
-  inside it: an entry that does more with the checker or the scorer than call them is read by hand before it ranks on
-  fewest-checks (tools/validate_challenge.py, #94).
+- Paths and trajectories are re-checked by the scorer, but the check count can only be measured inside the entry:
+  an entry that does more with the checker or the scorer than call them doesn't rank on fewest-checks, so a
+  maintainer reads every entry before ranking it (MAINTAINING.md, #94).
 - On Linux the scores are bit-for-bit identical across machines (arm64 and x86-64 measured). On macOS, Accelerate's
-  BLAS rounds forward kinematics' last bits differently, so a planning entry can differ by a few checks. A
-  leaderboard scores every entry on its own (Linux) machine.
+  BLAS rounds forward kinematics' last bits differently, so a planning entry can differ by a few checks. A month's
+  entries are re-scored on one (Linux) machine.
 """
 
 import hashlib
@@ -159,8 +159,8 @@ def run_planner(plan, seed=PUBLIC_SEED):
 def verify_planner(raw, seed=PUBLIC_SEED):
     """Judge a ``run_planner`` result on its own, with a fresh scene: ``{"problem", "checks", "length"}``.
 
-    It needs nothing from the run but the returned path and the check count, so it can run in a process the entry
-    never touched (tools/validate_challenge.py does, #94)."""
+    It needs nothing from the run but the returned path and the check count, so it could run in a process the entry
+    never touched (#94)."""
     robot, space, q_start, q_goal = planning_scene(seed)
     result = {"problem": None, "checks": int(raw["checks"]), "length": None}
     path = raw["path"]

@@ -274,7 +274,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       # These tests skip without Docker, so inside the container above they never run: here, on the runner, they must
       # run. A skip fails the step (a renamed image would otherwise turn the security tests into silent skips).
-      - name: Sandboxes, real Docker (leaderboard entries and the kit's grading; hostile code is contained)
+      - name: Sandboxes, real Docker (re-scored challenge entries and the kit's grading; hostile code is contained)
         run: |
           set -o pipefail   # a failing test must fail the step through `| tee` (run's default shell has no pipefail)
           pip install -e ".[test]"

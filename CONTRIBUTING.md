@@ -324,38 +324,8 @@ and replace every `<...>` before posting:
 
 ## Running the monthly challenge (maintainers)
 
-Entries are learners' code, so they never run on your machine directly.
-
-1. **Once:** build the course's image, `cd docker && docker compose build` (tagged `arm-planning-is-not-magic:latest`).
-2. **Open the thread** in Discussions → Show and tell. Draw the month's scoring seeds:
-
-   ```bash
-   python tools/validate_challenge.py --new-seeds    # prints seeds, salt and commitment
-   ```
-
-   Post only the **commitment** in the thread. Keep the seeds and the salt private (a password manager) until the
-   close. Entrants practise on the public seeds (1, 2, 3, the default of `python -m exercises challenge`) and post
-   that JSON with a link to their `my_challenges.py`. The JSON's `entry_sha256` pins the file they entered.
-3. **At the close, reveal and re-score.** Post the seeds and the salt in the thread. Then score each entry, from its
-   post and its `my_challenges.py`, on those seeds:
-
-   ```bash
-   SANDBOX_IMAGE=arm-planning-is-not-magic:latest python tools/validate_challenge.py comment.md \
-     --entry my_challenges.py --scoring-seeds S1 S2 S3 --salt SALT --commitment HEX --handle THEIR_HANDLE
-   ```
-
-   The validator refuses seeds that don't match the commitment. It scores the entry and par on the revealed seeds and
-   doesn't compare the practice scores in the JSON: they're on other seeds. An entry that fails a scoring seed is
-   disqualified from that challenge. Anyone can re-run the same command to check a result.
-
-   The entry runs in the sandbox (`tools/sandbox.py`): no network, a read-only copy of the course's tracked files
-   (not your `.env` or `.git`), writable space only in memory, and limits on memory, CPUs, processes, output and time.
-   Its result comes back on its output, so nothing it leaves on disk is read. Par runs there too, so both are scored
-   on the same (Linux) system. Without `SANDBOX_IMAGE` (or `--sandbox-image`) the validator refuses to run the entry; `--unsafe-host`
-   runs it on your machine instead, as you, so use it only for code you have read.
-4. **Rank only what is verified.** A report marks each challenge `verified` (a disqualified one is not). A
-   fewest-checks count is HELD when the entry touches the scorer or the collision checker: read that entry before it
-   ranks on fewest-checks.
+Entries are re-scored by hand, in the sandbox: the steps are in
+[MAINTAINING.md, section 2](MAINTAINING.md#2-every-month-the-challenge).
 
 ## How to Add a Robot (UR family)
 
