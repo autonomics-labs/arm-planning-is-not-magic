@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 - **The README's first screen is easier to scan:** its four answers (what you'll learn, what's different, whether you can try it now, whether it is for you) each have their own heading, with short bullets under them. The facts are the same. The first is titled "What will I learn?", so that its link doesn't take the anchor of the "What you'll learn" checklist further down.
+- Replace the README hero, gallery views and social preview with viser captures of the same URDF scenes and plans, including tool and goal axes; keep the capture command reproducible with a tool-only viser requirement.
 
 
 ## [1.5.1] - 2026-12-08

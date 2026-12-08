@@ -473,11 +473,14 @@ All images are generated from the code, never drawn by hand, so they stay true w
 - **Course figures** (`docs/figures/*.png`): `python tools/make_figures.py` regenerates them; CI runs
   `python tools/make_figures.py --check` and fails if a figure is stale.
 - **README screenshots and hero GIF** (`docs/assets/`): `python tools/capture_readme_media.py` replays the demos in
-  Meshcat inside a headless Chromium and captures the real terminal output of the commands the README names.
-  It needs `pip install playwright && python -m playwright install chromium` once, takes about a minute, and leaves
-  no Meshcat or browser process running. Rerun it when a demo's scene, the planners or a printed table change;
-  `--only hero|planners|terminal|controller` redoes one item. With ffmpeg installed, it also refreshes `hero.mp4`, the
-  copy of the hero that the docs site plays.
+  viser inside a headless Chromium and captures the real terminal output of the commands the README names.
+  Install `pip install playwright pyoxipng "viser[urdf]==1.1.1"` and `python -m playwright install chromium`, plus
+  ffmpeg and gifsicle for the hero. Viser is a capture-tool requirement only; the demos still use Meshcat.
+  The hero uses the fixed goal-side camera, seed 1, the same planner labels and timing; `hero_still.png` is its
+  final RRT* frame, and `start_here_viser.png` is an unlabelled mid-motion frame. Rerun when a scene, planner or
+  printed table changes; `--only hero|planners|terminal|controller` redoes one item and leaves no server or browser
+  running. PNG stills use compact palettes for the page budget; `hero.mp4` is the copy the docs site plays.
+  The social preview pairs a viser frame with its text panel.
 
 ### Export the course as PDF
 

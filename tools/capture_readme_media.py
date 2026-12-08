@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Regenerate the README's screenshots and hero GIF from the real code.
 
-Every image the README shows is a capture of this repo running: the Meshcat views come from a headless
-Chromium pointed at the same Meshcat server the demos start, and the terminal images are the real output
-of the commands they name. Nothing is drawn by hand.
+Every image the README shows is a capture of this repo running: viser renders the URDF, the demos' scenes
+and their planned motion in a headless Chromium. Terminal images are the real output of the commands they name.
+The demos themselves still use Meshcat; only the README media use viser.
 
 Setup (once):
 
-    pip install -e ".[all]" playwright
+    pip install -e ".[all]" playwright pyoxipng "viser[urdf]==1.1.1"
+    # Install ffmpeg and gifsicle too (e.g. brew install ffmpeg gifsicle).
     python -m playwright install chromium
 
 Run from the repo root:
@@ -19,11 +20,11 @@ Run from the repo root:
 What it writes to docs/assets/:
 
     hero.gif                    demo 00's problem (demos/00_start_here.py) solved by RRT-Connect, PRM, RRT and RRT*,
-                                each smoothed and timed as the demo does; the fastest plays last, at real speed (Meshcat)
+                                each smoothed and timed as the demo does; the fastest plays last, at real speed (viser)
     hero.mp4                    the same animation as a video, which the docs site plays (needs ffmpeg)
     hero_still.png              one frame of it, labels included: the README's reduced-motion fallback
-    start_here_meshcat.png      the same frame without the labels
-    planners_meshcat.png        demos/05_planners_meshcat.py: several planners' paths overlaid (Meshcat)
+    start_here_viser.png        an unlabelled mid-motion frame from the hero
+    planners_viser.png          demos/05_planners_meshcat.py: several planners' paths overlaid (viser)
     compare_planners.png        terminal output of `python demos/05_compare_planners.py`
     exercises_check.png         terminal output of `python -m exercises check 05`, first with a classic bug
                                 planted in a temporary copy (your own exercise file is never touched), then
@@ -33,8 +34,8 @@ What it writes to docs/assets/:
 The chapter 01 and chapter 05 images in the README reuse docs/figures/*.png, which tools/make_figures.py
 renders from the same code the notebooks run.
 
-Planning and smoothing are seeded, so reruns give the same pictures (OMPL 2.0.1). WebGL runs in software
-(SwiftShader), so no GPU is needed.
+Planning and smoothing are seeded (OMPL 2.0.1 for the comparison still). The hero's scratch planners stop after
+a fixed iteration budget. macOS uses Metal; elsewhere Chromium uses SwiftShader. Lighting may vary by renderer.
 """
 
 import argparse
@@ -52,8 +53,6 @@ REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "docs" / "assets"
 sys.path.insert(0, str(REPO))
 
-VIEW = {"width": 1200, "height": 800}            # browser viewport [CSS px]
-SCALE = 1.5                                      # device pixel ratio: sharper crops
 GIF_WIDTH = 800                                  # hero.gif width [px]
 GIF_FPS = 12
 BROWSER_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -81,42 +80,117 @@ def save_png(image_or_figure, path, **savefig_kw):
 
 
 # ---------------------------------------------------------------------------
-# Meshcat in a headless browser
+# Viser in a headless browser (tool-only dependency; the demos still use Meshcat)
 # ---------------------------------------------------------------------------
 
-class MeshcatCamera:
-    """A Meshcat visualizer plus a headless Chromium looking at it."""
+class ViserCamera:
+    """One URDF scene and its offscreen client renderer; no GUI or corner axes in captures."""
 
-    def __init__(self, viz, playwright, camera_position):
-        self.viz = viz
-        scene = viz._viz                       # the raw meshcat.Visualizer
-        scene["/Axes"].set_property("visible", False)
-        scene["/Grid"].set_property("visible", False)
-        scene["/Background"].set_property("top_color", [0.95, 0.96, 0.98])
-        scene["/Background"].set_property("bottom_color", [0.74, 0.77, 0.82])
-        # Meshcat's camera lives in a y-up frame: (x, z_up, -y) in world terms. It orbits the origin.
-        scene["/Cameras/default/rotated/<object>"].set_property("position", list(camera_position))
-        self.browser = playwright.chromium.launch(args=BROWSER_ARGS)
-        self.page = self.browser.new_page(viewport=VIEW, device_scale_factor=SCALE)
-        self.page.goto(viz.url)
-        self.page.wait_for_timeout(4000)                                   # three.js + URDF meshes load
-        self.page.add_style_tag(content=".dg { display: none !important; }")  # hide the controls panel
+    def __init__(self, robot, scene, playwright, q_start, q_goal, *, size=(800, 533),
+                 position=None, target=None, fov=None):
+        import viser
+        from viser.extras import ViserUrdf
 
-    def shot(self, path=None, settle_ms=120):
-        """Screenshot after Meshcat has applied the latest updates."""
-        self.page.wait_for_timeout(settle_ms)
-        return self.page.screenshot(path=path)
+        from core.collision_manager import Box, Sphere
+
+        self.robot, self.size = robot, size
+        self.browser = None
+        self.server = viser.ViserServer(host="127.0.0.1", port=0, verbose=False)
+        try:
+            server = self.server
+            server.scene.set_up_direction("+z")
+            server.gui.configure_theme(dark_mode=False, show_logo=False, show_share_button=False)
+            server.scene.world_axes.visible = False
+            self.arm = ViserUrdf(server, Path(robot.kinematics.urdf_path), root_node_name="/robot")
+            names = [joint.name for joint in robot.kinematics.joints]
+            self.order = [names.index(name) for name in self.arm.get_actuated_joint_names()]
+            self.arm.update_cfg(q_start[self.order])
+            server.scene.add_grid("/floor", width=2.4, height=2.4, cell_size=0.1, section_size=0.5,
+                                  cell_color=(215, 222, 231), section_color=(177, 188, 202))
+            for i, obstacle in enumerate(scene.obstacles):
+                shape = obstacle.shape
+                color = tuple(round(c * 255) for c in obstacle.color[:3])
+                common = dict(position=tuple(shape.center), color=color, opacity=obstacle.color[3])
+                if isinstance(shape, Box):
+                    server.scene.add_box(f"/obstacles/{i}", dimensions=tuple(shape.size), **common)
+                elif isinstance(shape, Sphere):
+                    server.scene.add_icosphere(f"/obstacles/{i}", radius=shape.radius, **common)
+                else:
+                    raise ValueError(f"No capture geometry for {type(shape).__name__}")
+            start, goal = robot.fk(q_start), robot.fk(q_goal)
+            server.scene.add_icosphere("/start_marker", radius=0.025, position=tuple(start[:3, 3]),
+                                       color=(0, 204, 204))
+            server.scene.add_frame("/goal_frame", axes_length=0.16, axes_radius=0.007, origin_radius=0.014,
+                                   origin_color=(240, 210, 0), **self.pose(goal))
+            ring = np.array([[0.085 * np.cos(t), 0.085 * np.sin(t), 0.0]
+                             for t in np.linspace(0, 2 * np.pi, 64, endpoint=False)])
+            server.scene.add_spline_catmull_rom("/goal_frame/ring", points=ring, closed=True, thickness=4.0,
+                                               thickness_units="screen", color=(240, 190, 0))
+            self.tcp = server.scene.add_frame("/tcp_frame", axes_length=0.105, axes_radius=0.004,
+                                              origin_radius=0.009, origin_color=(255, 100, 0), **self.pose(start))
+            server.initial_camera.position = position or HERO_CAMERA
+            server.initial_camera.look_at = target or HERO_TARGET
+            server.initial_camera.fov = fov or HERO_FOV
+            # Metal on macOS; software WebGL elsewhere, as the older captures used. Offscreen renders omit toasts.
+            browser_args = (["--use-angle=metal", "--enable-webgl", "--ignore-gpu-blocklist"]
+                            if sys.platform == "darwin" else BROWSER_ARGS)
+            self.browser = playwright.chromium.launch(args=[*browser_args, "--force-color-profile=srgb"])
+            page = self.browser.new_page(viewport={"width": 2 * size[0], "height": 2 * size[1]},
+                                         device_scale_factor=1)
+            self.errors = []
+            page.on("pageerror", lambda error: self.errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{server.get_port()}", wait_until="domcontentloaded")
+            page.wait_for_selector("canvas")
+            page.wait_for_timeout(5000)  # meshes, environment lighting and shaders finish loading
+            self.client = next(iter(server.get_clients().values()))
+            self.client.camera.position = position or HERO_CAMERA
+            self.client.camera.look_at = target or HERO_TARGET
+            self.client.camera.fov = fov or HERO_FOV
+            page.wait_for_timeout(1000)
+        except BaseException:
+            self.close()
+            raise
+
+    @staticmethod
+    def pose(T):
+        from viser.transforms import SO3
+
+        return dict(position=tuple(T[:3, 3]), wxyz=tuple(SO3.from_matrix(T[:3, :3]).wxyz))
+
+    def set_configuration(self, q):
+        pose = self.pose(self.robot.fk(q))
+        with self.server.atomic():
+            self.arm.update_cfg(q[self.order])
+            self.tcp.position, self.tcp.wxyz = pose["position"], pose["wxyz"]
+
+    def path(self, name, points, color, *, thickness=7.0, visible=True):
+        return self.server.scene.add_line_segments(name, points=np.stack([points[:-1], points[1:]], axis=1),
+                                                   colors=color, thickness=thickness, thickness_units="screen",
+                                                   visible=visible)
+
+    def shot(self):
+        from PIL import Image
+
+        rgba = self.client.get_render(2 * self.size[1], 2 * self.size[0], transport_format="png", timeout=30.0)
+        image = Image.fromarray(rgba).convert("RGBA")
+        background = Image.new("RGBA", image.size, (247, 249, 252, 255))
+        background.alpha_composite(image)
+        if self.errors:
+            raise RuntimeError("Viewer errors: " + "; ".join(self.errors))
+        return background.convert("RGB").resize(self.size, Image.Resampling.LANCZOS)
 
     def close(self):
-        self.browser.close()
+        try:
+            if self.browser is not None:
+                self.browser.close()
+        finally:
+            self.server.stop()
 
+    def __enter__(self):
+        return self
 
-def png_to_image(data, crop):
-    """Decode a screenshot and crop it; `crop` is (left, top, right, bottom) in CSS pixels."""
-    from io import BytesIO
-
-    from PIL import Image
-    return Image.open(BytesIO(data)).convert("RGB").crop(tuple(round(c * SCALE) for c in crop))
+    def __exit__(self, *_):
+        self.close()
 
 
 # ---------------------------------------------------------------------------
@@ -220,38 +294,6 @@ def plan_hero(demo):
     return robot, runs
 
 
-def _draw_tube(scene, name, points, color, radius=0.006, every=0.015):
-    """A path as a chain of thin cylinders: WebGL draws every line 1 px wide, too thin to see in an 800 px GIF."""
-    import meshcat.geometry as g
-
-    keep = [points[0]]
-    for p in points[1:]:
-        if np.linalg.norm(p - keep[-1]) >= every:
-            keep.append(p)
-    keep.append(points[-1])
-    material = g.MeshLambertMaterial(color=int("%02x%02x%02x" % color, 16))
-    for i, (a, b) in enumerate(zip(keep[:-1], keep[1:])):
-        d = b - a
-        length = float(np.linalg.norm(d))
-        if length < 1e-6:
-            continue
-        y = d / length                                             # Meshcat's cylinder runs along its y axis
-        x = np.cross(y, [0.0, 0.0, 1.0] if abs(y[2]) < 0.9 else [1.0, 0.0, 0.0])
-        x /= np.linalg.norm(x)
-        T = np.eye(4)
-        T[:3, :3] = np.column_stack([x, y, np.cross(x, y)])
-        T[:3, 3] = (a + b) / 2
-        scene[f"{name}/{i}"].set_object(g.Cylinder(length + radius, radius), material)
-        scene[f"{name}/{i}"].set_transform(T)
-
-
-def _draw_faint_line(scene, name, points, color):
-    import meshcat.geometry as g
-
-    material = g.LineBasicMaterial(color=int("%02x%02x%02x" % color, 16), transparent=True, opacity=0.8)
-    scene[name].set_object(g.Line(g.PointsGeometry(points.T.astype(np.float32)), material))
-
-
 def _hero_font(size, bold=False):
     """DejaVu Sans from matplotlib, so the labels look the same on every machine."""
     from matplotlib import font_manager
@@ -308,104 +350,84 @@ def _hero_overlay(image, runs, shown, active, winner=False):
     return image
 
 
-def capture_hero(playwright):
-    import meshcat.transformations as tf
+def _still_palette(image):
+    """Compact static captures for the home page's byte budget (the animation has its own palette)."""
     from PIL import Image
 
-    from visualization.meshcat_visualizer import MeshcatVisualizer
+    return image.quantize(colors=96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
 
+
+def capture_hero(playwright):
+    from PIL import Image
+
+    for binary in ("ffmpeg", "gifsicle"):
+        if not shutil.which(binary):
+            raise RuntimeError(f"The hero capture needs {binary}; install it before running --only hero.")
     demo = load_demo("00_start_here")
     robot, runs = plan_hero(demo)
-    fk = robot.kinematics
     for run in runs:
         print(f"hero: {run['name']:12s} {run['length']:5.2f} rad  {run['duration']:5.2f} s")
+    frames = []  # (unlabelled image, overlay arguments); holds reuse the same image
+    with ViserCamera(robot, demo.SCENE, playwright, demo.Q_START, demo.Q_GOAL) as camera:
+        lines = [camera.path(f"/tool_paths/{i}", np.array([robot.fk(q)[:3, 3] for q in run["trajectory"]]),
+                             run["color"], visible=False) for i, run in enumerate(runs)]
 
-    with MeshcatVisualizer(open_browser=False, fk=fk) as viz:
-        demo.SCENE.draw(viz)
-        scene = viz._viz
-        scene.set_transform(tf.translation_matrix([0.0, 0.0, -HERO_DROP]))
-        viz.add_marker(tuple(fk.forward_kinematics(demo.Q_START)[:3, 3]), color=(0.0, 0.8, 0.8), size=0.03)
-        viz.add_marker(tuple(fk.forward_kinematics(demo.Q_GOAL)[:3, 3]), color=(1.0, 0.85, 0.0), size=0.03)
-        for i, run in enumerate(runs):
-            points = viz.tool_path(run["trajectory"])          # the tool's true path, through FK of the motion
-            _draw_tube(scene, f"hero/tube/{i}", points, run["color"])
-            _draw_faint_line(scene, f"hero/line/{i}", points, run["color"])
-            scene[f"hero/tube/{i}"].set_property("visible", False)
-            scene[f"hero/line/{i}"].set_property("visible", False)
-        camera = MeshcatCamera(viz, playwright, camera_position=HERO_CAMERA)
-        frames = []                                    # (cropped screenshot, overlay arguments)
-
-        def show(i, *, tube):
-            scene[f"hero/tube/{i}"].set_property("visible", tube)
-            scene[f"hero/line/{i}"].set_property("visible", not tube)
-
-        def play(i, speed, labels, hold_end=0.0):
+        def play(i, speed, labels, hold_end):
             run = runs[i]
             for ti in np.append(np.arange(0.0, run["duration"], speed / GIF_FPS), run["duration"]):
-                viz.set_joint_positions(np.array([np.interp(ti, run["t"], run["trajectory"][:, j])
-                                                  for j in range(6)]))
-                frames.append((png_to_image(camera.shot(), HERO_CROP), labels))
+                q = np.array([np.interp(ti, run["t"], run["trajectory"][:, j]) for j in range(robot.dof())])
+                camera.set_configuration(q)
+                frames.append((camera.shot(), labels))
             frames.extend([frames[-1]] * round(hold_end * GIF_FPS))
 
-        try:
-            *slower, winner = range(len(runs))
-            for i in slower:                                       # 1. each planner in turn, fast-forwarded
-                show(i, tube=True)
-                play(i, PREVIEW_SPEED, dict(shown=list(range(i + 1)), active=i), hold_end=0.3)
-                show(i, tube=False)
-            show(winner, tube=True)                                # 2. the winner, at real speed
-            labels = dict(shown=list(range(len(runs))), active=winner, winner=True)
-            viz.set_joint_positions(demo.Q_START)
-            frames.extend([(png_to_image(camera.shot(), HERO_CROP), labels)] * round(0.6 * GIF_FPS))
-            play(winner, 1.0, labels, hold_end=0.6)
-        finally:
-            camera.close()
+        for i, run in enumerate(runs):
+            for j, line in enumerate(lines):
+                line.visible = j <= i
+                line.thickness = 7.0 if j == i else 1.8
+                shade = runs[j]["color"] if j == i else tuple(round(0.4 * c + 0.6 * 247) for c in runs[j]["color"])
+                line.colors = np.broadcast_to(np.asarray(shade, dtype=np.uint8), line.colors.shape).copy()
+            winner = i == len(runs) - 1
+            labels = dict(shown=list(range(i + 1)), active=i, winner=winner)
+            if winner:
+                camera.set_configuration(demo.Q_START)
+                frames.extend([(camera.shot(), labels)] * round(0.6 * GIF_FPS))
+            play(i, 1.0 if winner else PREVIEW_SPEED, labels, hold_end=0.6 if winner else 0.3)
 
-    height = round(GIF_WIDTH * frames[0][0].height / frames[0][0].width)
-    resized = {}
-    images = []
-    for shot, labels in frames:
-        if id(shot) not in resized:
-            resized[id(shot)] = shot.resize((GIF_WIDTH, height), Image.LANCZOS)
-        images.append(_hero_overlay(resized[id(shot)].copy(), runs, **labels))
-
-    # One palette for every frame, from frames across the whole GIF: the shaded meshes need many greys, and a palette
-    # from a single frame turns the arm pink-brown wherever the lighting differs. The label colors go in exactly, or
-    # the median cut merges a small swatch into a grey.
-    sample = images[::max(1, len(images) // 10)]
-    strip = Image.new("RGB", (GIF_WIDTH, height * len(sample)))
-    for i, image in enumerate(sample):
-        strip.paste(image, (0, i * height))
-    palette = strip.quantize(colors=256 - 8, method=Image.Quantize.MEDIANCUT)
-    exact = [c for run in runs for c in run["color"]] + [15, 23, 42, 71, 85, 105, 255, 255, 255, 255, 217, 0]
-    palette.putpalette(palette.getpalette()[:(256 - 8) * 3] + exact)   # 4 paths, 2 inks, white, the goal
-    gif = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in images]
-    # Two stills of the winner past halfway, every path drawn: with the labels (the README's click target, its
-    # reduced-motion fallback and the site video's poster) and without (chapter 02's viewer fallback).
-    # Both in the GIF's palette: they look exactly like its frames, at a quarter of the bytes of full color (the home
-    # page has a weight budget, tools/site_budget.py).
+    images = [_hero_overlay(shot.copy(), runs, **labels) for shot, labels in frames]
+    # The gallery keeps its mid-motion pose; the reduced-motion poster is the final RRT* goal frame.
     winner_frames = [k for k, (_, labels) in enumerate(frames) if labels.get("winner")]
-    k = winner_frames[len(winner_frames) * 3 // 5]
-    save_png(gif[k], OUT / "hero_still.png")
-    save_png(resized[id(frames[k][0])].quantize(palette=palette, dither=Image.Dither.NONE),
-             OUT / "start_here_meshcat.png")
-    # GIF frame times are whole hundredths of a second: 83 ms per frame would be stored as 80 ms and play 4 % fast.
-    # Alternating 80 and 90 ms keeps every frame within 10 ms of its real time, so "real speed" is real speed.
-    ends = [round(100 * (k + 1) / GIF_FPS) * 10 for k in range(len(gif))]
-    gif[0].save(OUT / "hero.gif", save_all=True, append_images=gif[1:], loop=0,
-                duration=np.diff([0] + ends).tolist(), optimize=True, disposal=1)
-    print(f"hero: {len(gif)} frames ({len(gif) / GIF_FPS:.1f} s), "
+    save_png(_still_palette(frames[winner_frames[len(winner_frames) * 3 // 5]][0]), OUT / "start_here_viser.png")
+    # A global palette avoids color flicker. Reserve the labels, paths and TCP axes exactly.
+    sample = images[::max(1, len(images) // 12)]
+    strip = Image.new("RGB", (GIF_WIDTH, images[0].height * len(sample)))
+    for i, image in enumerate(sample):
+        strip.paste(image, (0, i * image.height))
+    exact = [run["color"] for run in runs] + [(15, 23, 42), (71, 85, 105), (255, 255, 255), (255, 217, 0),
+             (255, 0, 0), (0, 255, 0), (0, 0, 255), (0, 204, 204), (240, 190, 0), (255, 100, 0), (247, 249, 252), (0, 0, 0)]
+    # GIF delays are whole hundredths: alternate 80/90 ms to preserve real-speed playback at 12 fps.
+    ends = [round(100 * (k + 1) / GIF_FPS) * 10 for k in range(len(images))]
+    with tempfile.TemporaryDirectory(prefix="hero-") as folder:
+        raw = Path(folder) / "hero.gif"
+        for colors in (128, 96, 80, 64):
+            palette = strip.quantize(colors=colors - len(exact), method=Image.Quantize.MEDIANCUT)
+            entries = palette.getpalette()[:(colors - len(exact)) * 3] + [v for color in exact for v in color]
+            palette.putpalette(entries + [0] * (768 - len(entries)))
+            gif = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in images]
+            gif[0].save(raw, save_all=True, append_images=gif[1:], loop=0,
+                        duration=np.diff([0] + ends).tolist(), optimize=True, disposal=1)
+            subprocess.run(["gifsicle", "-O3", "--careful", str(raw), "-o", str(OUT / "hero.gif")], check=True)
+            if (OUT / "hero.gif").stat().st_size <= 1_200_000:
+                break
+    # The reduced-motion poster uses the animation's palette, as the old capture did, to keep page weight bounded.
+    save_png(gif[-1], OUT / "hero_still.png")
+    height = images[0].height
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                    "-s", f"{GIF_WIDTH}x{height}", "-r", str(GIF_FPS), "-i", "-",
+                    "-vf", f"pad={GIF_WIDTH}:ceil(ih/2)*2:0:0:white", "-movflags", "+faststart",
+                    "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", str(HERO_MP4_CRF), "-preset", "veryslow", "-an",
+                    str(OUT / "hero.mp4")], input=b"".join(image.tobytes() for image in images), check=True)
+    print(f"hero: {len(images)} frames ({len(images) / GIF_FPS:.1f} s), "
           f"{(OUT / 'hero.gif').stat().st_size / 1e6:.2f} MB")
-    # The docs site plays hero.mp4 instead: about a ninth of the GIF's bytes. Encoded from the full-color frames at a
-    # constant GIF_FPS, so it has neither the GIF's palette nor its rounded frame times.
-    if shutil.which("ffmpeg"):
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                        "-s", f"{GIF_WIDTH}x{height}", "-r", str(GIF_FPS), "-i", "-",
-                        "-vf", f"pad={GIF_WIDTH}:ceil(ih/2)*2:0:0:white", "-movflags", "+faststart",
-                        "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", str(HERO_MP4_CRF), "-preset", "veryslow", "-an",
-                        str(OUT / "hero.mp4")], input=b"".join(image.tobytes() for image in images), check=True)
-    else:
-        print("hero: ffmpeg not found, so docs/assets/hero.mp4 (the site's copy of the GIF) was NOT updated")
 
 
 # ---------------------------------------------------------------------------
@@ -413,13 +435,12 @@ def capture_hero(playwright):
 # ---------------------------------------------------------------------------
 
 def capture_planners(playwright):
-    from PIL import ImageDraw
+    from PIL import Image, ImageDraw
 
     from core.path_smoothing import smooth_path
     from core.state_space import JointStateSpace
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
     from planners import OMPL_AVAILABLE, benchmark
-    from visualization.meshcat_visualizer import MeshcatVisualizer
 
     demo = load_demo("05_planners_meshcat")
     robot = demo.UR5OneTurn(collision_manager=None)  # the demo's planning bounds: one turn per joint
@@ -441,26 +462,28 @@ def capture_planners(playwright):
     solved = {n: r for n, r in results.items() if r["success"] and r.get("trajectory") is not None}
     print(f"planners: solved {list(solved)}")
 
-    fk = robot.kinematics
-    with MeshcatVisualizer(open_browser=False, fk=fk) as viz:
-        demo.SCENE.draw(viz)
-        viz.visualize_configuration(q_start)
-        viz.visualize_multi_planner_trajectories(solved, show_labels=False, line_width=4, sample_every=2)
-        camera = MeshcatCamera(viz, playwright, camera_position=PLANNERS_CAMERA)
-        try:
-            image = png_to_image(camera.shot(settle_ms=600), PLANNERS_CROP)
-        finally:
-            camera.close()
-
-    # A legend in the planners' line colors (MeshcatVisualizer draws planner i in _PLANNER_COLORS[i]).
+    colors = [(30, 119, 181), (255, 127, 12), (43, 160, 43), (214, 38, 40)]
+    with ViserCamera(robot, demo.SCENE, playwright, q_start, q_goal, size=(1200, 700),
+                     position=(-1.1, 0.9, 1.1), target=(0.15, 0.1, 0.45), fov=np.radians(45)) as camera:
+        for i, (name, result) in enumerate(solved.items()):
+            sampled = result["trajectory"][::2]
+            if not np.array_equal(sampled[-1], result["trajectory"][-1]):
+                sampled = np.vstack([sampled, result["trajectory"][-1]])
+            # As before, sample joint-space edges to draw the tool's curved FK path, not Cartesian shortcuts.
+            dense = [sampled[0]]
+            for a, b in zip(sampled, sampled[1:]):
+                n = max(1, int(np.ceil(np.linalg.norm(b - a) / 0.02)))
+                dense.extend(a + (b - a) * k / n for k in range(1, n + 1))
+            camera.path(f"/tool_paths/{i}", np.array([robot.fk(q)[:3, 3] for q in dense]), colors[i], thickness=5.0)
+        image = camera.shot()
     draw = ImageDraw.Draw(image)
     font = _font(22)
     for i, name in enumerate(solved):
-        color = tuple(int(255 * c) for c in viz._PLANNER_COLORS[i % len(viz._PLANNER_COLORS)][:3])
         y = 18 + 32 * i
-        draw.rectangle([18, y + 8, 52, y + 14], fill=color)
+        draw.rectangle([18, y + 8, 52, y + 14], fill=colors[i])
         draw.text((62, y), name, fill=(30, 30, 30), font=font)
-    save_png(image, OUT / "planners_meshcat.png")
+    # The gallery displays this at 400 px; 800 px keeps a 2x version without the old oversized PNG.
+    save_png(_still_palette(image.resize((800, 467), Image.Resampling.LANCZOS)), OUT / "planners_viser.png")
 
 
 def _font(size):
@@ -570,17 +593,10 @@ def capture_controller():
     plt.close(fig)
 
 
-# Camera positions (Meshcat's y-up frame) and crops (left, top, right, bottom, CSS px) for these scenes.
-# Demo 00's tool goes OVER the slab and pillar. Seen from the front or from above, that arc is projected onto
-# the slab and looks like it passes through it, so the hero looks along the slab from the side, where the
-# clearance above the obstacles is visible. Meshcat's camera always aims at the origin (the robot's base), and the
-# slower planners' paths loop up to a metre above it: HERO_DROP lowers the whole scene so the camera aims at the
-# middle of the paths instead.
-HERO_CAMERA = (0.99, 0.645, -0.315)
-HERO_DROP = 0.42                                 # [m]
-HERO_CROP = (238, 100, 988, 600)
-PLANNERS_CAMERA = (1.35, 1.3, 0.95)
-PLANNERS_CROP = (250, 20, 1050, 487)
+# Approved elevated goal-side camera, shared by the hero and its unlabelled gallery frame.
+HERO_CAMERA = (-1.4726847406395283, 0.9514228600020206, 1.5704836563153397)
+HERO_TARGET = (0.034628293490912856, -0.0341279700063447, 0.468985669835402)
+HERO_FOV = np.radians(39)
 
 
 def main():

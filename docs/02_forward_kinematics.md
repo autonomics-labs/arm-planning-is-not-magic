@@ -123,7 +123,7 @@ pts = robot.link_positions(q)               # (9, 3) capsule endpoints
 
 Under the hood, `URDFKinematics` precomputes `origin_rotation @ cross` and `origin_rotation @ (aa^T - I)` once at initialization so every collision check evaluates `sin(q)` and `cos(q)` once per joint instead of rebuilding $4 \times 4$ matrices from scratch.
 
-<ur5-viewer data-preset="chapter02"><img src="assets/start_here_meshcat.png" alt="The UR5 in the Meshcat viewer, a still image shown when the interactive 3D view cannot run"></ur5-viewer>
+<ur5-viewer data-preset="chapter02"><img src="assets/start_here_viser.png" alt="The UR5 in the viser viewer, a still image shown when the interactive 3D view cannot run"></ur5-viewer>
 
 *Try it:* move the six joint sliders. The tool position in the readout is $T_{0,\text{ee}}(q)$ from above, computed from the same `robots/ur5/ur5.urdf` chain.
 **What you're looking at:** Universal Robots' own UR5 meshes ([robots/ur5/meshes/NOTICE](../robots/ur5/meshes/NOTICE)), for display only.
