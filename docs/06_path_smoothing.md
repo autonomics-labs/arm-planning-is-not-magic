@@ -107,7 +107,7 @@ Spline fitting pulls the path away from the straight segments between the waypoi
 * Overshoot into regions that were not checked for collisions (dangerous)
 * Add an arc where the waypoints were already nearly straight (wasteful)
 
-This is why `path_smoothing.py` includes `_fix_collisions()`: after spline fitting, every edge of the smoothed path is re-checked at `step_size` resolution, against the collision checker **and**, if you pass `joint_limits=robot.joint_limits()`, against the joint limits (a rounded corner can bulge past a limit just as easily as into an obstacle). If anything fails, the code falls back to the shortcut polyline, densely resampled, which was already valid.
+This is why `path_smoothing.py` includes `_fix_collisions()`: after spline fitting, every edge of the smoothed path is re-checked at `step_size` resolution, against the collision checker **and**, if you pass `joint_limits=robot.joint_limits()`, against the joint limits (a rounded corner can bulge past a limit just as easily as into an obstacle). If anything fails, the code falls back to the shortcut polyline, densely resampled, which was already valid. This is the last check of the path itself: timing and the robot's controller can still move the arm slightly off this curve ([chapter 07's table](07_path_vs_trajectory.md#where-the-geometry-can-still-change-after-the-collision-check) says where, and by how much).
 
 Post-processing can create curves where a direct path existed. Smoothing is not free.
 
