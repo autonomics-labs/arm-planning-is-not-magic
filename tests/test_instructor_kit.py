@@ -152,8 +152,11 @@ def test_the_grader_refuses_a_chapter_without_checks(tmp_path, capsys):
 # --- classroom.sh collect ---------------------------------------------------------------------------------------
 
 def _git(*args, cwd, date=None):
+    # maintenance.auto=false: newer git (2.54 here) packs a fresh repo's loose objects in the background after a
+    # commit, and deletes them while `clone --bare` (right after) is still copying them: "failed to copy file".
     env = dict(os.environ, GIT_AUTHOR_NAME="s", GIT_AUTHOR_EMAIL="s@example.invalid", GIT_COMMITTER_NAME="s",
-               GIT_COMMITTER_EMAIL="s@example.invalid")
+               GIT_COMMITTER_EMAIL="s@example.invalid", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="maintenance.auto",
+               GIT_CONFIG_VALUE_0="false")
     if date:
         env.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
     return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()

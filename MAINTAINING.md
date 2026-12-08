@@ -9,7 +9,7 @@ to add content.
 |---|---|---|
 | Every week (Monday, after 06:00 UTC) | Triage; Dependabot; CodeQL; the scheduled CI runs | [1](#1-every-week) |
 | Every month | The challenge: entries re-scored by hand | [2](#2-every-month-the-challenge) |
-| Every release | Release box, merge, and the checks after the tag | [3](#3-every-release) |
+| Every release | Release box, merge, the checks after the tag, and the support window | [3](#3-every-release) |
 | After any task | Clean up what you made for it | [4](#4-the-cleanup-rule) |
 | Before changing how things work | What not to do | [5](#5-what-not-to-do) |
 
@@ -166,6 +166,19 @@ Then, in a browser:
 - **The site still shows the previous release:** run `gh workflow run pages.yml --ref master`.
 - **A broken release:** don't delete the tag. Fix it in a `patch` release (as 1.3.1 did for 1.3.0).
 
+### The support window
+
+Classes plan a term around one release, so the newest minor release is supported for a term: **a class can pin
+`v1.5.x` and finish the term on it.**
+- **Only fixes ship as `v1.5.x`** (a `patch` release): wrong text or numbers, bugs, broken installs, security
+  fixes.
+- **A patch never changes what a class is graded on:** no check's inputs, no exercise's expected answer, no
+  challenge's par and no chapter's order.
+- **New material waits for the next minor release** (1.6.0). 1.5.x keeps getting fixes for six months after 1.6.0 is
+  released, so a term that starts on 1.5 can end on it.
+- **Batch the fixes.** Tag a patch when something is broken for learners, not after every merged PR. A class can't
+  follow a release a day.
+
 ## 4. The cleanup rule
 
 When a task is done, its PR is merged or its release is checked, delete everything you made for it:
@@ -193,6 +206,8 @@ docker ps -a --filter ancestor=arm-planning-is-not-magic:latest   # containers l
 - **Don't rename or renumber a page** of the main path (00–10, 12), the appendices or the notebooks.
   - Its address is in the wiki, the videos site, every released PDF and people's bookmarks.
   - The redirects at `/<page>/` and `/latest/<page>/` exist only for pages the latest release still has.
+- **Don't put a new feature, or a change to a check, an exercise's answer or a challenge's par, in a patch release.**
+  It goes in the next minor release (section 3, the support window).
 - **Don't push to `master` or tag by hand,** and don't give Post-Merge a manual trigger (CodeQL's cache-poisoning
   alert). Don't put the tag trigger back in `pages.yml`: the `github-pages` environment deploys from `master` only.
 - **Don't run an entry outside the sandbox,** and don't rank a fewest-checks score from an entry you haven't read.

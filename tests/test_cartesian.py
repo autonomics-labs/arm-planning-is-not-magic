@@ -19,6 +19,11 @@ def robot():
     return robot
 
 
+# URKinematics.inverse_kinematics keeps a solution only if FK reproduces the target pose to within 1e-9 in every
+# entry (core/kinematics/ur_kinematics.py). That is the precision the IK promises.
+IK_TOL = 1e-9
+
+
 def test_a_reachable_line_is_solved_completely_on_one_branch(robot):
     result = cartesian_line(robot, *LINE_A, SEED)
     assert result.reason == result.status == "ok" and result.fraction == 1.0
@@ -26,8 +31,12 @@ def test_a_reachable_line_is_solved_completely_on_one_branch(robot):
     assert result.max_joint_step < 0.02                      # no flips: every step is small
     start, end = (np.asarray(p) for p in LINE_A)
     for i, q in enumerate(result.path):
-        np.testing.assert_allclose(robot.fk(q)[:3, 3], start + (end - start) * i / 80, atol=1e-9)
-        assert tilt_deg(robot, q) < 1e-6
+        np.testing.assert_allclose(robot.fk(q)[:3, 3], start + (end - start) * i / 80, atol=IK_TOL)
+        # Upright to the IK's precision: the target's tool z-axis points straight down, so its horizontal part is
+        # at most sqrt(2) x IK_TOL (a tilt below 1e-7 deg). Checked on that part, not with tilt_deg: arccos near 0
+        # turns one rounding step in the z-axis's vertical part into 8.5e-7 deg, so tilt_deg can't resolve tilts
+        # below about 1e-6 deg, and its last bits differ by platform (1.2e-6 deg with numpy 1.26 on Linux x86).
+        assert np.linalg.norm(robot.fk(q)[:2, 2]) <= np.sqrt(2) * IK_TOL
 
 
 def test_a_joint_passing_pi_is_followed_not_flipped(robot):

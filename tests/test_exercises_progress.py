@@ -50,7 +50,7 @@ def test_progress_reports_each_chapters_state_and_stores_nothing(tmp_path):
     assert re.fullmatch(r"✗ \d+ of \d+ checks failing", lines["07"]), lines["07"]
     assert lines["04"].startswith("✗ can't import: line 1: SyntaxError"), lines["04"]
     assert lines["02"] == lines["10"] == "· not started"
-    assert "Main path (01-10): 1 of 10 chapters done." in out
+    assert "Main path (00-10 and 12): 1 of the 10 chapters with exercises done." in out
     assert "Next: chapter 02  (python -m exercises check 02)" in out
     assert re.search(r"^  fewest-checks +behind par: \d+ vs \d+ collision checks$", out, re.M), out
     assert "  01  Configuration space " in out                         # titles come from the exercise files
@@ -61,7 +61,8 @@ def test_with_the_reference_solutions_everything_is_done_and_at_par(tmp_path):
     shutil.copytree(EXERCISES, tmp_path / "exercises", ignore=shutil.ignore_patterns("__pycache__"))
     out = _run(tmp_path, env_extra={"EXERCISES_SOLUTIONS": "1"}).stdout
     assert "read from the reference solutions" in out
-    assert "Main path (01-10): 10 of 10 chapters done." in out
+    assert "Main path (00-10 and 12): 10 of the 10 chapters with exercises done." in out
+    assert "12  To a production robot" in out and "reading only, no checks" in out
     assert out.count("= par:") == 3, out
     assert "Next: the main path's exercises are done. Finish with chapter 12 (reading only)" in out
 

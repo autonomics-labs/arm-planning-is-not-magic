@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arm-planning-is-not-magic"
-version = "1.5.0"
+version = "1.5.1"
 description = "A from-first-principles walkthrough of robot arm motion planning"
 readme = "README.md"
 license = "MIT AND BSD-3-Clause AND Apache-2.0"  # code MIT; UR5/UR3e/UR10e meshes BSD-3-Clause; SO-101 URDF Apache-2.0
