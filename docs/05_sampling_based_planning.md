@@ -185,6 +185,34 @@ In practice:
 * Often stopped early
 * Followed by smoothing
 
+> [!NOTE]
+> **How far from optimal? Demo 00, measured.**
+>
+> Demo 00 turns the base by 90° (1.571 rad) and moves no other joint, but the slab blocks that straight move over
+> 86 % of its length. So the shortest collision-free path lies between 1.571 rad and the shortest one found, 1.86 rad.
+> Joint-space path lengths straight from each planner, before smoothing (one laptop; OMPL's time budgets depend on
+> the machine):
+>
+> | Planner and budget | Path length |
+> |---|---|
+> | This repo's `rrt_star`, as in the README's animation: it stops 50 iterations after its first path | 5.2–9.9 rad, median 7.11 (seeds 1–5) |
+> | The same, refining for all 40,000 iterations (about 22 s) | 4.5–6.3 rad, median 4.85 |
+> | The same in the ±π box, with no 5-neighbour cap | 3.3–3.8 rad, median 3.47 |
+> | OMPL `RRTstar`, 1–60 s (10 runs) | a path in only 4 runs, 4.0–14.0 rad |
+> | OMPL `InformedRRTstar`, 60 s | 2.01 rad (no path within 20 s in 8 of 9 runs) |
+> | OMPL `BITstar`, 5 s / 20 s | 2.44–2.49 / 2.30–2.59 rad (3 seeds) |
+> | Shortest found: Informed RRT\*'s path, then point shortcuts ([chapter 06](06_path_smoothing.md#when-no-two-waypoints-can-see-each-other)) | 1.86 rad |
+>
+> Two things keep RRT\* far from optimal here:
+>
+> - **This repo's version stops early.** On the README's seed it found its path at iteration ~25,950 and stopped at
+>   25,997. Rewiring shortened it by exactly 0.
+> - **Uniform samples refine slowly in 6-D**, in either RRT\*. Informed RRT\* and BIT\* sample only where a
+>   shorter path could still be, once they have one.
+>
+> Smoothing does much of the rest: point shortcuts take the README's RRT\* path from 6.05 to 2.88 rad, without
+> changing its route.
+
 ---
 
 ## 9. Probabilistic Roadmaps (PRM)
@@ -300,6 +328,18 @@ A table that ranks planners holds for **one problem, one set of settings and the
 A planner's step (OMPL calls it *range*), its goal bias, its iteration or time budget, RRT\*'s rewiring radius, and
 how finely it checks edges can each change the order. One seed is one random draw: the README's hero shows RRT\*
 fastest on seed 1, but over 30 seeds of the same problem it was fastest on only 7, and RRT-Connect on 12.
+
+**Joint length is not tool length.** Every length in these tables, and on the README's animation, is the path's
+length in joint space: radians, all joints together. The viewer draws something else, the path of the tool, and the
+two don't rank the planners the same way. In the README's race (seed 1):
+
+| Planner | Joint-space length | Tool travel |
+|---|---|---|
+| RRT\* | 6.65 rad | 1.97 m |
+| RRT-Connect | 9.51 rad (43 % more) | 2.06 m (5 % more) |
+| RRT | 9.02 rad | 4.34 m (twice RRT-Connect's) |
+
+A big swing of the wrist moves the tool hardly at all, while a small turn of the base swings it a long way.
 
 So `demos/05_compare_planners.py` runs each planner on several seeds (`--runs`), reports the median and the spread,
 and prints under its table the settings each planner ran with. Read those before the ranking. On demo 05's problem,

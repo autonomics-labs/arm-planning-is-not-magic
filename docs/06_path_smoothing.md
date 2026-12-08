@@ -63,6 +63,38 @@ See the implementation in `core/path_smoothing.py` → `shortcut_smoothing()`. I
 *What to notice: shortcutting removes most of the length; the spline then adds a little back (in the figure, 5.73 → 6.14 rad) and turns the sharp corners into gradual bends. With too few shortcut passes the spline can clip a C-obstacle: `smooth_path` checks the curve and then falls back to the polyline. Drag the slider to see both outcomes.*
 The sliver at the left edge is the right-hand band, continued: −π and +π are the same angle (the matching arrowheads; *Torus* in the [glossary](glossary.md)).
 
+### When no two waypoints can see each other
+
+Shortcutting joins **waypoints**. A planner with a long step returns a few long edges, and then often no two of
+their ends can see each other. The README's animation has a clear case:
+
+- Demo 00's RRT\* path (seed 1) is 4 waypoints and 6.05 rad, and 150 shortcut tries remove nothing.
+- The spline then adds 10 % (6.65 rad).
+- On the way, the base turns to 163° and back, to reach a goal at 90°.
+
+`smooth_path(..., shortcuts="points")` picks two random **points** anywhere along the path instead
+(`point_shortcut_smoothing`; Geraerts & Overmars, 2007, compare the two kinds). A shortcut can now start partway
+along one long edge and end partway along another, which cuts off the corner between them. A last pass drops every
+waypoint whose two neighbours can see each other.
+
+On the same path it leaves 2.88 rad, and the arm takes 3.12 s instead of 5.37 s. Over seeds 1–10 of the README's
+race (demo 00's problem, each planner's default settings), it changed the medians like this:
+
+| Shortcuts | Path length | Duration |
+|---|---|---|
+| Waypoint shortcuts (the default) | 7.8–11.3 rad | 6.0–6.5 s |
+| `shortcuts="points"` | 2.2–2.7 rad | 2.6–4.4 s |
+
+It has a price, and it is opt-in:
+
+* **More checking.** A shortcut that starts partway along an edge samples the rest of that edge at new places.
+  And the shortest shortcuts run right along the obstacles, which is where a coarse check is likeliest to step over
+  one. In one trial, a shortcut accepted at 0.05 rad passed 0.044 rad deep into demo 00's slab between two samples.
+  So with `"points"`, everything new is checked 5 times more finely (`POINT_SHORTCUT_REFINE`): every 0.01 rad for
+  the default `step_size`.
+* **Off by default.** The default stays `shortcuts="waypoints"`, so every number in this course is unchanged.
+  The challenges' `shortest-path` par is too, and you may use point shortcuts to beat it.
+
 ---
 
 ## 3. Why Shortcutting Alone Is Not Enough
@@ -112,6 +144,33 @@ This is why `path_smoothing.py` includes `_fix_collisions()`: after spline fitti
 
 Post-processing can create curves where a direct path existed. Smoothing is not free.
 
+### Shortest is not fastest
+
+The shortest path is a polyline that runs right along the obstacles, and it has sharp corners. TOPP-RA has to slow
+the arm almost to a stop at each one. So a slightly longer path with rounded corners is often quicker:
+
+| Path | Length | Duration |
+|---|---|---|
+| Demo 00's RRT\* path after point shortcuts (seed 1), timed as a polyline | 2.77 rad | 4.18 s |
+| The spline `smooth_path` fits through those same waypoints (the 2.88 rad above) | 2.88 rad | 3.12 s |
+| The shortest demo 00 path found while preparing this section (OMPL's Informed RRT\*, 60 s, then point shortcuts), a polyline | 1.86 rad | 3.55 s |
+| A smooth curve from the same planner | 2.06 rad | 2.43 s |
+
+A short path also leaves the spline little room. Its bulge at one corner hits the obstacle that corner bends round,
+and then `smooth_path` falls back to the sharp polyline. In the README's race with point shortcuts, that happened on
+8 of 37 paths. RRT-Connect's seed-10 path is the extreme case: point shortcuts make it half as long (5.40 → 2.71 rad)
+but slower (4.39 → 4.90 s).
+
+`smooth_path(..., round_corners=True)` (`round_polyline_corners`) tries to keep the rounding. When the curve fails,
+it rounds each corner on its own before giving up on the curve:
+
+1. First, a small parabola inside the corner.
+2. If that hits something, a parabola through the corner that swings outside it. A short path bends round an
+   obstacle, and that obstacle is inside the bend.
+3. The curve shrinks until one fits; a corner where none does stays sharp.
+
+On those 8 paths it cut the duration by 2–21 % (RRT\* on seed 2: 4.46 → 3.52 s). It is off by default too.
+
 ---
 
 ## 6. Key Insight: Path Smoothing Never Replans
@@ -122,7 +181,8 @@ This means:
 
 * Smoothing cannot find a path that the planner missed.
 * Smoothing is a local improvement: it cannot escape a local minimum in C_free, and random shortcutting is not globally optimal.
-* Smoothing never searches for a new route. It *may* change which side of an obstacle the path takes, but only by chance, when a straight shortcut happens to be free. If the planner returned a poor route, re-plan (or plan with an optimizing planner such as RRT*); don't expect smoothing to find the better one.
+* Smoothing never searches for a new route. It *may* change which side of an obstacle the path takes, but only by chance, when a straight shortcut happens to be free.
+* It can still straighten the route it has, by a lot. Point shortcuts took demo 00's RRT\* path from 6.05 to 2.88 rad without leaving its side of the slab. What smoothing can't do is find a *different* route. If the planner returned a poor one, re-plan (or plan with an optimizing planner such as RRT\*).
 
 Path smoothing is geometry refinement. **It is not replanning.**
 
@@ -197,7 +257,14 @@ Answer each question in your head first, then open it.
 <details>
 <summary><strong>Can smoothing find a better route around an obstacle?</strong></summary>
 
-**No.** Smoothing never searches. It can switch to the other side of an obstacle only by chance, when a straight shortcut happens to be free. A poor route needs re-planning.
+**No.** Smoothing never searches. It can switch to the other side of an obstacle only by chance, when a straight shortcut happens to be free. A poor route needs re-planning. A long, roundabout path along a *good* route is different: shortcuts between points on the path (`shortcuts="points"`) can straighten it a great deal.
+
+</details>
+
+<details>
+<summary><strong>Why can 150 shortcut tries leave a 4-waypoint path exactly as long as it was?</strong></summary>
+
+**Because they only join waypoints.** With 4 waypoints there are just 3 shortcuts to try (1→3, 2→4 and 1→4), and if all three are blocked nothing changes, however many tries you allow. A shortcut between two points partway along the edges can still be free: that is `shortcuts="points"`.
 
 </details>
 

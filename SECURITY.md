@@ -50,6 +50,6 @@ We aim to reply within a week. A fix ships as a patch release of every minor ver
 
 ## Supported versions
 
-The newest minor release (now 2.0) gets security fixes, as patch releases. From 2.0 on, when the next minor release
+The newest minor release (now 2.1) gets security fixes, as patch releases. From 2.0 on, when the next minor release
 ships, the previous one keeps getting them for six months ([the support window](MAINTAINING.md#the-support-window)).
 Older releases don't: move to a supported one.
