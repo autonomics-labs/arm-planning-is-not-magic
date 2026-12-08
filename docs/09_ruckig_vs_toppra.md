@@ -80,7 +80,8 @@ This is a **local, online problem**.
 TOPP-RA:
 
 * Limits velocity and acceleration only
-* Acceleration is piecewise constant, often switching straight between +a_max and -a_max, so jerk is **unbounded**.
+* The **path** acceleration s̈ is piecewise constant (constant on each grid interval) and often switches straight
+  between its bounds, so joint acceleration jumps and jerk is **unbounded**.
   The `peak |jerk|` column of demo 09 only measures the sample spacing: double the samples and it roughly doubles.
 
 Ruckig:

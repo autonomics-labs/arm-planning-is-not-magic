@@ -315,7 +315,7 @@ Answer each question in your head first, then open it.
 <details>
 <summary><strong>Does TOPP-RA limit jerk?</strong></summary>
 
-**No.** Its acceleration is piecewise constant and can switch from +a_max to −a_max instantly, so jerk is unbounded. That's the gap Ruckig fills (chapter 09).
+**No.** Its path acceleration s̈ is piecewise constant and can switch between its bounds instantly, so joint acceleration jumps (from +a_max to −a_max on a straight segment) and jerk is unbounded. That's the gap Ruckig fills (chapter 09).
 
 </details>
 
