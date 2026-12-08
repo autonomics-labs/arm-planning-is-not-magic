@@ -202,3 +202,21 @@ def test_a_planner_comparison_prints_the_settings_each_planner_ran_with(capsys):
     out = capsys.readouterr().out
     assert "Settings (a ranking holds for these" in out
     assert "RRT-Connect: step 0.30 rad, at most 5000 iterations, edges checked every 0.1 rad, 2 s time limit" in out
+
+
+def test_the_hero_says_what_its_planners_ran_with_and_that_its_ranking_is_one_seeds():
+    """The README hero ranks four planners on one seed: its tool reports their settings and the seed-by-seed race."""
+    import importlib.util
+    from pathlib import Path
+
+    tool = Path(__file__).resolve().parents[1] / "tools" / "capture_readme_media.py"
+    spec = importlib.util.spec_from_file_location("capture_readme_media", tool)
+    capture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(capture)
+    space = JointStateSpace(UR5RobotModel(collision_manager=NullCollisionManager()))
+    settings = capture.hero_settings(space)
+    assert all(f"{name}: " in settings for name in capture.HERO_PLANNERS)
+    assert "at most 40000 iterations" in settings and "rewiring radius 3.25 rad" in settings
+    assert 'fastest on seed {HERO_SEED}' in tool.read_text(encoding="utf-8")     # the GIF's winner label
+    readme = (tool.parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "fastest <em>on this seed</em>" in readme and "--hero-seeds 30" in readme

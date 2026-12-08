@@ -297,7 +297,8 @@ python demos/05_planners_meshcat.py --execute
 
 A table that ranks planners holds for **one problem, one set of settings and the seeds it ran**, and for nothing more.
 A planner's step (OMPL calls it *range*), its goal bias, its iteration or time budget, RRT\*'s rewiring radius, and
-how finely it checks edges can each change the order. So can the seed: one run is one random draw.
+how finely it checks edges can each change the order. One seed is one random draw: the README's hero shows RRT\*
+fastest on seed 1, but over 30 seeds of the same problem it was fastest on only 7, and RRT-Connect on 12.
 
 So `demos/05_compare_planners.py` runs each planner on several seeds (`--runs`), reports the median and the spread,
 and prints under its table the settings each planner ran with. Read those before the ranking. On demo 05's problem,
