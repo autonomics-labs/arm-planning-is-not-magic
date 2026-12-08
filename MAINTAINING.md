@@ -138,8 +138,8 @@ The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#changelog-and-releases).
      disagree.
 2. **Merge.** Nobody pushes to `master` or makes a tag by hand.
 3. **Post-Merge** waits for CI to pass on `master`, then does four things:
-   - builds the sdist and wheel, the course as a PDF and as an offline site zip, and the lab handouts as a zip;
-   - creates the tag `vX.Y.Z` and a GitHub Release with those five files;
+   - builds the sdist and wheel, the course as a PDF, and the lab handouts as a zip;
+   - creates the tag `vX.Y.Z` and a GitHub Release with those four files;
    - uses the changelog section as the release notes;
    - starts the **Docs site** workflow on `master`, so the site rebuilds with the new tag.
 
@@ -149,7 +149,7 @@ The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md#changelog-and-releases).
 V=X.Y.Z; SITE=https://autonomics-labs.github.io/arm-planning-is-not-magic
 gh run list --workflow post-merge.yml --limit 1          # success
 gh run list --workflow pages.yml --limit 2               # the workflow_dispatch run after it: success
-gh release view "v$V" --json assets -q '.assets[].name'  # sdist, wheel, -$V.pdf, -$V-site.zip, -$V-handouts.zip
+gh release view "v$V" --json assets -q '.assets[].name'  # sdist, wheel, -$V.pdf, -$V-handouts.zip
 curl -s "$SITE/versions.json"                            # "v1 (X.Y.Z)" (for 1.x), aliases ["latest"]
 curl -s "$SITE/latest/00_setup/" | grep -c "v1/00_setup/" # not 0: /latest/<page>/ redirects to the release
 ```
@@ -158,7 +158,7 @@ Then, in a browser:
 - `/v1/` shows `X.Y.Z` in the version selector, and `/dev/` shows the "development version" banner;
 - an old address such as `/08_toppra/#…` lands on the same section of `/v1/08_toppra/`;
 - `/lite/` opens a notebook;
-- one link in the PDF opens a `/v1/` page, and the zip's `index.html` opens from disk.
+- one link in the PDF opens a `/v1/` page.
 
 **If something failed:**
 - **Post-Merge:** use **Re-run jobs** on the failed run. It replays the same commit. There is no manual trigger, on

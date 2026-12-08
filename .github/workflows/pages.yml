@@ -92,7 +92,7 @@ jobs:
             # Prove the byte measurement before enforcing its budgets.
             python -m pytest tests/test_site_budget.py -q
             python tools/site_budget.py site --prefix dev/ --profiles mobile --check --json site-budget.json
-            # Build the PR's PDF and offline zip; Post-Merge separately pins the release links.
+            # Build the PR's PDF and handouts; Post-Merge separately pins the release links.
             python tools/release_assets.py site/dev --version dev --out build/release-assets
             echo "Search, budget and downloads: $((SECONDS - check_started)) s"
           ) > "$RUNNER_TEMP/site-quality.log" 2>&1 &
