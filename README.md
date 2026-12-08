@@ -14,19 +14,30 @@ or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.co
 
 </div>
 
-- **What you'll learn:** how a six-joint arm (a simulated UR5) plans a motion that hits nothing: configuration
-  space → collision checking → sampling-based planners → path smoothing → time-optimal timing → execution.
-- **What's different:** you build each step from scratch in readable Python, run it and break it, then compare it
-  with OMPL, the library MoveIt plans with (and, optionally, with MoveIt 2 itself). A live widget in every chapter from
-  01 to 10, exercises that check themselves, free and open source, with the course as a PDF in every release since
-  1.3.0.
-- **Can I try it now?** Yes: the link above opens chapter 01, whose widget is ready in under a second. The notebooks
-  run in Colab or, with no account, in your browser (beta). The full install takes about a minute
-  ([three ways in](#three-ways-in)).
-- **Is it for me?** Yes, if you use or want to use a planner like MoveIt and want to know what it does inside. You
-  need Python and NumPy basics and vectors; chapter 02 adds matrix products, the transpose and the cross product, with
-  refreshers. No ROS, robot or GPU. Main path: chapters 00–10 and 12, about 7 hours, then optional deeper material. It is
-  not a MoveIt replacement, a ROS tutorial or a production planner.
+## What will I learn?
+
+How a six-joint arm (a simulated UR5) plans a motion that hits nothing:
+configuration space → collision checking → sampling-based planners → path smoothing → time-optimal timing → execution.
+
+## What's different?
+
+- You build each step from scratch in readable Python, then compare it with OMPL, the library MoveIt plans with
+  (and, optionally, with MoveIt 2 itself).
+- A live widget in every chapter from 01 to 10, and exercises that check themselves.
+- Free and open source, with the course as a PDF in every release since 1.3.0.
+
+## Can I try it now?
+
+Yes: the link above opens chapter 01, whose widget is ready in under a second. The notebooks run in Colab or, with no
+account, in your browser (beta), and the full install takes about a minute ([three ways in](#three-ways-in)).
+
+## Is it for me?
+
+- **Yes, if** you use or want to use a planner like MoveIt and want to know what it does inside.
+- **You need** Python and NumPy basics and vectors; chapter 02 adds matrix products, the transpose and the cross
+  product, with refreshers. No ROS, robot or GPU.
+- **Main path: chapters 00–10 and 12, about 7 hours**, then optional deeper material.
+- **It is not** a MoveIt replacement, a ROS tutorial or a production planner.
 
 <div align="center" markdown="1">
 
