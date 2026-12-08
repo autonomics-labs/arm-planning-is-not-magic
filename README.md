@@ -33,21 +33,26 @@ or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.co
 <a href="docs/assets/hero_still.png"><picture>
   <source srcset="docs/assets/hero_still.png" media="(prefers-reduced-motion: reduce)">
   <img src="docs/assets/hero.gif" width="800"
-       alt="Animation captured in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest; it plays at real speed along a green path, with the other three paths faint behind it.">
+       alt="Animation captured in the Meshcat browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal. RRT-Connect, PRM and RRT play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT-Connect 9.51 rad of joint motion and 7.12 s, PRM 7.68 rad and 6.49 s, RRT 9.02 rad and 6.23 s. Last comes RRT*, the shortest and fastest on this seed at 6.65 rad and 5.37 s, ticked on the scoreboard and labelled fastest on seed 1; it plays at real speed along a green path, with the other three paths faint behind it.">
 </picture></a>
 
-<sub>Demo 00: four of the course's own planners solve the same problem, and the fastest, RRT*, plays last at real speed.</sub>
+<sub>Demo 00: four of the course's own planners solve the same problem. On this seed RRT* is the fastest, so it plays last
+at real speed, but <strong>only on this seed</strong>: over 30 seeds it was fastest on 7, and RRT-Connect on 12
+(see "What you're looking at").</sub>
 
 </div>
 
 <details>
 <summary>What you're looking at</summary>
 
-<sub>Demo 00's problem, captured from Meshcat: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>), same seed, each path smoothed and timed with TOPP-RA as the demo does.
+<sub>Demo 00's problem, captured from Meshcat: four of the course's own planners (<a href="docs/05_sampling_based_planning.md">chapter 05</a>) on seed 1, each path smoothed and timed with TOPP-RA as the demo does.
 They run with their default settings: a 2.5 rad step, goal bias 0.2 (0.25 for RRT*), RRT* rewiring within 3.25 rad,
-at most 8,000 iterations for RRT, 5,000 for RRT-Connect and 40,000 for RRT*, and 150 samples for PRM; other settings
-would rank them differently (<a href="docs/05_sampling_based_planning.md#reading-a-planner-comparison">chapter 05</a>).
-The fastest, RRT*, plays last at real speed; the others play at 5×. Another seed can rank them differently, and chapter 05 shows why.
+at most 8,000 iterations for RRT, 5,000 for RRT-Connect and 40,000 for RRT*, and 150 samples for PRM.
+RRT* is the fastest <em>on this seed</em>, so it plays last at real speed; the others play at 5×.
+<strong>It is not the fastest in general.</strong> Over seeds 1–30 on the same problem, RRT* was fastest on 7,
+RRT-Connect on 12, RRT on 10 and PRM on 1, with medians of 5.8, 5.9, 6.1 and 6.8 s. RRT also found no path within its
+budget on 6 of the seeds (<code>python tools/capture_readme_media.py --hero-seeds 30</code>). Different settings would
+rank them differently again; <a href="docs/05_sampling_based_planning.md#reading-a-planner-comparison">chapter 05</a> says how to read a planner comparison.
 Click it for a still image; with "reduce motion" switched on, you only see the still.
 The arm is drawn with Universal Robots' own UR5 meshes, for display only; planning uses the simple capsule model of
 <a href="docs/04_collision_checking.md">chapter 04</a>, sized to enclose these meshes. A planned path keeps the drawn arm
