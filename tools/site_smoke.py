@@ -17,7 +17,9 @@ temporary local server, so relative URLs behave as on GitHub Pages) and fails if
   * the course's own stricter rules, which axe's spacing allowance would let pass:
     - a link standing in a table cell is less than 24 px tall, or overlaps another link in its cell (#92);
     - a widget's slider is less than 24 px tall (#93);
-    - two navigation landmarks share a name, e.g. Material's unnamed code-block <nav>s (#92).
+    - two navigation landmarks share a name, e.g. Material's unnamed code-block <nav>s (#92);
+  * a page's text has a command that can't run: a `….git@ref` URL anywhere but in pip's `git+https://…` form, which
+    `git clone` reads as a repository that doesn't exist (#140).
 
 On a versioned site (tools/versioned_site.py: versions.json at the root):
   * the redirect stubs (/ and /latest/) are checked as redirects: each must land on a page that loads;
@@ -30,7 +32,9 @@ Exit code 0 means the site is healthy; the report lists each problem with its pa
 
 import argparse
 import json
+import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 from static_server import serve
@@ -167,6 +171,36 @@ def axe_problems(browser, pages: list) -> list:
 KEEP = "?from=smoke#smoke"
 
 
+class _PageText(HTMLParser):
+    """A page's text, as a reader sees it (code blocks included), without its scripts and styles."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.text, self._hidden = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self._hidden += 1
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style") and self._hidden:
+            self._hidden -= 1
+
+    def handle_data(self, data):
+        if not self._hidden:
+            self.text.append(data)
+
+
+def text_problems(html: str) -> list:
+    """What a page tells a reader that can't be right, read from its HTML alone (no browser needed)."""
+    reader = _PageText()
+    reader.feed(html)
+    text = "".join(reader.text)
+    # pip takes `git+https://….git@v1.4.0`; git clone takes `--branch v1.4.0` and reads `….git@v1.4.0` as a repo (#140).
+    return [f"text: {url}.git@ is not a repository URL (git clone --branch <tag> <url> is)"
+            for url in re.findall(r"(\S*)\.git@", text) if "git+" not in url]
+
+
 def deep_link_problems(site_dir: Path) -> list:
     """On a versioned site, every page of the latest release must be reachable at /latest/<page>/, the address to link
     to, and at the old unversioned /<page>/ (README and video links, bookmarks, search results): a redirect stub to it
@@ -248,6 +282,7 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                 current = rel.split("/")[0] not in frozen
                 if current:
                     errors += [f"a11y: {problem}" for problem in page.evaluate(CHECK_PAGE_A11Y)]
+                    errors += text_problems(html.read_text(encoding="utf-8"))
                     if not versioned or rel.split("/")[0] == "dev":
                         axe_pages.append(url)
                 for tag in WIDGETS:

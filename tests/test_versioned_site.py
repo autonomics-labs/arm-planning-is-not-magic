@@ -94,16 +94,24 @@ def test_site_prep_pins_colab_badges_repo_links_and_pip_installs_for_tags():
         "[code](../core/robot_model.py) "
         "[Colab](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb)\n"
         '%pip install -q "arm-planning-is-not-magic @ git+https://github.com/autonomics-labs/arm-planning-is-not-magic.git"\n'
+        "git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git\n"
+        "git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git && cd arm-planning-is-not-magic\n"
     )
     master_out = prep.adapt(sample, "01_configuration_space.md", ref="master", root=ROOT)
     assert "/blob/master/core/robot_model.py" in master_out
     assert "/blob/master/notebooks/01_configuration_space.ipynb" in master_out
     assert "arm-planning-is-not-magic.git\"" in master_out
+    assert master_out.count("git clone https://github.com/autonomics-labs/arm-planning-is-not-magic.git\n") == 1
 
     tag_out = prep.adapt(sample, "01_configuration_space.md", ref="v1.2.0", root=ROOT)
     assert "/blob/v1.2.0/core/robot_model.py" in tag_out
     assert "/blob/v1.2.0/notebooks/01_configuration_space.ipynb" in tag_out
     assert 'arm-planning-is-not-magic.git@v1.2.0"' in tag_out
+    # A clone URL takes no `@ref` (#140): it clones the release's tag instead, and a second build doesn't add another.
+    assert "magic.git@v1.2.0\n" not in tag_out and "magic.git@v1.2.0 " not in tag_out
+    clone = "git clone --branch v1.2.0 https://github.com/autonomics-labs/arm-planning-is-not-magic.git"
+    assert tag_out.count(clone + "\n") == 1 and tag_out.count(clone + " && cd") == 1
+    assert prep._pin_ref(tag_out, "v1.2.0") == tag_out
 
 
 def test_mkdocs_yml_and_pages_workflow_are_wired_for_versioned_docs():
@@ -380,3 +388,16 @@ def test_site_smoke_fails_on_any_off_site_request(tmp_path, monkeypatch):
     off_site = sorted(p.split("off-site request: ")[1] for p in problems if "off-site request: " in p)
     assert off_site == ["https://api.github.com/repos/x/y", "https://img.shields.io/badge/a-b-blue"], problems
     assert not [p for p in problems if "local.svg" in p]
+
+
+def test_site_smoke_fails_a_clone_url_with_a_tag_glued_on(monkeypatch):
+    """`git clone https://….git@v1.4.0` is a repository that doesn't exist (#140); pip's `git+https://….git@v1.4.0` is fine."""
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))               # site_smoke imports its neighbour static_server
+    smoke = _load("site_smoke")
+    repo = "https://github.com/autonomics-labs/arm-planning-is-not-magic"
+    pip = f'<pre><code><span>%pip install "arm-planning-is-not-magic @ git+{repo}.git@v1.4.2"</span></code></pre>'
+    clone = f'<pre><code><span class="n">git</span> clone --branch v1.4.2 <span>{repo}.git</span></code></pre>'
+    assert smoke.text_problems(pip + clone) == []
+    broken = f'<pre><code><span class="n">git</span> clone <span>{repo}.git@v1.4.0</span>\ncd x</code></pre>'
+    assert smoke.text_problems(broken) == [f"text: {repo}.git@ is not a repository URL (git clone --branch <tag> <url> is)"]
+    assert smoke.text_problems(f"<script>const u = '{repo}.git@v1';</script>") == []   # not text a reader sees

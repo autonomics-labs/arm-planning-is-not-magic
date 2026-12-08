@@ -99,14 +99,17 @@ def _page_url(site_path: str) -> str:
 
 
 _COLAB_MASTER = re.compile(r"(/autonomics-labs/arm-planning-is-not-magic/(?:blob|tree)/)master(/)")
-_PIP_PIN = re.compile(r"(arm-planning-is-not-magic\.git)(?:@[0-9A-Za-z._-]+)?")
+# Only pip's form takes `@ref` after the URL: `git clone https://….git@v1.4.0` is a repository that doesn't exist (#140).
+_PIP_PIN = re.compile(r"(git\+https://github\.com/autonomics-labs/arm-planning-is-not-magic\.git)(?:@[0-9A-Za-z._-]+)?")
+_CLONE = re.compile(r"\bgit clone (?:--branch \S+ )?(https://github\.com/autonomics-labs/arm-planning-is-not-magic\.git)")
 
 
 def _pin_ref(text: str, ref: str) -> str:
-    """For a release build (`ref != 'master'`), point GitHub/Colab links and pip installs at that tag."""
+    """For a release build (`ref != 'master'`), point GitHub/Colab links, pip installs and clones at that tag."""
     if ref == "master":
         return text
     text = _COLAB_MASTER.sub(rf"\g<1>{ref}\2", text)
+    text = _CLONE.sub(rf"git clone --branch {ref} \1", text)
     return _PIP_PIN.sub(rf"\1@{ref}", text)
 
 
