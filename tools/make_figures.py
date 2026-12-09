@@ -60,9 +60,7 @@ from visualization.palette import (  # noqa: E402
     C_START,
     GREEN,
     JOINTS,
-    PURPLE,
     SERIES,
-    SKY,
     T_ALT,
     T_HIT,
     VERMILLION,
@@ -546,12 +544,12 @@ def draw_05_sampling_planners(out_path: Path) -> None:
 
         for a, b, tree_tag in extends:
             if np.allclose(a, b):
-                ax.scatter([a[0]], [a[1]], c=SKY, s=10, alpha=0.9)
+                ax.scatter([a[0]], [a[1]], c=C_MAIN, s=10, alpha=0.9)
             else:
                 col = C_ALT if tree_tag == "goal" else C_MAIN
                 ax.plot([a[0], b[0]], [a[1], b[1]], color=col, lw=0.8, alpha=0.6)
         for a, b in rewires:
-            ax.plot([a[0], b[0]], [a[1], b[1]], color=PURPLE, lw=1.0, alpha=0.8)
+            ax.plot([a[0], b[0]], [a[1], b[1]], color=C_OK, lw=1.0, alpha=0.8)
 
         pts = np.vstack(path)
         ax.plot(pts[:, 0], pts[:, 1], "-o", color=C_PATH, lw=2.4, ms=3.5, zorder=5, label="Final path")
@@ -573,8 +571,8 @@ def draw_05_sampling_planners(out_path: Path) -> None:
         plt.Rectangle((0, 0), 1, 1, fc=C_OBS_FILL, alpha=C_OBS_ALPHA, ec=C_OBS_EDGE, label=r"$C_{obs}$"),
         plt.Line2D([], [], color=C_MAIN, lw=1.2, label="tree edge (from the start)"),
         plt.Line2D([], [], color=C_ALT, lw=1.2, label="RRT-Connect: tree from the goal"),
-        plt.Line2D([], [], color=PURPLE, lw=1.2, label="RRT*: rewired edge"),
-        plt.Line2D([], [], color=SKY, marker="o", ms=4, ls="none", label="PRM: sampled milestone"),
+        plt.Line2D([], [], color=C_OK, lw=1.2, label="RRT*: rewired edge"),
+        plt.Line2D([], [], color=C_MAIN, marker="o", ms=4, ls="none", label="PRM: sampled milestone"),
         _wrap_handle(),
     ]
     fig.legend(handles=key, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.0))
