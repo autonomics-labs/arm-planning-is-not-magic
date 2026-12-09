@@ -31,7 +31,7 @@ If no mentor is named, ask the commenting maintainer who will review your first 
 
 By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-Maintainers: the weekly, monthly and per-release routine is in [MAINTAINING.md](MAINTAINING.md).
+Maintainers: the weekly and per-release routine is in [MAINTAINING.md](MAINTAINING.md).
 
 ## Running Tests
 
@@ -355,10 +355,11 @@ and replace every `<...>` before posting:
   > Welcome, and thanks! CI runs the same checks as `pre-commit run --files <your files>` and `pytest`. A draft PR
   > early is fine. @<mentor> will review.
 
-## Running the monthly challenge (maintainers)
+## Challenge results (maintainers)
 
-Entries are re-scored by hand, in the sandbox: the steps are in
-[MAINTAINING.md, section 2](MAINTAINING.md#2-every-month-the-challenge).
+Learners share their own challenge results and approach in Show and tell; nobody re-scores or ranks them.
+How to reply, and how to try a posted entry safely:
+[MAINTAINING.md, section 2](MAINTAINING.md#2-challenge-results-in-show-and-tell).
 
 ## How to Add a Robot (UR family)
 

@@ -1,5 +1,5 @@
 """The sandbox that runs learners' code (tools/sandbox.py): the instructor kit grades in it, and a maintainer
-re-scores a monthly challenge entry in it by hand (MAINTAINING.md, section 2).
+tries a posted challenge entry in it (MAINTAINING.md, section 2).
 
 The containment tests run a hostile and an honest entry in a real container, exactly as MAINTAINING.md's command does:
 they need Docker and the course's image (`cd docker && docker compose build`, or $SANDBOX_IMAGE). CI's test-ompl job
@@ -112,7 +112,7 @@ def _listen_address() -> str:
 
 
 def _judge_copy(entry: Path, into: Path) -> Path:
-    """MAINTAINING.md's re-score setup: the course's tracked files (a clean checkout, not your caches or .env), with
+    """MAINTAINING.md's setup for trying an entry: the course's tracked files (a clean checkout, not your caches or .env), with
     the entry copied in as exercises/my_challenges.py."""
     files = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True).stdout.split("\0")
     if not files or files == [""]:                      # not a git checkout (an sdist): copy it, without the caches
@@ -129,7 +129,7 @@ def _judge_copy(entry: Path, into: Path) -> Path:
 
 
 def _rescore(course: Path, seeds=(1,)):
-    """MAINTAINING.md's re-score command: the entry runs in the sandbox, its scores come back on stdout."""
+    """MAINTAINING.md's command for trying an entry: the entry runs in the sandbox, its scores come back on stdout."""
     done = sandbox.run(_image(), ["python3", "-m", "exercises", "challenge", "--scene-seed", *map(str, seeds),
                                   "--json"], timeout=600, ro=[(course, "/course")], workdir="/course")
     return done, (json.loads(done.stdout) if done.returncode == 0 else None)
@@ -187,7 +187,7 @@ def test_a_hostile_entry_is_contained(tmp_path):
 @pytest.mark.skipif(_image() is None, reason="needs Docker and the course image ($SANDBOX_IMAGE)")
 @pytest.mark.timeout(900)
 def test_an_honest_entry_scores_the_same_in_the_sandbox_as_on_the_host(tmp_path):
-    """The reference entry re-scored by MAINTAINING.md's command gets the scores it gets here: exactly for path length
+    """The reference entry run by MAINTAINING.md's command gets the scores it gets here: exactly for path length
     and duration, and for collision checks within 0.5 % off Linux (BLAS rounds a few last bits differently there; on
     Linux the counts are identical)."""
     course = _judge_copy(ROOT / "exercises" / "solutions" / "my_challenges.py", tmp_path / "course")

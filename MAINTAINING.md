@@ -1,14 +1,14 @@
 # Maintaining
 
 The course is finished: chapters 00–10 and 12 are a fixed path, and the optional material sits beside it. Maintenance is
-small and regular. It needs one or two people for about an hour a week, plus the monthly challenge. This page is the
-routine. [CONTRIBUTING.md](CONTRIBUTING.md) holds the detail it links to: the saved replies, the release box and how
-to add content.
+small and regular. It needs one or two people for about an hour a week. This page is the routine.
+[CONTRIBUTING.md](CONTRIBUTING.md) holds the detail it links to: the saved replies, the release box and how to add
+content.
 
 | When | What | Section |
 |---|---|---|
 | Every week (Monday, after 06:00 UTC) | Triage; Dependabot; CodeQL; the scheduled CI runs | [1](#1-every-week) |
-| Every month | The challenge: entries re-scored by hand | [2](#2-every-month-the-challenge) |
+| When someone posts | Challenge results in Show and tell: reply, never rank | [2](#2-challenge-results-in-show-and-tell) |
 | Every release | Release box, merge, the checks after the tag, and the support window | [3](#3-every-release) |
 | After any task | Clean up what you made for it | [4](#4-the-cleanup-rule) |
 | Before changing how things work | What not to do | [5](#5-what-not-to-do) |
@@ -89,42 +89,29 @@ test.
   (a new or retitled video) since the course's copy, `tools/videos.json`. Run `python tools/refresh_videos.py`, then
   commit `tools/videos.json` and the chapter pages it updates (their "Watch the video" lines).
 
-## 2. Every month: the challenge
+## 2. Challenge results in Show and tell
 
-A month's entries are re-scored **by hand, for now**: there is no leaderboard tool. Entries are other people's code,
-so read each one, then run it only in the sandbox (`tools/sandbox.py`: Docker, no network, a read-only copy of the
-course, limits on memory, CPUs, processes, output and time).
+There is no monthly challenge, no leaderboard and no ranking. Learners run `python -m exercises challenge`, then share
+their results (`--json` prints them to paste) and their approach in Discussions → Show and tell. Reply as you would in
+any Discussion, and point at the [challenge rules](exercises/README.md#challenges-beat-par) when a question is about
+scoring.
 
-1. **Build the image** once per release, from the released tag: `cd docker && docker compose build`. The scores'
-   `course_version` comes from the image, so an old image reports an old version.
-2. **Open the thread** in Discussions → Show and tell. Give the deadline and the course version entries must use.
-   Entrants practise on the public seeds (1, 2 and 3, the default of `python -m exercises challenge`) and post that
-   JSON with a link to their `my_challenges.py`. The JSON's `entry_sha256` pins the file they entered.
-3. **After the deadline, pick three new scene seeds** (any integers above 3) and post them in the thread. Nobody could
-   tune an entry to seeds that didn't exist when they entered.
-4. **Read each entry, then re-score it in the sandbox** on those seeds, from a clean copy of the release with the
-   entry in place of `exercises/my_challenges.py`:
+- **Don't re-score, rank or verify posted results, and don't promise to.** A posted score is the learner's own run;
+  its `entry_sha256`, `scene_seeds` and `course_version` say which file, seeds and release it came from.
+- **To try a posted entry yourself,** to answer a question about it, read it first, then run it only in the sandbox
+  (`tools/sandbox.py`: Docker, no network, a read-only copy of the course, limits on memory, CPUs, processes, output
+  and time). Build the image from the released tag (`cd docker && docker compose build`), then run the entry from a
+  clean copy of that release, in place of `exercises/my_challenges.py`:
 
-   ```bash
-   git clone --depth 1 --branch vX.Y.Z https://github.com/autonomics-labs/arm-planning-is-not-magic.git judge
-   cp ENTRY/my_challenges.py judge/exercises/my_challenges.py
-   python tools/sandbox.py --image arm-planning-is-not-magic:latest --ro "$PWD/judge":/course --workdir /course -- \
-     python3 -m exercises challenge --scene-seed S1 S2 S3 --json > ENTRY/scores.json
-   ```
+  ```bash
+  git clone --depth 1 --branch vX.Y.Z https://github.com/autonomics-labs/arm-planning-is-not-magic.git judge
+  cp ENTRY/my_challenges.py judge/exercises/my_challenges.py
+  python tools/sandbox.py --image arm-planning-is-not-magic:latest --ro "$PWD/judge":/course --workdir /course -- \
+    python3 -m exercises challenge --json
+  ```
 
-   - Check that `entry_sha256` in `scores.json` is the one in the entrant's post: it's the file they entered.
-   - An entry that fails a seed is disqualified from that challenge.
-   - **Fewest-checks needs reading,** because its count is measured inside the entry's own process. Calling
-     `robot.in_collision(q)` or `space.is_valid(q)` is fine. Anything that changes, wraps, replaces or resets the
-     check counter, the collision checker or the scorer is not: that entry doesn't rank on fewest-checks (say why in
-     one sentence in the thread). Its other scores still count.
-   - Never run an entry outside the sandbox: on your machine it runs as you.
-5. **Publish.** Rank each challenge separately: lower wins, ties go to the earlier post. Put the three tables on the
-   wiki's **Challenge leaderboard** page under the month's heading: handle, score, par (par is the reference entry on
-   the same seeds: `python -m exercises challenge --solutions --scene-seed S1 S2 S3`), entry sha256 (12 characters),
-   the seeds and the course version. Post the same tables in the thread.
-6. **Clean up** (section 4): the `judge` copy, the entries' folders and any containers. Keep the image only until the
-   next release.
+  Never run an entry outside the sandbox: on your machine it runs as you. Then clean up (section 4): the `judge`
+  copy, the entry and any containers.
 
 ## 3. Every release
 
@@ -208,9 +195,9 @@ docker ps -a --filter ancestor=arm-planning-is-not-magic:latest   # containers l
   It goes in the next minor release (section 3, the support window).
 - **Don't push to `master` or tag by hand,** and don't give Post-Merge a manual trigger (CodeQL's cache-poisoning
   alert). Don't put the tag trigger back in `pages.yml`: the `github-pages` environment deploys from `master` only.
-- **Don't run an entry outside the sandbox,** and don't rank a fewest-checks score from an entry you haven't read.
-- **Don't pick a month's scoring seeds before the deadline,** and don't score a month on the practice seeds (1, 2, 3):
-  an entry can be tuned to any seeds it knows.
+- **Don't run a posted challenge entry outside the sandbox** (section 2).
+- **Don't promise a monthly challenge, secret seeds or re-scored rankings.** Learners run `python -m exercises
+  challenge` and share their results and approach in Show and tell.
 - **Don't add requests to other sites** (fonts, analytics, embeds) **or cookies.**
   - [docs/privacy.md](docs/privacy.md) promises none beyond what it lists.
   - The page-weight budget and the axe accessibility check run on every PR. Don't turn either off to get a PR

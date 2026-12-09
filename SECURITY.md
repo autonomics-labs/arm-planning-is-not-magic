@@ -1,8 +1,8 @@
 # Security policy
 
-The course runs other people's code in two places: the instructor kit grades students' exercises, and maintainers
-re-score monthly challenge entries. Both run that code in a sandbox, so a way out of it, or a way to fake a grade or
-a score, is a security problem. Please report it privately.
+The course runs other people's code in a sandbox: the instructor kit grades students' exercises in it, and a
+maintainer who tries a posted challenge entry runs it there. A way out of the sandbox, or a way to fake a grade, is a
+security problem. Please report it privately.
 
 ## How to report
 
@@ -14,7 +14,7 @@ If that button isn't there, open an issue that says only that you have a securit
 no details. Don't put an exploit in a public issue, a Discussion or a pull request.
 
 A useful report says:
-- what you can make the sandbox, the grader or the scorer do, and what you expected it to prevent;
+- what you can make the sandbox or the grader do, and what you expected it to prevent;
 - the course version (`python -c "import importlib.metadata as m; print(m.version('arm-planning-is-not-magic'))"`),
   your OS and your Docker version;
 - the smallest submission or entry that shows it, and the exact command you ran.
@@ -24,14 +24,13 @@ We aim to reply within a week. A fix ships as a patch release of every minor ver
 
 ## In scope
 
-- **The sandbox** (`tools/sandbox.py` with the course's Docker image), as the instructor kit and the challenge
-  re-scoring use it. It promises no network, a read-only course and submission, no Linux capabilities, your user and
-  group ids, and limits on memory, CPUs, processes, output and time. Any way around one of those is in scope: reading
+- **The sandbox** (`tools/sandbox.py` with the course's Docker image), as the instructor kit uses it, and as
+  MAINTAINING.md (section 2) says to try a posted challenge entry. It promises no network, a read-only course and
+  submission, no Linux capabilities, your user and group ids, and limits on memory, CPUs, processes, output and time. Any way around one of those is in scope: reading
   or writing host files outside the mounts, reaching the network, escaping a limit, or leaving something on the host
   (a symlink, a FIFO, a process) that the host then trips over.
-- **Grades and scores that weren't earned:** student code that makes `instructor/classroom.sh collect` or
-  `tools/grade_class.py` report a pass it didn't earn, or switches its own class variant off; or a challenge entry
-  that makes the re-score report better numbers than its planner produced.
+- **Grades that weren't earned:** student code that makes `instructor/classroom.sh collect` or
+  `tools/grade_class.py` report a pass it didn't earn, or switches its own class variant off.
 - **The release and CI workflows** (`.github/workflows/`): anything that lets a pull request or an outside party
   publish a release, deploy the site or read a secret.
 - **The course site:** anything that makes a page run script that isn't the course's, or request another server
@@ -41,6 +40,8 @@ We aim to reply within a week. A fix ships as a patch release of every minor ver
 
 - **Running submitted code outside the sandbox.** `classroom.sh collect --unsafe-host` and running an entry by hand
   are documented as unsafe: they run the code as you, with your files and network.
+- **A challenge score that wasn't earned.** Challenge results are shared by learners and nobody re-scores or ranks
+  them, so a way to fool the scorer is a bug: please open an issue.
 - **Copying the public reference solutions.** That's a teaching problem, handled by the kit's copy flags, oral checks
   and class variants ([instructor/README.md](instructor/README.md), section 6), not a vulnerability.
 - **A wrong answer from the course's own code,** such as a planner that returns a colliding path: that's a bug.

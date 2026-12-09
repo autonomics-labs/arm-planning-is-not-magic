@@ -12,8 +12,8 @@
 How a score is made, so it means the same thing on every machine:
 - Every entry runs on 3 scene variants (seeds 1, 2, 3 by default). A variant moves the goal and nudges the
   obstacles (seed 0 is the public demo 00 scene). The score is the median, and an entry that fails any
-  variant is invalid. A monthly challenge scores on three new seeds picked after its deadline, so an entry tuned
-  to the public seeds can't win.
+  variant is invalid. Any other seeds work too (--scene-seed), and an entry tuned to the default seeds may not
+  hold up on new ones.
 - Scores are counts and lengths, never wall-clock time: collision checks (every call into the course's
   collision checker during your entry, however you reach it), path length in rad, and trajectory duration in s.
 - NumPy's global random generator and Python's `random` are seeded with the scene seed before each run, so an
@@ -22,11 +22,11 @@ How a score is made, so it means the same thing on every machine:
 - Every returned edge is re-checked every 0.02 rad, and every trajectory against the limits. Those checks
   are the scorer's own and are not counted.
 - Paths and trajectories are re-checked by the scorer, but the check count can only be measured inside the entry:
-  an entry that does more with the checker or the scorer than call them doesn't rank on fewest-checks, so a
-  maintainer reads every entry before ranking it (MAINTAINING.md, #94).
+  an entry that does more with the checker or the scorer than call them has no fair fewest-checks score, and only
+  its code shows that (#94).
 - On Linux the scores are bit-for-bit identical across machines (arm64 and x86-64 measured). On macOS, Accelerate's
-  BLAS rounds forward kinematics' last bits differently, so a planning entry can differ by a few checks. A month's
-  entries are re-scored on one (Linux) machine.
+  BLAS rounds forward kinematics' last bits differently, so a planning entry can differ by a few checks. The
+  --json result records the system it ran on.
 """
 
 import hashlib
