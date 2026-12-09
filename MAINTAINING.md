@@ -80,7 +80,7 @@ issue, labelled `confirmed` and `dependencies`, with the failing test.
   - On `master`, a failing step doesn't fail the job. The run's `nightly report` job opens one issue per workflow,
     labelled `ci-nightly` ("Nightly on master: … didn't pass").
   - Each later run that doesn't pass adds a comment, and the first one that passes closes the issue.
-  - The issue says whether a step failed or GitHub gave the job no runner.
+  - The issue says whether a step failed, or a job left no result (no runner, or its time limit).
   - **One case still shows on a commit:** if GitHub gives the job no runner, that run shows as cancelled on the
     `master` commit it ran on. The issue says so.
   - **To check a fix on `master` without waiting for the night:** Actions → the workflow → **Run workflow** on

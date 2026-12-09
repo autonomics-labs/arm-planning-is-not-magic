@@ -4,8 +4,8 @@
 #
 #   nightly_issue.sh "<workflow name>" "<leg>=<success|failure|none> ..." "<run URL>"
 #
-# "none" means the leg never ran (GitHub gave it no runner): not a test failure. Every leg passed: close the issue.
-# A leg failed or never ran: open the issue, or add the run to it. Needs gh with GH_TOKEN (issues: write), GH_REPO.
+# "none" means the leg left no result: GitHub gave it no runner, or it hit its job time limit (a hang). Every leg
+# passed: close the issue. A leg failed or left no result: open the issue, or add the run to it. Needs gh with GH_TOKEN (issues: write), GH_REPO.
 set -euo pipefail
 
 workflow=$1 results=$2 run_url=$3
@@ -33,8 +33,9 @@ fi
 
 legs=$(for leg in $results; do echo "- \`${leg%%=*}\`: ${leg#*=}"; done)
 if [ "$state" = no-runner ]; then
-  what="A job never ran: GitHub had no runner for it (\"The job was not acquired by Runner of type hosted\"). That
-isn't a test failure. Nothing to fix unless it keeps happening; re-run it from the Actions tab when runners are free."
+  what="A job left no result. Either GitHub had no runner for it (the run says \"The job was not acquired by Runner
+of type hosted\"; not a test failure, re-run it when runners are free), or it hit its time limit (the run says it
+\"exceeded the maximum execution time\"): something hung, so reproduce it as for a failed step."
 else
   what="A step failed. Open the run, find the failing step, and reproduce it on a Mac (or ARM Linux) before merging
 anything that touches that code (MAINTAINING.md, \"The scheduled runs\")."
