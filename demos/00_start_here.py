@@ -183,8 +183,13 @@ def main():
             time.sleep(4)
 
         print("Parameterizing...")
-        param = ToppraTimeParameterizer(v_max=UR5_VEL_LIMITS, a_max=UR5_ACC_LIMITS)
+        # TOPP-RA times a curve fitted near the path, not the path itself: check that curve too, and time the checked
+        # polyline (stopping at each waypoint) if it clips anything.
+        param = ToppraTimeParameterizer(v_max=UR5_VEL_LIMITS, a_max=UR5_ACC_LIMITS,
+                                        collision_check=lambda q: not state_space.is_valid(q))
         time_stamps, trajectory = param.compute(path)
+        if param.used_fallback:
+            print("The timing curve clipped an obstacle, so the arm stops at each waypoint instead.")
         print(f"Trajectory: {len(trajectory)} pts, {time_stamps[-1]:.2f}s")
 
         print("\nExecuting — watch the arm navigate around obstacles...")

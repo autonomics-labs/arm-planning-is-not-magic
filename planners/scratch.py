@@ -298,7 +298,13 @@ def rrt_star(
     seed: Optional[int] = None,
     on_event: Optional[EventCallback] = None,
 ) -> Tuple[Optional[List[np.ndarray]], Dict[str, Any]]:
-    """RRT*: asymptotically optimal RRT via best-parent selection and local rewiring."""
+    """RRT* as a teaching version: RRT plus RRT*'s best-parent choice and local rewiring.
+
+    It is not asymptotically optimal. Proper RRT* lets its rewiring radius shrink only so fast that the number of
+    neighbours still grows like log n; this one uses a fixed radius, at most 5 neighbours, and stops ``refine_iters``
+    (50) iterations after its first path. It shortens paths, but it doesn't converge to the shortest one: see chapter
+    05's "How far from optimal?" box (docs/05_sampling_based_planning.md).
+    """
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
     stats = _make_stats()

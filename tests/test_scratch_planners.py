@@ -220,3 +220,16 @@ def test_the_hero_says_what_its_planners_ran_with_and_that_its_ranking_is_one_se
     assert 'fastest on seed {HERO_SEED}' in tool.read_text(encoding="utf-8")     # the GIF's winner label
     readme = (tool.parents[1] / "README.md").read_text(encoding="utf-8")
     assert "fastest <em>on this seed</em>" in readme and "--hero-seeds 30" in readme
+
+
+def test_rrt_star_says_it_is_not_asymptotically_optimal_and_why():
+    """The teaching RRT* caps its neighbours and stops refining soon after its first path, so it can't converge to the
+    shortest path. Its docstring says so, and the caps it names are the ones the code uses."""
+    import inspect
+
+    from planners import scratch
+
+    doc = inspect.getdoc(scratch.rrt_star)
+    assert "not asymptotically optimal" in doc and "How far from optimal?" in doc
+    assert inspect.signature(scratch.rrt_star).parameters["refine_iters"].default == 50 and "(50)" in doc
+    assert "max_neighbors=5" in inspect.getsource(scratch.rrt_star) and "at most 5 neighbours" in doc

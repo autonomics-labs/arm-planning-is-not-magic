@@ -1,5 +1,5 @@
 import sys
-from typing import List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 
@@ -84,6 +84,15 @@ class ToppraTimeParameterizer:
     ``JointTrajectory`` needs (``parameterization.trajectory_export`` writes them). They are
     exact derivatives of the timed curve. Differentiating the sampled positions instead, or
     fitting a new spline through them, adds its own error and can overshoot the limits.
+
+    ``collision_check`` (opt-in): the curve "smooth" mode times is a spline fitted within
+    ``max_deviation`` of the polyline, not the polyline itself, so it can clip an obstacle the
+    polyline's collision check passed. Give a function that returns True for an invalid
+    configuration, and every ``check_step`` radians of the fitted curve is checked first. If any
+    sample is invalid, the path is timed in "stop_at_waypoints" mode instead: it follows the
+    already-checked polyline exactly. (Not an error: the waypoints are fine, only the curve isn't,
+    and this is what ``smooth_path`` does when its own curve fails.) ``used_fallback`` then says so.
+    Without it (the default) nothing is checked and nothing changes.
     """
 
     def __init__(
@@ -93,6 +102,8 @@ class ToppraTimeParameterizer:
         n_samples: int = 100,
         mode: str = "smooth",
         max_deviation: float = 0.01,
+        collision_check: Optional[Callable[[np.ndarray], bool]] = None,
+        check_step: float = 0.05,
     ):
         v_max, a_max = np.asarray(v_max, dtype=float), np.asarray(a_max, dtype=float)
         if v_max.ndim != 1 or v_max.size == 0 or v_max.shape != a_max.shape:
@@ -105,11 +116,16 @@ class ToppraTimeParameterizer:
             raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
         if not np.isfinite(max_deviation) or max_deviation <= 0:
             raise ValueError("max_deviation must be finite and > 0")
+        if not np.isfinite(check_step) or check_step <= 0:
+            raise ValueError("check_step must be finite and > 0")
         self.v_max = v_max.copy()
         self.a_max = a_max.copy()
         self.n_samples = n_samples
         self.mode = mode
         self.max_deviation = float(max_deviation)
+        self.collision_check = collision_check
+        self.check_step = float(check_step)
+        self.used_fallback = False   # True when the last compute() timed the polyline because the curve was invalid
 
     def compute(self, path: List[np.ndarray], derivatives: bool = False) -> Tuple[np.ndarray, ...]:
         """Return ``(time_stamps, positions)`` for a path from rest to rest.
@@ -128,6 +144,7 @@ class ToppraTimeParameterizer:
         if np.any(np.all(np.diff(waypoints, axis=0) == 0, axis=1)):
             raise ValueError("Path contains duplicate consecutive waypoints")
 
+        self.used_fallback = False
         if self.mode == "smooth":
             return self._compute_smooth(waypoints, derivatives)
         return self._compute_stop_at_waypoints(waypoints, derivatives)
@@ -136,6 +153,9 @@ class ToppraTimeParameterizer:
 
     def _compute_smooth(self, waypoints: np.ndarray, derivatives: bool) -> Tuple[np.ndarray, ...]:
         curve = _spline_near_polyline(waypoints, self.max_deviation)
+        if self.collision_check is not None and not self._curve_is_clear(curve):
+            self.used_fallback = True
+            return self._compute_stop_at_waypoints(waypoints, derivatives)
         # TOPP-RA enforces the limits only at its gridpoints, so place them densely
         # enough (every GRID_STEP radians of path) to catch tight curves.
         length = curve.path_interval[1]
@@ -146,6 +166,12 @@ class ToppraTimeParameterizer:
         samples = _sample(trajectory, times, derivatives)
         _pin_ends(samples, waypoints[0], waypoints[-1])
         return (times, *samples)
+
+    def _curve_is_clear(self, curve) -> bool:
+        """Is every sample of the fitted curve, at most ``check_step`` radians of path apart, valid?"""
+        length = curve.path_interval[1]
+        samples = curve(np.linspace(0.0, length, int(np.ceil(length / self.check_step)) + 1))
+        return not any(self.collision_check(q) for q in samples)
 
     # -- mode="stop_at_waypoints" --------------------------------------------
 
