@@ -1,8 +1,9 @@
 # Instructor kit: run this course with a class
 
 > Everything you need to teach the course next term, as plain files and two commands: a grader, a GitHub setup,
-> lecture slides, lab handouts, and an honest plan for the fact that the answers are public. Start with the
-> [teaching guide](../docs/teaching_guide.md) for the schedule and the assignments; this page is the tooling.
+> lecture slides, lab handouts, and an honest plan for the fact that the answers are public. The schedule and the
+> assignments are in the teaching guide, which instructors can ask for ([For instructors](../docs/teaching_guide.md));
+> this page is the tooling.
 
 GitHub Classroom [closed on 2026-08-28](https://github.blog/changelog/2026-08-27-github-classroom-deprecated). Its
 autograder only ran a command and gave points for exit code 0, so the course now ships that step itself: plain
@@ -167,8 +168,8 @@ python tools/teaching_materials.py handout --all -o handouts/ --pdf     # lab01.
 The answers are **not** printed. They're in the chapter and in the deck's speaker notes. Print one sheet per
 student per lab (double-sided) and collect it: it is the "prediction journal" of the teaching guide, on paper.
 Students without an install can follow the lab from the badges under each chapter's "Run it": in the browser
-(beta), with no account, for chapters 01–07 and 10; or in Colab, with a Google account, for all ten. See the teaching
-guide's [Lab setup](../docs/teaching_guide.md#lab-setup).
+(beta), with no account, for chapters 01–07 and 10; or in Colab, with a Google account, for all ten. To install the
+course on lab machines, follow [chapter 00](../docs/00_setup.md) (pip, or Docker for locked-down lab images).
 
 ## 6. The answers are public: what to grade
 

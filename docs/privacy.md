@@ -16,6 +16,9 @@
   addresses) as described in the [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
   We have no access to them.
 - **Links that leave the site** ("Open in Colab", GitHub) follow Google's and GitHub's own privacy policies.
+- **The instructors' access form,** linked from [For instructors](teaching_guide.md), is a Google Form. You only
+  reach it by following that link. What you enter goes to Google and to the course's maintainers, who use it only to
+  decide on access to the teaching guide and to reach you about it. Ask us to delete it at any time.
 
 ## Running the code
 

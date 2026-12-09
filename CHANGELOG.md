@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **The teaching guide is for instructors on request:** the syllabi, graded assignments, lab setup and student pitfalls move to a private repository that instructors are invited to after a short access form. At the same address, `docs/teaching_guide.md` is now a short **For instructors** page: what the guide holds, a link to request access, and where the public instructor kit, reference solutions and printable lab handouts are. The instructor kit, the grader, the deck generator and `exercises/solutions/` stay public and unchanged. Releases before 2.2.0 keep the full guide, including their PDFs and the `/v1/` site.
 
 ## [2.1.1] - 2026-12-09
 

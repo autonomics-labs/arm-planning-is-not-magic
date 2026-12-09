@@ -245,7 +245,6 @@ def test_the_main_path_is_00_to_10_and_12_and_its_time_adds_up():
     total = sum(minutes[n] for n in main)
     assert abs(total - 7 * 60) <= 15, total                         # "about 7 hours"
     assert "Main path: chapters 00–10 and 12, about 7 hours" in readme and "The whole path takes about 7 hours" in readme
-    assert "about 7 hours for chapters 00–10 and 12" in flat(doc("teaching_guide.md"))
     nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
     assert re.search(r"10_controllers_and_execution\.md\n\s+- 12 [^\n]*: 12_production_robot\.md\n", nav)
     assert "A4_moveit_bridge.md" not in nav                          # its page stays only so old links work
