@@ -63,15 +63,23 @@ export abstract class Widget extends BaseElement {
   protected requestFrame(draw: () => void): void {
     if (this.frameId !== null || typeof requestAnimationFrame === "undefined") return;
     this.frameDraw = draw;
-    this.frameId = requestAnimationFrame(() => this.drawPendingFrame());
+    const id = requestAnimationFrame(() => {
+      if (this.frameId !== id) return;   // drawn early by drawPendingFrame(), or cancelled
+      this.frameId = null;
+      this.runFrameDraw();
+    });
+    this.frameId = id;
   }
 
-  /** Run the pending frame's draw now (if any), and cancel its animation frame. */
+  /** Run the pending frame's draw now, if there is one; its animation frame then finds nothing to do. */
   private drawPendingFrame(): void {
     if (this.frameId === null) return;
-    cancelAnimationFrame(this.frameId);
-    const draw = this.frameDraw;
     this.frameId = null;
+    this.runFrameDraw();
+  }
+
+  private runFrameDraw(): void {
+    const draw = this.frameDraw;
     this.frameDraw = null;
     draw?.();
   }
