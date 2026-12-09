@@ -5,6 +5,8 @@ stand in for them (``tools/make_figures.py``) use the same colour for the same t
 "start is green, the goal is the yellow star" on one page can rely on it on the next. A test holds the hex values
 here to the widgets' own.
 
+It is an internal helper for the course's figures and notebooks, not a supported API.
+
 Plain strings with no imports, so a notebook can use them cheaply::
 
     from visualization.palette import C_START, C_GOAL, C_OBS_FILL, C_OBS_ALPHA
