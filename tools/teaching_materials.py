@@ -206,7 +206,9 @@ def _section_slide(title: str, body: str, assets: str) -> str:
         out += [math, ""]
     if img and not widget and not math:
         out += [re.sub(r"\]\((?:\.\./docs/)?figures/", f"]({assets}/figures/", img).replace("![", "![h:330 ", 1), ""]
-    return "\n".join(out) + _notes(" ".join(t for k, t in bs if k in ("p", "li")))
+    # The notes keep the section's words and its display maths (as TeX), so a formula the slide doesn't show is
+    # still in the deck.
+    return "\n".join(out) + _notes(" ".join(t for k, t in bs if k in ("p", "li", "math")))
 
 
 def assets_for(out: Path | None) -> str:
