@@ -134,11 +134,11 @@ def test_the_release_job_builds_and_attaches_both_files():
     assert len(pins) == 1, pins                                                          # one browser version
 
 
-def test_the_kit_and_the_teaching_guide_point_teachers_at_the_handouts_download():
+def test_the_kit_and_the_for_instructors_page_point_teachers_at_the_handouts_download():
     """#144: a teacher on a Chromebook can't run the generator; the docs send them to the release's file."""
     suffix = assets.file_names("X")[1].removeprefix("arm-planning-is-not-magic-X")
     kit = (ROOT / "instructor" / "README.md").read_text()
     section = kit[kit.index("## 5. Lab handouts"):kit.index("## 6.")]
     assert f"arm-planning-is-not-magic-<version>{suffix}" in section and "/releases/latest" in section
-    guide = (ROOT / "docs" / "teaching_guide.md").read_text()
-    assert f"`{suffix}`" in guide and "/releases/latest" in guide
+    page = (ROOT / "docs" / "teaching_guide.md").read_text()                # "For instructors", at the guide's address
+    assert f"`{suffix}`" in page and "/releases/latest" in page

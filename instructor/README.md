@@ -1,8 +1,9 @@
 # Instructor kit: run this course with a class
 
 > Everything you need to teach the course next term, as plain files and two commands: a grader, a GitHub setup,
-> lecture slides, lab handouts, and an honest plan for the fact that the answers are public. Start with the
-> [teaching guide](../docs/teaching_guide.md) for the schedule and the assignments; this page is the tooling.
+> lecture slides, lab handouts, and an honest plan for the fact that the answers are public. The schedule and the
+> assignments are in the teaching guide, which instructors can ask for ([For instructors](../docs/teaching_guide.md));
+> this page is the tooling.
 
 GitHub Classroom [closed on 2026-08-28](https://github.blog/changelog/2026-08-27-github-classroom-deprecated). Its
 autograder only ran a command and gave points for exit code 0, so the course now ships that step itself: plain
@@ -29,8 +30,8 @@ Use a GitHub organisation for the class (free), so student repos stay private an
 
 ```bash
 # 1. The class template: the course at a release, without the course's own CI, plus the feedback workflow.
-instructor/classroom.sh template v2.1.1 my-class-template
-cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v2.1.1)"
+instructor/classroom.sh template v2.2.0 my-class-template
+cd my-class-template && git init -b main && git add . && git commit -m "Class template (course v2.2.0)"
 gh repo create my-class-org/class-template --private --source . --push
 #    then on GitHub: Settings > General > tick "Template repository"
 
@@ -39,9 +40,9 @@ instructor/classroom.sh repos my-class-org class-template roster.csv            
 APPLY=1 instructor/classroom.sh repos my-class-org class-template roster.csv    # does it
 ```
 
-Pin the whole term to one release (`v2.1.1` above), so the chapters, checks and par numbers can't change under your
-students mid-term. Within `v2.1.x` only fixes ship, and none changes a check, an answer or a par number
-([the support window](../MAINTAINING.md#the-support-window)): moving to the newest `v2.1.x` mid-term is safe.
+Pin the whole term to one release (`v2.2.0` above), so the chapters, checks and par numbers can't change under your
+students mid-term. Within `v2.2.x` only fixes ship, and none changes a check, an answer or a par number
+([the support window](../MAINTAINING.md#the-support-window)): moving to the newest `v2.2.x` mid-term is safe.
 
 ## 2. Students get feedback on every push
 
@@ -56,7 +57,7 @@ record of when work was pushed.
 ## 3. Grade at the deadline
 
 ```bash
-COURSE_REF=v2.1.1 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
+COURSE_REF=v2.2.0 SANDBOX_IMAGE=arm-planning-is-not-magic:latest \
   instructor/classroom.sh collect my-class-org roster.csv 2027-02-10T23:59:00+01:00 01,02 submissions/
 ```
 
@@ -118,7 +119,7 @@ of practice, not of understanding.
 To grade folders you already have (any LMS export works: one folder per student, each with an `exercises/` folder):
 
 ```bash
-python tools/grade_class.py --course path/to/course-at-v2.1.1 --chapters 05,06 --csv grades.csv submissions/*/
+python tools/grade_class.py --course path/to/course-at-v2.2.0 --chapters 05,06 --csv grades.csv submissions/*/
 ```
 
 ## 4. Slides
@@ -167,8 +168,8 @@ python tools/teaching_materials.py handout --all -o handouts/ --pdf     # lab01.
 The answers are **not** printed. They're in the chapter and in the deck's speaker notes. Print one sheet per
 student per lab (double-sided) and collect it: it is the "prediction journal" of the teaching guide, on paper.
 Students without an install can follow the lab from the badges under each chapter's "Run it": in the browser
-(beta), with no account, for chapters 01–07 and 10; or in Colab, with a Google account, for all ten. See the teaching
-guide's [Lab setup](../docs/teaching_guide.md#lab-setup).
+(beta), with no account, for chapters 01–07 and 10; or in Colab, with a Google account, for all ten. To install the
+course on lab machines, follow [chapter 00](../docs/00_setup.md) (pip, or Docker for locked-down lab images).
 
 ## 6. The answers are public: what to grade
 

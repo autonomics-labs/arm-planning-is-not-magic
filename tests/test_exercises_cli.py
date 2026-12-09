@@ -2,7 +2,7 @@
 
 Each test copies the exercises package into a temporary directory, breaks chapter 10's learner file there, and runs
 the real command with that directory as the working directory, so the repository's own files are never touched.
-Instructors grade with this command's exit code (docs/teaching_guide.md).
+Instructors grade with this command's exit code (instructor/README.md).
 """
 
 import re

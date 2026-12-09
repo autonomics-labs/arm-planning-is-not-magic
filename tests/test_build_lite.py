@@ -166,16 +166,9 @@ def _chapters(notebooks):
     return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]
 
 
-def test_the_teaching_guides_lab_setup_offers_the_browser_route_as_build_lite_defines_it():
-    """A Chromebook lab with no Google accounts needs the browser route, with the right chapters and size (#145)."""
-    guide = (REPO / "docs" / "teaching_guide.md").read_text(encoding="utf-8")
-    setup = guide[guide.index("## Lab setup"):]
-    setup = setup[:setup.index("\n## ", 1)]
-    row = next(line for line in setup.splitlines() if line.startswith("| **Browser (beta)**"))
+def test_the_kit_offers_the_browser_route_as_build_lite_defines_it():
+    """A Chromebook lab with no Google accounts needs the browser route, with the right chapters (#145). (The teaching
+    guide's lab-setup table, which also named them, is now in the instructors' repository.)"""
     chapters = _chapters(build_lite.IN_BROWSER)
-    assert f"chapters {chapters}" in row and "Chromebooks" in row and "no accounts" in row
-    size = re.search(r"about (\d+ MB)", build_lite.SIZE_NOTE).group(1)
-    prose = " ".join(setup.split())
-    assert f"Notebooks {chapters} run there" in prose and f"about {size}" in prose
     kit = " ".join((REPO / "instructor" / "README.md").read_text(encoding="utf-8").split())
     assert f"with no account, for chapters {chapters}" in kit
