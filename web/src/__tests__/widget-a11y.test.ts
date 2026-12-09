@@ -231,8 +231,9 @@ describe("<path-smoothing> keyboard", () => {
 describe("widget lifecycle", () => {
   it.each(DRAWS_ON_CONNECT)("%s: removing it cancels its pending frame", (tag) => {
     const cancel = vi.spyOn(globalThis, "cancelAnimationFrame");
-    document.body.innerHTML = `<${tag}></${tag}>`; // connecting schedules the first draw
-    document.body.innerHTML = "";
+    document.body.innerHTML = `<${tag}></${tag}>`; // connecting draws the first frame at once (#158) ...
+    (document.body.firstElementChild as HTMLElement & { attributeChangedCallback(): void }).attributeChangedCallback();
+    document.body.innerHTML = ""; // ... so the frame to cancel is the redraw an attribute change scheduled
     expect(cancel).toHaveBeenCalled();
     cancel.mockRestore();
   });

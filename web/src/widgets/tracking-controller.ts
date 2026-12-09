@@ -54,7 +54,7 @@ const STYLES = `
   ${WIDGET_PALETTE}
   :host { --tc-plan: #64748b; --tc-bound: #8a6100; }   /* --tc-bound: 5.3:1 on the panel (WCAG 1.4.11) */
   :host([data-dark]) { --tc-plan: #94a3b8; --tc-bound: #facc15; }
-  ${plotCardCss("error", 200)}
+  ${plotCardCss("error", 200, true)}
   .key.dashed { background: repeating-linear-gradient(90deg, var(--tc-bound) 0 5px, transparent 5px 8px) !important; }
   label.check { justify-content: flex-start; align-items: center; }
   input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--w-accent); }

@@ -49,7 +49,8 @@ DEFAULT_PAGES = ["", "01_configuration_space/", "02_forward_kinematics/", "03_ik
 # Set for the site with system fonts and KaTeX served from the site (arm-perf-2-site-performance): with Google Fonts
 # and a KaTeX CDN, the third-party cap fails every page.
 BUDGET_KB = {
-    "widget_js_none": 2,         # a page without widgets: only the loader (web/dist/widgets.js)
+    "widget_js_none": 2.5,       # a page without widgets: only the loader (web/dist/widgets.js, 2.05 kB today; it
+                                # names each widget's hashed chunk, so any widget change moves it by a few bytes)
     "widget_js_2d": 30,          # every 2D widget a page holds, with their shared code (largest today: ch05, 23 kB)
     "widget_js_3d": 260,         # a page with <ur5-viewer> (three.js is most of it; 236 kB today)
     "own_js": 170,               # Zensical classic adds ~22 kB gzip vs Material; owner-approved #66 switch.

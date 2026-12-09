@@ -281,7 +281,13 @@ const STYLES = `
             gap: 8px; margin-bottom: 10px; }
   .title { font-weight: 700; font-size: 0.98rem; }
   .layout { display: grid; grid-template-columns: minmax(260px, 1.15fr) minmax(220px, 1fr); gap: 14px; }
-  @media (max-width: 640px) { .layout { grid-template-columns: 1fr; } }
+  /* Phones: Step / Play and the counters they change come right under the picture, the setup after (visual order
+     only, #158). In page order they sat 400 px below it, past the planner, scene, sliders and seed. */
+  @media (max-width: 640px) {
+    .layout { grid-template-columns: 1fr; }
+    .side > .buttons { order: -2; }
+    .counters { order: -1; }
+  }
   canvas { width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 6px; background: var(--w-surface);
            border: 1px solid var(--w-border); }
   .side { display: flex; flex-direction: column; gap: 10px; font-size: 0.82rem; }

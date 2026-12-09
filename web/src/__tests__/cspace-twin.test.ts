@@ -57,4 +57,17 @@ describe("<cspace-twin> web component", () => {
     expect(el.getState().obstacles[0].r).toBeCloseTo(0.25, 4);
     expect(el.getState().inCollision).toBe(false);
   });
+
+  it("draws its first frame as it connects: the readout is filled before the browser can paint (#158)", async () => {
+    await import("../widgets");
+    // Animation frames that never come: only a draw made while connecting can fill the readout.
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+    for (const tag of ["cspace-twin", "edge-tunnel", "path-smoothing"]) {
+      const el = document.createElement(tag);
+      document.body.appendChild(el);
+      expect(el.shadowRoot!.getElementById("readout")!.textContent!.trim(), tag).not.toBe("");
+      el.remove();
+    }
+    raf.mockRestore();
+  });
 });
