@@ -98,7 +98,8 @@ def test_the_chapters_write_their_maths_the_way_github_renders_it():
         fences = re.findall(r"^( *)```math\n(.*?)^ *```$", text, flags=re.M | re.S)
         problems += [f"{page.name}: an indented ```math fence" for indent, _ in fences if indent]
         problems += [f"{page.name}: a ```math line ends in \\\\" for _, tex in fences if re.search(r"\\\\$", tex, re.M)]
-        problems += [f"{page.name}: \\operatorname" for _ in re.findall(r"\\operatorname\b", text)]
+        prose_and_maths = re.sub(r"^ *(`{3,}|~{3,})(?!math).*?^ *\1 *$", "", text, flags=re.M | re.S)  # not in code
+        problems += [f"{page.name}: \\operatorname" for _ in re.findall(r"\\operatorname\b", prose_and_maths)]
     assert not problems, "\n".join(problems)
 
 
