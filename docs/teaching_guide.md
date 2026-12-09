@@ -1,7 +1,7 @@
 # For instructors
 
 > Teaching robot motion planning with this course? Everything your students use is public and free. The teaching
-> guide is shared with instructors on request.
+> guide is shared with instructors on request: [ask for access](https://forms.gle/sDtX2ueusU3wC8hNA).
 
 ## What's in this repository
 
