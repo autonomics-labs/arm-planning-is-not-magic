@@ -117,11 +117,12 @@ A release is part of a pull request too: CI never pushes to `master`.
 If two PRs bump the version at the same time, the second gets a merge conflict on the version line. Rebase it and run
 `bump` again.
 
-CI's macOS leg runs in its own workflow, `CI (macOS)` (`.github/workflows/ci-macos.yml`). GitHub's hosted macOS
-runners sometimes have no capacity: the job is then never started and GitHub cancels it after about 15 minutes, with
-no step run and the note "The job was not acquired by Runner of type hosted". That is not a test failure; re-run it
-when runners are free. Because the leg is a separate workflow, it can't keep `CI` from passing, so it can't stop
-Post-Merge from tagging a release.
+CI's macOS leg runs in its own workflow, `CI (macOS)` (`.github/workflows/ci-macos.yml`). With `toppra from source`
+(toppra 0.6.3 built on macOS and ARM Linux), it runs on every pull request, and on `master` every night and by hand,
+not on each merge. GitHub's hosted macOS runners sometimes have no capacity: the job is then never started and GitHub
+cancels it after about 15 minutes, with no step run and the note "The job was not acquired by Runner of type hosted".
+That is not a test failure; re-run it when runners are free. Neither workflow is a required check, and Post-Merge
+waits for `CI` only, so neither can block a merge or a release.
 
 ## What a change may touch
 

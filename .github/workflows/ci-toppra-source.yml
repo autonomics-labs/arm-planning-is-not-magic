@@ -4,13 +4,17 @@ name: toppra from source
 # pip compiles toppra 0.6.3 from source, while CI's Linux x86_64 jobs get the newest wheel. This job runs the course's
 # timing code on exactly what those learners get: toppra 0.6.3 built from its sdist, on Apple silicon and ARM Linux.
 # (Native Windows isn't a supported setup: docs/00_setup.md sends Windows learners to WSL2.)
+#
+# When it runs: on every pull request, as before. On master, nightly and by hand (workflow_dispatch), not on push:
+# the macOS leg sometimes gets no runner and is cancelled after about 15 minutes, which put a red X on master's merge
+# commit. On master a failure doesn't fail the job either: the `nightly report` job opens (or updates) one issue
+# labelled ci-nightly, and closes it when a later run passes. Neither leg is a required check (the master ruleset).
 on:
-  push:
-    branches: [master, main]
   pull_request:
     branches: [master, main]
   schedule:
-    - cron: "0 6 * * 1"
+    - cron: "17 3 * * *"   # nightly, 03:17 UTC, with CI (macOS)
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +23,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  ON_MASTER: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+
 jobs:
   toppra-0-6-3:
     strategy:
@@ -26,7 +33,14 @@ jobs:
       matrix:
         os: [macos-15, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15   # about 1 min in a local ARM container, compile included
+    # Running time, measured on the 66 macOS jobs that got a runner (2026-12-07 to 12-09, compile included): median
+    # 1.5 min, p90 1.7, max 2.0. 5 minutes is about 3x the p90. The clock starts when a runner picks the job up, so
+    # this doesn't shorten the wait for a runner. The 11 "15-minute" cancellations in that window were all jobs
+    # GitHub never gave a runner ("not acquired"), which no timeout here changes.
+    timeout-minutes: 5
+    outputs:   # one per leg (a matrix job's outputs are shared, so each leg writes its own name)
+      macos_15: ${{ steps.result.outputs.macos_15 }}
+      ubuntu_24_04_arm: ${{ steps.result.outputs.ubuntu_24_04_arm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,11 +49,16 @@ jobs:
         with:
           python-version: "3.12"
       - name: toppra 0.6.3 built from its sdist, as pip does for those learners
+        id: install
+        continue-on-error: ${{ env.ON_MASTER == 'true' }}
         run: |
           python -m pip install --no-binary toppra "toppra==0.6.3"
           python -m pip install -e ".[test]"
           python -c "import importlib.metadata as m; v = m.version('toppra'); print('toppra', v); assert v == '0.6.3', v"
       - name: The timing code, its golden fixtures and the timing chapters' exercises
+        id: tests
+        if: ${{ !cancelled() }}
+        continue-on-error: ${{ env.ON_MASTER == 'true' }}
         env:
           MPLBACKEND: Agg
         run: |
@@ -47,3 +66,38 @@ jobs:
             tests/test_trajectory_export.py tests/test_export_fixtures.py -q
           python tools/export_fixtures.py --check
           for chapter in 07 08 09; do python -m exercises check "$chapter" --solutions; done
+      - name: Result
+        id: result
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOMES: ${{ steps.install.outcome }} ${{ steps.tests.outcome }}
+          LEG: ${{ matrix.os }}
+        run: |
+          case " $OUTCOMES " in *" failure "*) result=failure ;; *) result=success ;; esac
+          echo "$(echo "$LEG" | tr '.-' '__')=$result" >> "$GITHUB_OUTPUT"
+          echo "Steps: $OUTCOMES -> $result" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$result" = failure ]; then echo "::warning::a step failed; on master the ci-nightly issue reports it"; fi
+
+  report:
+    name: nightly report
+    needs: toppra-0-6-3
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write   # this job only: it runs no installed package, only the script below and gh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Open, update or close the ci-nightly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: >-
+            macos-15=${{ needs.toppra-0-6-3.outputs.macos_15 || 'none' }}
+            ubuntu-24.04-arm=${{ needs.toppra-0-6-3.outputs.ubuntu_24_04_arm || 'none' }}
+        run: .github/scripts/nightly_issue.sh "$GITHUB_WORKFLOW" "$RESULTS" "$RUN_URL"

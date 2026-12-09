@@ -70,12 +70,23 @@ gh api "repos/autonomics-labs/arm-planning-is-not-magic/code-scanning/alerts?sta
 
 ### The scheduled runs
 
-On Mondays at 06:00 UTC, **CI** re-resolves the floating dependencies. **CI (macOS)** and **toppra from source**
-run at the same time, and **Traffic archive** at 06:30. A red scheduled run with no code change usually means a new
-release of a dependency broke something: open an issue, labelled `confirmed` and `dependencies`, with the failing
-test.
+Every night at 03:17 UTC, **CI (macOS)** and **toppra from source** run on `master`. They don't run on a push to
+`master`: a macOS job that GitHub gave no runner used to put a red X on the merge commit. They still run on every
+pull request. On Mondays at 06:00 UTC, **CI** re-resolves the floating dependencies, and **Traffic archive** runs at
+06:30. A red scheduled run with no code change usually means a new release of a dependency broke something: open an
+issue, labelled `confirmed` and `dependencies`, with the failing test.
 
-- **CI (macOS)** is advisory: its check, `test (macos-latest, 3.12)`, isn't required, so it can't block a merge or a
+- **The nightly macOS runs report in an issue, not on the commit.**
+  - On `master`, a failing step doesn't fail the job. The run's `nightly report` job opens one issue per workflow,
+    labelled `ci-nightly` ("Nightly on master: … didn't pass").
+  - Each later run that doesn't pass adds a comment, and the first one that passes closes the issue.
+  - The issue says whether a step failed or GitHub gave the job no runner.
+  - **One case still shows on a commit:** if GitHub gives the job no runner, that run shows as cancelled on the
+    `master` commit it ran on. The issue says so.
+  - **To check a fix on `master` without waiting for the night:** Actions → the workflow → **Run workflow** on
+    `master`. It reports the same way.
+- **CI (macOS)** is advisory: its check, `test (macos-latest, 3.12)`, isn't required, and neither are the
+  `toppra-0-6-3` checks, so they can't block a merge. Post-Merge waits for `CI` only, so they can't hold up a
   release.
   - "The job was not acquired by Runner of type hosted" means GitHub had no macOS runner. That's not a test failure:
     re-run it later.

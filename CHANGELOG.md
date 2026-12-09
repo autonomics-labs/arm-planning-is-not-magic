@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 - **The social preview is frozen:** `tools/capture_readme_media.py` no longer rewrites `docs/assets/social-preview.png` with every hero capture, so the file stays the one uploaded in the repo's Settings → Social preview, which GitHub actually shows. Rebuilding it is a separate, explicit `--social-preview` command that reminds you to re-upload it, and a test fails if the file changes without its pinned sha256 being updated.
+- **macOS runner shortages no longer put a red X on master:** `CI (macOS)` and `toppra from source` still run on every pull request, but on `master` they run nightly (03:17 UTC) and by hand instead of on each merge. On `master` a failure no longer fails the commit's check either: the run opens one issue per workflow labelled `ci-nightly`, updates it while runs keep failing, and closes it when one passes. The toppra macOS job's timeout is 5 minutes, about 3x its measured running time; its 15-minute cancellations were GitHub giving it no runner, which no timeout changes.
 
 ## [2.2.0] - 2026-12-09
 

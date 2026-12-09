@@ -5,15 +5,18 @@ name: CI (macOS)
 # ("The job was not acquired by Runner of type hosted even after multiple attempts"), and GitHub cancelled them after
 # about 15 minutes with no step run. No test hung: every one of the 36 jobs that did get a runner took 0.5-3.6 min.
 # Inside ci.yml such a cancellation made the whole CI run fail, and Post-Merge only tags a release after a successful
-# CI run on master. Here an outage cancels this workflow alone; a real macOS test failure is still red.
-# The job keeps its check name, "test (macos-latest, 3.12)". Whether that check is required is a repository setting.
+# CI run on master. Here an outage cancels this workflow alone; a real macOS test failure is still red on the PR.
+# The job keeps its check name, "test (macos-latest, 3.12)". It isn't a required check (the master ruleset).
+#
+# When it runs: on every pull request, as before. On master, nightly and by hand (workflow_dispatch), not on push:
+# a cancelled or failed macOS run put a red X on master's merge commit (3 of 10 in December 2026, all cancellations).
+# On master a failure doesn't fail the job either: the steps record their outcome, the job stays green, and the
+# `nightly report` job opens (or updates) one issue labelled ci-nightly, and closes it when a later run passes.
 on:
-  push:
-    branches: [master, main]
   pull_request:
     branches: [master, main]
   schedule:
-    - cron: "0 6 * * 1"   # with CI's weekly fresh resolve of the floating dependencies
+    - cron: "17 3 * * *"   # nightly, 03:17 UTC: off the top of the hour, when GitHub's scheduled load peaks
   workflow_dispatch:
 
 permissions:
@@ -23,11 +26,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # A run on master (nightly or by hand) reports through the ci-nightly issue instead of failing master's commit.
+  ON_MASTER: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+
 jobs:
   test:
     name: test (macos-latest, 3.12)
     runs-on: macos-latest
     timeout-minutes: 15   # about 3 minutes normally; each test also has its own 30 s (pyproject.toml)
+    outputs:
+      result: ${{ steps.result.outputs.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,12 +47,52 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       # The documented one-line install (docs/00_setup.md), so CI proves it works on macOS too.
-      - run: pip install -e ".[all,test]"
+      - name: Install
+        id: install
+        continue-on-error: ${{ env.ON_MASTER == 'true' }}
+        run: pip install -e ".[all,test]"
       - name: Property-based tests (Hypothesis "ci" profile)
+        id: properties
         timeout-minutes: 3
+        continue-on-error: ${{ env.ON_MASTER == 'true' }}
         env:
           HYPOTHESIS_PROFILE: ci  # tests/conftest.py: derandomized (same examples every run), no deadline, no database
         run: pytest tests/test_properties_*.py -q --hypothesis-show-statistics
       - name: Run tests (including OMPL)
+        id: tests
         if: ${{ !cancelled() }}   # still run the rest of the suite if a property test failed
+        continue-on-error: ${{ env.ON_MASTER == 'true' }}
         run: pytest tests/ -v --ignore-glob='tests/test_properties_*.py'
+      - name: Result
+        id: result
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOMES: ${{ steps.install.outcome }} ${{ steps.properties.outcome }} ${{ steps.tests.outcome }}
+        run: |
+          case " $OUTCOMES " in *" failure "*) result=failure ;; *) result=success ;; esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          echo "Steps: $OUTCOMES -> $result" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$result" = failure ]; then echo "::warning::a step failed; on master the ci-nightly issue reports it"; fi
+
+  report:
+    name: nightly report
+    needs: test
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write   # this job only: it runs no installed package, only the script below and gh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Open, update or close the ci-nightly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # A job that never got a runner has no output: "none" (not a test failure).
+          RESULTS: macos-latest=${{ needs.test.outputs.result || 'none' }}
+        run: .github/scripts/nightly_issue.sh "$GITHUB_WORKFLOW" "$RESULTS" "$RUN_URL"
