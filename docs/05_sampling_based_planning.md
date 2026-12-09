@@ -211,7 +211,9 @@ In practice:
 >   shorter path could still be, once they have one.
 >
 > Smoothing does much of the rest: point shortcuts take the README's RRT\* path from 6.05 to 2.88 rad, without
-> changing its route.
+> changing its route. The quickest path found by these planners with waypoint shortcuts alone was Informed RRT\*'s
+> (2.06 rad, 2.43 s); with point shortcuts and rounded corners, the README's RRT reaches 2.33 s (2.09 rad) on its
+> seed 1.
 
 ---
 
@@ -326,12 +328,13 @@ python demos/05_planners_3d.py --execute
 
 A table that ranks planners holds for **one problem, one set of settings and the seeds it ran**, and for nothing more.
 A planner's step (OMPL calls it *range*), its goal bias, its iteration or time budget, RRT\*'s rewiring radius, and
-how finely it checks edges can each change the order. One seed is one random draw: the README's hero shows RRT\*
-fastest on seed 1, but over 30 seeds of the same problem it was fastest on only 7, and RRT-Connect on 12.
+how finely it checks edges can each change the order. One seed is one random draw: the README's hero shows RRT
+fastest on seed 1, but over 30 seeds of the same problem it was fastest on only 9, and RRT-Connect on 11.
 
 **Joint length is not tool length.** Every length in these tables, and on the README's animation, is the path's
 length in joint space: radians, all joints together. The viewer draws something else, the path of the tool, and the
-two don't rank the planners the same way. In the README's race (seed 1):
+two don't rank the planners the same way. In the README's race (seed 1), with each path smoothed by the default
+`smooth_path` (waypoint shortcuts only):
 
 | Planner | Joint-space length | Tool travel |
 |---|---|---|
@@ -339,7 +342,10 @@ two don't rank the planners the same way. In the README's race (seed 1):
 | RRT-Connect | 9.51 rad (43 % more) | 2.06 m (5 % more) |
 | RRT | 9.02 rad | 4.34 m (twice RRT-Connect's) |
 
-A big swing of the wrist moves the tool hardly at all, while a small turn of the base swings it a long way.
+A big swing of the wrist moves the tool hardly at all, while a small turn of the base swings it a long way. The
+animation itself shortcuts every path between points on it ([chapter 06](06_path_smoothing.md#when-no-two-waypoints-can-see-each-other)),
+which leaves all four between 0.95 and 1.02 m of tool travel. Even then the orders differ: RRT's path is the shortest
+in joint space (2.09 rad), RRT-Connect's the shortest for the tool.
 
 So `demos/05_compare_planners.py` runs each planner on several seeds (`--runs`), reports the median and the spread,
 and prints under its table the settings each planner ran with. Read those before the ranking. On demo 05's problem,

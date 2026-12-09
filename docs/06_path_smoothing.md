@@ -66,7 +66,7 @@ The sliver at the left edge is the right-hand band, continued: −π and +π are
 ### When no two waypoints can see each other
 
 Shortcutting joins **waypoints**. A planner with a long step returns a few long edges, and then often no two of
-their ends can see each other. The README's animation has a clear case:
+their ends can see each other. The README's race had a clear case, before its animation used the fix below:
 
 - Demo 00's RRT\* path (seed 1) is 4 waypoints and 6.05 rad, and 150 shortcut tries remove nothing.
 - The spline then adds 10 % (6.65 rad).

@@ -478,10 +478,11 @@ All images are generated from the code, never drawn by hand, so they stay true w
   It needs the course's 3D viewer (`pip install -e ".[all]"`), `pip install playwright pyoxipng` and
   `python -m playwright install chromium`, plus ffmpeg and gifsicle for the hero.
   The hero uses the fixed goal-side camera, seed 1, the same planner labels and timing; `hero_still.png` is its
-  final RRT* frame, and `start_here_viser.png` is an unlabelled mid-motion frame. Rerun when a scene, planner or
+  final frame (the winner's), and `start_here_viser.png` is an unlabelled mid-motion frame. Rerun when a scene, planner or
   printed table changes; `--only hero|planners|terminal|controller` redoes one item and leaves no server or browser
   running. PNG stills use compact palettes for the page budget; `hero.mp4` is the copy the docs site plays.
-  The social preview pairs a viser frame with its text panel.
+  The social preview pairs a viser frame with its text panel: `--only hero` redraws the frame (the winner at the
+  goal, with its tool path) and keeps the panel.
 
 ### Export the course as PDF
 
