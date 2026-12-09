@@ -1,8 +1,8 @@
 """The "For instructors" page (docs/teaching_guide.md, the teaching guide's old address).
 
 The guide itself moved to the private instructors' repository. This page says what it holds and links to the access
-form. Its link starts as a placeholder: this test fails until the owner puts in the real form's address, so the page
-can't ship pointing nowhere.
+form, a Google Form. The test fails on a placeholder (the page shipped with FORM_URL until the form existed) or on
+an address that isn't Google Forms, so the page can't point nowhere.
 """
 
 import re

@@ -31,7 +31,7 @@ The guide has:
 
 It lives in a private repository. Access is a read-only GitHub invitation for each instructor, usually within a week.
 
-**[Request access](https://forms.gle/FORM_URL)**
+**[Request access](https://forms.gle/sDtX2ueusU3wC8hNA)**
 
 We only ask that you don't republish the guide, so it stays worth sharing with the next instructor.
 
