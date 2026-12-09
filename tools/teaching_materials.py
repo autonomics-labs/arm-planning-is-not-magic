@@ -159,7 +159,11 @@ def _run_command(run_it: str) -> str:
 
 
 def chapter(path: Path) -> dict:
-    text = path.read_text(encoding="utf-8")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import site_prep
+
+    # The chapters' ```math fences and $`...`$ (written for GitHub) as the $$ and $ the slides' KaTeX renders.
+    text = site_prep._github_math(path.read_text(encoding="utf-8"))
     secs = sections(text)
     glance = secs.get("At a glance", "")
     return {
@@ -202,7 +206,9 @@ def _section_slide(title: str, body: str, assets: str) -> str:
         out += [math, ""]
     if img and not widget and not math:
         out += [re.sub(r"\]\((?:\.\./docs/)?figures/", f"]({assets}/figures/", img).replace("![", "![h:330 ", 1), ""]
-    return "\n".join(out) + _notes(" ".join(t for k, t in bs if k in ("p", "li")))
+    # The notes keep the section's words and its display maths (as TeX), so a formula the slide doesn't show is
+    # still in the deck.
+    return "\n".join(out) + _notes(" ".join(t for k, t in bs if k in ("p", "li", "math")))
 
 
 def assets_for(out: Path | None) -> str:

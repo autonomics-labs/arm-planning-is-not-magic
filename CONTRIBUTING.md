@@ -187,14 +187,20 @@ write must come from running the code: run it, then paste.
    - `---` and `**Previous:** … · **Next:** …`.
 3. **Figures:** generate them, never draw them by hand. Add a `draw_NN_…` function to `tools/make_figures.py` and
    register it in `FIGURES`. CI runs `python tools/make_figures.py --check`.
-4. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
+4. **Maths:** write inline maths as `` $`...`$ `` and display maths in a ```` ```math ```` fence at the top level, not in a
+   list item. GitHub's Markdown gets to plain `$...$` and `$$` first: it eats the backslash of `\,` `\|` `\{` `\\`
+   and turns `_` pairs into italics. These two forms reach its renderer as written, the GitHub app shows them as code,
+   and `site_prep.py` turns them into the `$` and `$$` the site renders. In a fence, start a row with `\\` rather than
+   end a line with it, and use `\mathrm` instead of `\operatorname`: GitHub gets both wrong.
+   `tests/test_site_build.py` checks all of this.
+5. **Notebook:** start from an existing one. Keep the Colab badge and the first setup cell, and commit it executed
    with outputs (`tests/test_notebooks.py` checks that).
-5. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the main path
+6. **Site:** add the page to `nav` in `mkdocs.yml`, or `zensical build --strict` fails. Anything outside the main path
    (00–10 and 12: chapter 11, the capstone, appendices) goes in the `Optional` group and the README's "Optional" table, so
    the main path stays one sequence with one time estimate. Update the Previous/Next links
    of the neighbouring chapters and the README course map. Follow [Preview the docs](#preview-the-docs) for the
    initial preparation, live editing and complete build.
-6. **Check:** `python tools/site_prep.py && zensical build --strict && python tools/site_post.py site` (with the `site`
+7. **Check:** `python tools/site_prep.py && zensical build --strict && python tools/site_post.py site` (with the `site`
    extra), `pytest --nbmake notebooks/NN_*.ipynb`, the demo with `--headless`, and `pre-commit run --files <files>`.
 
 ### A "Break it" experiment

@@ -120,9 +120,13 @@ In `core/path_smoothing.py`, `spline_smoothing()` fits `scipy.interpolate` B-spl
 
 TOPP-RA computes trajectory timing from path derivatives:
 
-$$\dot{q} = q'(s)\,\dot{s}$$
+```math
+\dot{q} = q'(s)\,\dot{s}
+```
 
-$$\ddot{q} = q''(s)\,\dot{s}^2 + q'(s)\,\ddot{s}$$
+```math
+\ddot{q} = q''(s)\,\dot{s}^2 + q'(s)\,\ddot{s}
+```
 
 If `q(s)` has sharp corners, `q'(s)` jumps at each corner and `q''(s)` is undefined there. To follow a sharp corner exactly, the path speed must drop to zero there: turning instantly at nonzero speed would need infinite acceleration. That is physics, not a solver failure, so TOPP-RA's answer is correct, but slow. This repo's wrapper rounds each corner by at most 0.01 rad, so the arm slows almost to a stop at every corner: the raw path in demo 07 drops to 0.1–0.3 rad/s at its corners, against a peak of 1.65 rad/s.
 

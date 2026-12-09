@@ -6,7 +6,7 @@
 
 ## At a glance
 
-- You will distinguish static **inverse kinematics** ($T \mapsto \{q_1, \dots, q_8\}$) from continuous, collision-free **motion planning** ($q(s) \in \mathcal{C}_{\text{free}}$).
+- You will distinguish static **inverse kinematics** ($`T \mapsto \{q_1, \dots, q_8\}`$) from continuous, collision-free **motion planning** ($`q(s) \in \mathcal{C}_{\text{free}}`$).
 - You will inspect how `URKinematics` analytically enumerates up to eight UR5 branches on the shared URDF chain, and how `IKSolver` filters limits and collisions.
 - You will predict why naive joint-space interpolation between valid IK solutions still clips obstacles.
 - **Time:** ~20 min reading + ~15 min notebook. **Prerequisites:** [02 Forward Kinematics and the Jacobian](02_forward_kinematics.md).
@@ -23,15 +23,15 @@ Inverse kinematics answers a **single, static question**:
 
 Mathematically:
 
-$$
+```math
 f(q) = x_{ee}
-$$
+```
 
 IK solves:
 
-$$
+```math
 q \;\text{such that}\; f(q) = x_{ee}
-$$
+```
 
 That’s it.
 
@@ -43,15 +43,15 @@ No motion. No time. No obstacles.
 
 Forward kinematics maps:
 
-$$
+```math
 q \rightarrow x
-$$
+```
 
 Inverse kinematics maps:
 
-$$
+```math
 x \rightarrow \{q_1, q_2, \dots, q_n\}
-$$
+```
 
 ### Visual intuition
 
@@ -87,9 +87,9 @@ For most robot arms:
 
 ### 2‑DOF planar arm example
 
-$$
+```math
 q = [\theta_1, \theta_2]
-$$
+```
 
 A single (x, y) can often be reached by **two** joint configurations.
 
@@ -145,17 +145,17 @@ Motion planning asks:
 
 Formally:
 
-$$
+```math
 \exists\; q(s),\; s \in [0, 1]
-$$
+```
 
 Such that:
 
-* $q(0) = q_{\text{start}}$
-* $q(1) = q_{\text{goal}}$
-* $q(s) \in \mathcal{C}_{\text{free}}$ for all $s \in [0, 1]$
+* $`q(0) = q_{\text{start}}`$
+* $`q(1) = q_{\text{goal}}`$
+* $`q(s) \in \mathcal{C}_{\text{free}}`$ for all $`s \in [0, 1]`$
 
-($s$ is a path parameter, not time: it only says how far along the path you are. Time comes in [Chapter 7](07_path_vs_trajectory.md).)
+($`s`$ is a path parameter, not time: it only says how far along the path you are. Time comes in [Chapter 7](07_path_vs_trajectory.md).)
 
 This is a **connectivity problem**, not an inversion problem.
 
@@ -216,7 +216,7 @@ Two shoulder sides × two wrist bends × two elbow sides gives **up to eight** b
 
 ![Eight exact UR5 IK branches in 3D and their joint-angle heatmap](figures/03_ik_branches.png)
 
-*What to notice: all eight 3D arm shapes on the left place the end-effector at the exact same yellow-star pose (max FK residual $4.5 \times 10^{-16}\text{ m}$), yet the heatmap on the right shows the joint angles, signs included, changing from branch to branch in every joint: the shoulder side flips $q_1$, the elbow side flips $q_3$, and the wrist bend flips $q_5$.*
+*What to notice: all eight 3D arm shapes on the left place the end-effector at the exact same yellow-star pose (max FK residual $`4.5 \times 10^{-16}\text{ m}`$), yet the heatmap on the right shows the joint angles, signs included, changing from branch to branch in every joint: the shoulder side flips $`q_1`$, the elbow side flips $`q_3`$, and the wrist bend flips $`q_5`$.*
 
 <ur5-viewer data-preset="chapter03"><em>The interactive 3D view needs JavaScript; the figure above shows the same eight branches.</em></ur5-viewer>
 

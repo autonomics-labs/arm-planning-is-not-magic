@@ -5,7 +5,7 @@
 
 ## At a glance
 
-- You will explain why uniform joint grids fail exponentially in 6-DOF C-space ($N^d$) and what probabilistic completeness guarantees instead.
+- You will explain why uniform joint grids fail exponentially in 6-DOF C-space ($`N^d`$) and what probabilistic completeness guarantees instead.
 - You will compare single-tree RRT (Voronoi bias), RRT-Connect, RRT*, and PRM across exploration speed, path optimality, and multi-query reuse.
 - You will implement `nearest()` and `steer()` in [`exercises/ch05_sampling_based_planning.py`](../exercises/ch05_sampling_based_planning.py) and beat the baseline planner in [`exercises/my_challenges.py`](../exercises/my_challenges.py).
 - **Time:** ~25 min reading + ~20 min notebook. **Prerequisites:** [04 Collision Checking](04_collision_checking.md).
@@ -16,23 +16,23 @@
 
 Given:
 
-* A start configuration $q_{start} \in \mathcal{C}_{free}$
-* A goal configuration $q_{goal} \in \mathcal{C}_{free}$
+* A start configuration $`q_{start} \in \mathcal{C}_{free}`$
+* A goal configuration $`q_{goal} \in \mathcal{C}_{free}`$
 * A collision checker
 
 Find a continuous path:
 
-$$
+```math
 q(s), \quad s \in [0, 1]
-$$
+```
 
 Such that:
 
-* $q(0) = q_{start}$
-* $q(1) = q_{goal}$
-* $q(s) \in \mathcal{C}_{free}$ for all $s \in [0, 1]$
+* $`q(0) = q_{start}`$
+* $`q(1) = q_{goal}`$
+* $`q(s) \in \mathcal{C}_{free}`$ for all $`s \in [0, 1]`$
 
-Nothing more is required. ($s$ is a path parameter, not time; time only enters in [Chapter 7](07_path_vs_trajectory.md).)
+Nothing more is required. ($`s`$ is a path parameter, not time; time only enters in [Chapter 7](07_path_vs_trajectory.md).)
 
 ---
 
@@ -45,11 +45,11 @@ A tempting idea:
 
 ### The dimensionality problem
 
-If each joint is discretized into $N$ values across $d$ degrees of freedom:
+If each joint is discretized into $`N`$ values across $`d`$ degrees of freedom:
 
-$$
+```math
 \text{states} = N^d
-$$
+```
 
 | DOF | N=100 | States |
 | --- | ----- | ------ |
@@ -67,7 +67,7 @@ This is the **curse of dimensionality**.
 Sampling does not need free space to be large; it needs it to be *findable*. On this UR5, about 79 % of uniformly
 sampled configurations are invalid (73 % from the floor and self-collision alone, before any obstacle is added), and
 sampling still works: each sample costs one collision check, and nothing ever has to enumerate or store
-$\mathcal{C}_{obs}$.
+$`\mathcal{C}_{obs}`$.
 
 Instead of enumerating space:
 
@@ -115,9 +115,9 @@ This tradeoff is intentional.
 
 Grow a tree outward from the start:
 
-1. Sample a random configuration $q_{rand}$
-2. Find nearest tree node $q_{near}$
-3. Steer toward $q_{rand}$
+1. Sample a random configuration $`q_{rand}`$
+2. Find nearest tree node $`q_{near}`$
+3. Steer toward $`q_{rand}`$
 4. Add the new node if it and the edge to it are collision-free. The edge is checked at points every `edge_step`
    rad (0.1 rad by default), so "free" means free at every point checked: a thin obstacle between two of them is
    never seen ([chapter 04, section 8](04_collision_checking.md#8-resolution-interpolation-and-lies)).
@@ -170,9 +170,9 @@ Guarantee (Karaman & Frazzoli 2011):
 
 > As samples → ∞, the solution cost → optimal (*asymptotic* optimality)
 
-That guarantee needs the rewiring radius to shrink like $(\log n / n)^{1/d}$ as the tree gets $n$ nodes in $d$
-dimensions: slowly enough that the number of neighbours inside it still grows like $\log n$. This repo's
-teaching `rrt_star` uses a fixed radius ($1.3 \times$ the step) and at most 5 neighbours, to keep each iteration cheap
+That guarantee needs the rewiring radius to shrink like $`(\log n / n)^{1/d}`$ as the tree gets $`n`$ nodes in $`d`$
+dimensions: slowly enough that the number of neighbours inside it still grows like $`\log n`$. This repo's
+teaching `rrt_star` uses a fixed radius ($`1.3 \times`$ the step) and at most 5 neighbours, to keep each iteration cheap
 in 6-D. It improves paths, but it is *not* asymptotically optimal. OMPL's `RRTstar` uses the proper radius.
 
 Cost:
@@ -280,8 +280,8 @@ dynamics model, but they are beyond this course.
 
 ## 11. Why Planners Don’t Care About Time
 
-A planner returns a piecewise-linear path in $\mathcal{C}$, not in configuration-time space
-(C-space plus a time axis, $\mathcal{C} \times \mathbb{R}$): it ignores velocity, acceleration and torque by design.
+A planner returns a piecewise-linear path in $`\mathcal{C}`$, not in configuration-time space
+(C-space plus a time axis, $`\mathcal{C} \times \mathbb{R}`$): it ignores velocity, acceleration and torque by design.
 [Chapter 06](06_path_smoothing.md) shortens and smooths that path, and [chapter 07](07_path_vs_trajectory.md) adds
 time once the geometry is fixed.
 
@@ -293,7 +293,7 @@ time once the geometry is fixed.
 
 They work because:
 
-* They replace an explicit model of $\mathcal{C}_{obs}$, which grows exponentially with the dimension, with a
+* They replace an explicit model of $`\mathcal{C}_{obs}`$, which grows exponentially with the dimension, with a
   collision-check oracle
 * Each check is cheap compared to that model, and the search only checks where it goes
 
@@ -425,7 +425,7 @@ thin obstacle.
 <details>
 <summary>1. Why does a uniform 6-DOF joint grid fail even at a coarse spacing of 100 bins per joint?</summary>
 
-A 100-bin grid across 6 joints has $100^6 = 10^{12}$ states. Even at a microsecond per state that is 11.6 days of checking, and at this repo's real cost of about 20–90 µs per collision check it is most of a year to about three years, before any search has started. Sampling-based planners only check configurations along the random extensions they actually make.
+A 100-bin grid across 6 joints has $`100^6 = 10^{12}`$ states. Even at a microsecond per state that is 11.6 days of checking, and at this repo's real cost of about 20–90 µs per collision check it is most of a year to about three years, before any search has started. Sampling-based planners only check configurations along the random extensions they actually make.
 </details>
 
 <details>
@@ -437,7 +437,7 @@ A random uniform sample is more likely to land inside large unexplored regions, 
 <details>
 <summary>3. If RRT finds a path on seed=1, why does RRT* spend extra collision checks rewiring the tree afterward?</summary>
 
-Vanilla RRT stops as soon as any feasible path reaches the goal, leaving detours intact; RRT* checks nearby nodes within a neighborhood radius and rewires parent pointers whenever a shorter collision-free path exists. With a rewiring radius that shrinks like $(\log n / n)^{1/d}$ (so the number of neighbours still grows like $\log n$) this converges toward the optimal length (this repo's teaching version uses a fixed radius, so it only improves the path).
+Vanilla RRT stops as soon as any feasible path reaches the goal, leaving detours intact; RRT* checks nearby nodes within a neighborhood radius and rewires parent pointers whenever a shorter collision-free path exists. With a rewiring radius that shrinks like $`(\log n / n)^{1/d}`$ (so the number of neighbours still grows like $`\log n`$) this converges toward the optimal length (this repo's teaching version uses a fixed radius, so it only improves the path).
 </details>
 
 <details>
@@ -460,7 +460,7 @@ Answer each question in your head first, then open it.
 <details>
 <summary><strong>Once RRT* has found a path, is that path optimal?</strong></summary>
 
-**No.** RRT* is *asymptotically* optimal: with a rewiring radius that shrinks like $(\log n / n)^{1/d}$, so the number of neighbours still grows like $\log n$, the path converges to the optimum as samples go to infinity. Any finite run is an approximation, and this repo's `rrt_star` uses a fixed radius, so it only improves the path.
+**No.** RRT* is *asymptotically* optimal: with a rewiring radius that shrinks like $`(\log n / n)^{1/d}`$, so the number of neighbours still grows like $`\log n`$, the path converges to the optimum as samples go to infinity. Any finite run is an approximation, and this repo's `rrt_star` uses a fixed radius, so it only improves the path.
 
 </details>
 

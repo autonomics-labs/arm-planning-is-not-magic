@@ -17,7 +17,7 @@
 A robot arm is not a point.
 It is a **collection of rigid bodies** connected by joints.
 
-A configuration $q$ is **valid** if:
+A configuration $`q`$ is **valid** if:
 
 * No link intersects the environment
 * No link intersects another link (self-collision)
@@ -25,15 +25,15 @@ A configuration $q$ is **valid** if:
 
 Formally:
 
-$$
+```math
 q \in \mathcal{C}_{free}
-$$
+```
 
 Otherwise:
 
-$$
+```math
 q \in \mathcal{C}_{obs}
-$$
+```
 
 > Collision checking is a *predicate*:
 >
@@ -83,7 +83,7 @@ Typical breakdown:
 Why this matters:
 
 * Self-collision constraints are *configuration dependent*
-* They dramatically shrink $\mathcal{C}_{free}$
+* They dramatically shrink $`\mathcal{C}_{free}`$
 
 ---
 
@@ -163,9 +163,9 @@ approximate is the **edge** between two configurations (next section).
 
 Check only the endpoints:
 
-$$
+```math
 q_1, q_2
-$$
+```
 
 Problem:
 
@@ -181,9 +181,9 @@ q1 ●────────● q2   (collision missed)
 
 Reason about the **whole motion** between configurations, not samples of it:
 
-$$
+```math
 q(s) = (1 - s) q_1 + s q_2, \quad s \in [0, 1]
-$$
+```
 
 Done exactly, or conservatively with bounds on how far any point of the robot can move per radian (Schwarzer, Saha
 & Latombe 2005), it:
@@ -201,9 +201,9 @@ Planners check two things:
 
 ### State validity
 
-$$
+```math
 \text{isValid}(q)
-$$
+```
 
 Is this one configuration allowed? Used for:
 
@@ -212,9 +212,9 @@ Is this one configuration allowed? Used for:
 
 ### Edge validity
 
-$$
+```math
 \text{isValid}(q_1 \rightarrow q_2)
-$$
+```
 
 Is the straight motion between two configurations allowed? Used for:
 
@@ -288,7 +288,7 @@ Planners are designed to:
 * Reuse validity results
 
 This is also why sampling-based planners beat exact planners in high dimensions. Exact planners must build an
-explicit model of $\mathcal{C}_{obs}$, whose complexity grows exponentially with the number of joints. Sampling-based
+explicit model of $`\mathcal{C}_{obs}`$, whose complexity grows exponentially with the number of joints. Sampling-based
 planners need nothing more than the yes-or-no collision checker, and try to ask it as few questions as possible.
 
 ---

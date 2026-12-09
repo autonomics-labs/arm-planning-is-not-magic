@@ -40,28 +40,32 @@ CHOMP optimizes the **path**, not its timing: both rows end with TOPP-RA.
 
 ## 2. The cost
 
-The path is $N$ free waypoints $\xi = (q_1, \dots, q_N)$ between the fixed start $q_0$ and goal $q_{N+1}$
+The path is $`N`$ free waypoints $`\xi = (q_1, \dots, q_N)`$ between the fixed start $`q_0`$ and goal $`q_{N+1}`$
 (40 waypoints in all). CHOMP minimizes
 
-$$U(\xi) = \underbrace{\tfrac{1}{2} \sum_{k=0}^{N} \big\| (N+1)(q_{k+1} - q_k) \big\|^2}_{\text{smoothness}}
-\;+\; \lambda \underbrace{\sum_{k=1}^{N} \sum_{p} c\big(d_p(q_k)\big)}_{\text{obstacles}}$$
+```math
+U(\xi) = \underbrace{\tfrac{1}{2} \sum_{k=0}^{N} \big\| (N+1)(q_{k+1} - q_k) \big\|^2}_{\text{smoothness}}
+\;+\; \lambda \underbrace{\sum_{k=1}^{N} \sum_{p} c\big(d_p(q_k)\big)}_{\text{obstacles}}
+```
 
 - **Smoothness** is the sum of squared steps. It pulls the path short and even, and it's a fixed quadratic: its
   gradient is one matrix product.
-- **Obstacles** puts a price on the **clearance** $d_p$ of points along the arm: every 3 cm along each of the
+- **Obstacles** puts a price on the **clearance** $`d_p`$ of points along the arm: every 3 cm along each of the
   UR5's 14 collision capsules (the 8 along the chain and the 6 joint housings, chapter 04), 77 points in all.
-  $d_p$ is the signed distance from the point to the nearest obstacle or the floor (negative inside), minus its
-  capsule's radius. The price is CHOMP's hinge, with a margin $\varepsilon$ = 5 cm:
+  $`d_p`$ is the signed distance from the point to the nearest obstacle or the floor (negative inside), minus its
+  capsule's radius. The price is CHOMP's hinge, with a margin $`\varepsilon`$ = 5 cm:
 
-$$c(d) = \begin{cases} 0 & d \ge \varepsilon \quad \text{(far enough: free)} \\
-\dfrac{(d - \varepsilon)^2}{2\varepsilon} & 0 \le d < \varepsilon \quad \text{(inside the margin: a gentle push)} \\
-\dfrac{\varepsilon}{2} - d & d < 0 \quad \text{(in collision: a steady push out)} \end{cases}$$
+```math
+c(d) = \begin{cases} 0 & d \ge \varepsilon \quad \text{(far enough: free)}
+\\ \dfrac{(d - \varepsilon)^2}{2\varepsilon} & 0 \le d < \varepsilon \quad \text{(inside the margin: a gentle push)}
+\\ \dfrac{\varepsilon}{2} - d & d < 0 \quad \text{(in collision: a steady push out)} \end{cases}
+```
 
 - **Self-collision** is priced the same way: every capsule pair that the checker tests pays for the distance between
   the closest points of the two axes, minus both radii. Its margin is 2 cm, because some pairs sit close by design:
   in demo 00's start pose, a joint housing is 1 mm from a capsule two links away.
 
-The weight $\lambda$ (10 here) says how much clearance is worth against length.
+The weight $`\lambda`$ (10 here) says how much clearance is worth against length.
 
 **This is a simplified CHOMP.** The paper's obstacle term weights each point's cost by how fast that point moves
 through the room (an integral over its workspace arc length), so that rushing through a costly region isn't cheaper.
@@ -73,13 +77,15 @@ curvature term (Ratliff et al. 2009, Eq. 4). Summing the cost at each waypoint, 
 
 ## 3. The gradient is chapter 02's Jacobian
 
-To move a point $p$ out of an obstacle, CHOMP needs to know which way each joint moves it. That's the linear part
-of the geometric Jacobian from [chapter 02](02_forward_kinematics.md): turning joint $j$ (axis $z_j$ through
-$o_j$) moves $p$ at $z_j \times (p - o_j)$ per rad/s. The chain rule gives
+To move a point $`p`$ out of an obstacle, CHOMP needs to know which way each joint moves it. That's the linear part
+of the geometric Jacobian from [chapter 02](02_forward_kinematics.md): turning joint $`j`$ (axis $`z_j`$ through
+$`o_j`$) moves $`p`$ at $`z_j \times (p - o_j)`$ per rad/s. The chain rule gives
 
-$$\frac{\partial\, c(d_p)}{\partial q_j} = c'(d_p)\; \nabla d(p) \cdot \big(z_j \times (p - o_j)\big)$$
+```math
+\frac{\partial\, c(d_p)}{\partial q_j} = c'(d_p)\; \nabla d(p) \cdot \big(z_j \times (p - o_j)\big)
+```
 
-where $\nabla d$ is the unit vector pointing away from the nearest surface. In `ObstacleCost.gradient`, for all
+where $`\nabla d`$ is the unit vector pointing away from the nearest surface. In `ObstacleCost.gradient`, for all
 waypoints and points at once:
 
 ```python
@@ -87,8 +93,8 @@ velocity = np.cross(axes[:, None, :, :], points[:, :, None, :] - origins[:, None
 gradient = np.einsum("wp,wpc,wpjc->wj", slope, grad_d, velocity * body.moved_by[None, :, :, None])
 ```
 
-`moved_by` is the bookkeeping: joint $j$ only moves the links after it. For self-collision, the two closest points
-move with their own links, and the distance changes at $u \cdot (v_a - v_b)$, where $u$ points from one to the other.
+`moved_by` is the bookkeeping: joint $`j`$ only moves the links after it. For self-collision, the two closest points
+move with their own links, and the distance changes at $`u \cdot (v_a - v_b)`$, where $`u`$ points from one to the other.
 The tests check this gradient against finite differences on random configurations.
 
 ---
@@ -97,11 +103,13 @@ The tests check this gradient against finite differences on random configuration
 
 A plain gradient step pushes only the waypoints that touch an obstacle: one waypoint jumps out of line, the path
 gets a spike, and smoothness drags it back next iteration. CHOMP's step is **covariant**: the gradient is multiplied
-by $A^{-1}$, the inverse of the smoothness matrix ($A = K^\top K$, $K$ the finite differences):
+by $`A^{-1}`$, the inverse of the smoothness matrix ($`A = K^\top K`$, $`K`$ the finite differences):
 
-$$\xi \leftarrow \xi - \eta\, A^{-1} \big(\nabla F_\text{smooth} + \lambda \nabla F_\text{obs}\big)$$
+```math
+\xi \leftarrow \xi - \eta\, A^{-1} \big(\nabla F_\text{smooth} + \lambda \nabla F_\text{obs}\big)
+```
 
-$A^{-1}$ spreads one waypoint's push over its neighbours as a smooth bump, so the whole path bends. Two more
+$`A^{-1}`$ spreads one waypoint's push over its neighbours as a smooth bump, so the whole path bends. Two more
 practical pieces:
 
 - **A trust region:** if any joint of any waypoint would move more than 0.05 rad in one iteration, the whole step
@@ -257,10 +265,12 @@ where to go, not when).
 
 [Ceres Solver](http://ceres-solver.org) is a C++ library for **nonlinear least squares**:
 
-$$\min_x \sum_i \| r_i(x) \|^2$$
+```math
+\min_x \sum_i \| r_i(x) \|^2
+```
 
-You write the residuals $r_i$ (the things you dislike: bending, distance from a reference, overshooting a limit),
-and it finds the $x$ that makes their squares smallest. It can clamp variables to boxes and down-weight outliers,
+You write the residuals $`r_i`$ (the things you dislike: bending, distance from a reference, overshooting a limit),
+and it finds the $`x`$ that makes their squares smallest. It can clamp variables to boxes and down-weight outliers,
 but it has no general constraints: a velocity limit or a clearance must become a residual, a **penalty**, which can
 be outweighed. It knows nothing about collisions. So Ceres is a **refinement** tool: it polishes a path that a planner
 found; it doesn't discover one.

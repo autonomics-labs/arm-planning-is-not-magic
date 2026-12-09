@@ -11,7 +11,8 @@ before the engine runs, so the engine needs no hooks and no plugins (Zensical, w
 2. Relative links are re-pointed. A link to a file that is part of the site becomes a site link
    (`../notebooks/08_x.ipynb` -> the notebook's page). Any other repo file (`../core/...`, `../demos/...`) becomes a
    link to that file on GitHub, so strict builds catch real typos.
-3. GitHub-only Markdown is translated: `> [!TIP]` alerts become admonitions, `<details>` blocks get `markdown="1"`
+3. GitHub-only Markdown is translated: ```math fences and $`...`$ become the $$ and $ maths the site renders,
+   `> [!TIP]` alerts become admonitions, `<details>` blocks get `markdown="1"`
    so the Markdown inside them renders, and lists written the GitHub way (2-space nesting, or no blank line before
    the list) are re-indented the way Python-Markdown needs.
 
@@ -245,6 +246,32 @@ def _alerts_to_admonitions(markdown: str) -> str:
     return "\n".join(out)
 
 
+_FENCE = re.compile(r"^( *)(`{3,}|~{3,})(.*)$")
+_CODE_MATH = re.compile(r"\$`([^`\n]+)`\$")
+
+
+def _github_math(markdown: str) -> str:
+    """The chapters write their maths the two ways GitHub passes to its renderer untouched: display maths in a
+    ```math fence and inline maths as $`...`$. In plain $$ ... $$ and $...$, GitHub's Markdown runs first: it eats
+    the backslash of \\, \\| \\{ \\\\ (so a matrix loses its rows) and turns _ or * pairs into italics. The GitHub app
+    shows both forms as code, raw but intact. Turn them back into the $$ and $ that pymdownx.arithmatex renders."""
+    out, fence = [], None
+    for line in markdown.split("\n"):
+        match = _FENCE.match(line)
+        if fence:
+            if match and match.group(2).startswith(fence[1]) and not match.group(3).strip():
+                line = f"{fence[0]}$$" if fence[2] else line
+                fence = None
+            out.append(line)
+            continue
+        if match and not (match.group(2)[0] == "`" and "`" in match.group(3)):  # ``` with a backtick after is code
+            fence = (match.group(1), match.group(2), match.group(3).strip() == "math")
+            out.append(f"{match.group(1)}$$" if fence[2] else line)
+            continue
+        out.append(_CODE_MATH.sub(r"$\1$", line))
+    return "\n".join(out)
+
+
 _LIST_ITEM = re.compile(r"^( *)(?:[-*+]|\d+[.)]) +\S")
 
 
@@ -342,7 +369,7 @@ def add_feedback(markdown: str, page_src: str) -> str:
 def adapt(markdown: str, page_src: str, ref: str = "master", root: Path = ROOT) -> str:
     """Everything a GitHub-first Markdown page needs to read the same on the site."""
     markdown = _rewrite(markdown, page_src, ref=ref, root=root)
-    markdown = _normalize_lists(markdown)
+    markdown = _normalize_lists(_github_math(markdown))
     markdown = _alerts_to_admonitions(markdown)
     markdown = add_feedback(markdown, page_src)
     return re.sub(r"<details>", '<details markdown="1">', markdown)
