@@ -20,9 +20,12 @@ Run from the repo root:
 What it writes to docs/assets/:
 
     hero.gif                    demo 00's problem (demos/00_start_here.py) solved by RRT-Connect, PRM, RRT and RRT*,
-                                each smoothed and timed as the demo does; the fastest plays last, at real speed (viser)
+                                each shortened with chapter 06's point shortcuts and timed with TOPP-RA; the fastest
+                                plays last, at real speed (viser)
     hero.mp4                    the same animation as a video, which the docs site plays (needs ffmpeg)
     hero_still.png              one frame of it, labels included: the README's reduced-motion fallback
+    social-preview.png          the repo's link preview: its left half kept, the right half the hero's winner at the
+                                goal with its tool path
     start_here_viser.png        an unlabelled mid-motion frame from the hero
     planners_viser.png          demos/05_planners_3d.py: several planners' paths overlaid (viser)
     compare_planners.png        terminal output of `python demos/05_compare_planners.py`
@@ -161,17 +164,22 @@ class ViserCamera:
 # 1. Hero GIF + still: demo 00's problem, solved by four planners
 # ---------------------------------------------------------------------------
 # Demo 00's scene, start, goal and limits, solved by each of the course's own planners (planners/scratch.py) with the
-# same seed, then smoothed and timed exactly as demo 00 does. The scratch planners stop after a fixed number of
-# iterations (OMPL's stop on a time limit), so a rerun draws the same paths on any machine.
+# same seed, then shortened with chapter 06's point shortcuts, rounded corner by corner, and timed with TOPP-RA. The
+# scratch planners stop after a fixed number of iterations (OMPL's stop on a time limit), so a rerun draws the same
+# paths on any machine. Without the point shortcuts, RRT*'s path loops round behind the base (6.65 rad, 5.37 s on
+# seed 1): RRT* stops 50 iterations after its first path, and shortcuts between waypoints alone can't shorten it.
 
 HERO_PLANNERS = ("RRT", "RRT-Connect", "RRT*", "PRM")
 HERO_SEED = 1
 HERO_MAX_ITERS = {"RRT*": 40000}   # RRT* rewires as it grows: the default 8000 iterations end before it reaches the goal
+# How every planner's path is smoothed (core/path_smoothing.smooth_path), with RandomState(0)'s picks.
+HERO_SMOOTHING = dict(shortcut_iterations=150, step_size=0.05, shortcuts="points", round_corners=True)
 HERO_MP4_CRF = 30                  # x264 quality for the site's video: the home page's byte budget, not looks, sets it
 PREVIEW_SPEED = 5                  # the slower planners play at 5x; the winner at real speed
 # Okabe-Ito colors (distinguishable with color-blindness), slowest first; the winner is always green.
 RUN_COLORS = [(0, 114, 178), (204, 121, 167), (86, 180, 233)]
 WINNER_COLOR = (0, 158, 115)
+SOCIAL_PATH_COLOR = (239, 142, 18)    # the link preview's tool path: orange, as on its title card
 
 
 def _hero_problem(demo):
@@ -186,8 +194,8 @@ def _hero_problem(demo):
 
 def _hero_run(demo, robot, space, name, seed):
     """One planner on demo 00's problem with its own defaults (planners/scratch.py, plus HERO_MAX_ITERS), smoothed
-    and timed as the demo does: {name, path, t, trajectory, length, duration}, or None if it found no path. Length
-    is the smoothed path's length in joint space [rad]; duration is TOPP-RA's."""
+    with HERO_SMOOTHING and timed with demo 00's limits: {name, path, t, trajectory, length, duration}, or None if it
+    found no path. Length is the smoothed path's length in joint space [rad]; duration is TOPP-RA's."""
     from core.path_smoothing import smooth_path
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
     from planners import ScratchPlanner, compute_path_length
@@ -196,20 +204,23 @@ def _hero_run(demo, robot, space, name, seed):
         demo.Q_START, demo.Q_GOAL, timeout=120.0)
     if raw is None:
         return None
-    path = smooth_path(raw, collision_check=robot.in_collision, shortcut_iterations=150,
-                       joint_limits=robot.joint_limits(),
-                       rng=np.random.RandomState(0))             # the picks the published hero was made with
+    path = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits(),
+                       rng=np.random.RandomState(0), **HERO_SMOOTHING)
     t, trajectory = ToppraTimeParameterizer(demo.UR5_VEL_LIMITS, demo.UR5_ACC_LIMITS, n_samples=400).compute(path)
     return dict(name=name, path=path, t=t, trajectory=trajectory, length=compute_path_length(path),
                 duration=float(t[-1]))
 
 
 def hero_settings(space) -> str:
-    """The settings the hero's planners ran with, read from the planners themselves."""
+    """The settings the hero's planners ran with, read from the planners themselves, and how their paths are smoothed."""
+    from core.path_smoothing import POINT_SHORTCUT_REFINE
     from planners.benchmark import planner_settings
 
-    return "; ".join(f"{name}: {planner_settings(space, name, 'scratch', max_iters=HERO_MAX_ITERS.get(name))}"
-                     for name in HERO_PLANNERS)
+    planners = "; ".join(f"{name}: {planner_settings(space, name, 'scratch', max_iters=HERO_MAX_ITERS.get(name))}"
+                         for name in HERO_PLANNERS)
+    smoothing = (f"each path smoothed with {HERO_SMOOTHING['shortcut_iterations']} point shortcuts (checked every "
+                 f"{HERO_SMOOTHING['step_size'] / POINT_SHORTCUT_REFINE:g} rad) and rounded corners")
+    return f"{planners}; {smoothing}"
 
 
 def hero_seeds(demo, seeds):
@@ -358,7 +369,7 @@ def capture_hero(playwright):
             play(i, 1.0 if winner else PREVIEW_SPEED, labels, hold_end=0.6 if winner else 0.3)
 
     images = [_hero_overlay(shot.copy(), runs, **labels) for shot, labels in frames]
-    # The gallery keeps its mid-motion pose; the reduced-motion poster is the final RRT* goal frame.
+    # The gallery keeps its mid-motion pose; the reduced-motion poster is the winner's last frame.
     winner_frames = [k for k, (_, labels) in enumerate(frames) if labels.get("winner")]
     save_png(_still_palette(frames[winner_frames[len(winner_frames) * 3 // 5]][0]), OUT / "start_here_viser.png")
     # A global palette avoids color flicker. Reserve the labels, paths and TCP axes exactly.
@@ -392,6 +403,23 @@ def capture_hero(playwright):
                     str(OUT / "hero.mp4")], input=b"".join(image.tobytes() for image in images), check=True)
     print(f"hero: {len(images)} frames ({len(images) / GIF_FPS:.1f} s), "
           f"{(OUT / 'hero.gif').stat().st_size / 1e6:.2f} MB")
+    capture_social(playwright, robot, demo, runs[-1])
+
+
+def capture_social(playwright, robot, demo, run):
+    """The repo's link preview: its left half, the title card, is kept as it is; the right half is `run` (the hero's
+    winner) at the goal, with its tool path, seen from the hero's camera."""
+    from PIL import Image
+
+    preview = OUT / "social-preview.png"
+    card = Image.open(preview).convert("RGB").crop((0, 0, 640, 640))
+    with ViserCamera(robot, demo.SCENE, playwright, demo.Q_START, demo.Q_GOAL, size=(640, 640)) as camera:
+        camera.path("/tool_path", np.array([robot.fk(q)[:3, 3] for q in run["trajectory"]]), SOCIAL_PATH_COLOR)
+        camera.set_configuration(demo.Q_GOAL)
+        image = Image.new("RGB", (1280, 640))
+        image.paste(card, (0, 0))
+        image.paste(camera.shot(), (640, 0))
+    save_png(image, preview)
 
 
 # ---------------------------------------------------------------------------
