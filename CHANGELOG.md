@@ -12,6 +12,7 @@ The teaching guide is now shared with instructors on request: its old address is
 - **The teaching guide is for instructors on request:** the syllabi, graded assignments, lab setup and student pitfalls move to a private repository that instructors are invited to after a short access form. At the same address, `docs/teaching_guide.md` is now a short **For instructors** page: what the guide holds, a link to request access, and where the public instructor kit, reference solutions and printable lab handouts are. The instructor kit, the grader, the deck generator and `exercises/solutions/` stay public and unchanged. Releases before 2.2.0 keep the full guide, including their PDFs and the `/v1/` site.
 - **The support window names 2.2:** pin a class to the newest `v2.2.x`. 2.1 keeps getting fixes for six months, so a class already on it can finish its term.
 
+
 ## [2.1.1] - 2026-12-09
 
 The chapters' equations render on GitHub as written, the figures are readable on the site in one colour-blind-safe palette, and on a phone a widget's picture, controls and result fit on one screen. `round_corners=True` no longer leaves a path TOPP-RA can't time, the README's animation shortcuts its paths between any two points on them, and the challenges no longer promise a monthly thread. The defaults, checks, answers and par numbers are unchanged.

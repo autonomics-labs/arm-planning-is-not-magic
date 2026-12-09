@@ -147,6 +147,12 @@ Then, in a browser:
 - `/lite/` opens a notebook;
 - one link in the PDF opens a `/v2/` page.
 
+**After a minor or major release, update the teaching guide and the wiki.** The guide is in the private repository
+`autonomics-labs/arm-planning-instructors`, out of `release.py`'s reach:
+- its `teaching_guide.md` and README pin repository links to `blob/vX.Y.0` and name the support window (`vX.Y.x`):
+  move both to the new release, and check its links resolve;
+- the wiki's For instructors and Home pages name the release to pin and the current release.
+
 **If something failed:**
 - **Post-Merge:** use **Re-run jobs** on the failed run. It replays the same commit. There is no manual trigger, on
   purpose.
