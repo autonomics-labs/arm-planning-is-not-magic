@@ -223,6 +223,9 @@ def main():
     viz = RobotVisualizer(robot)
     anim = animate_trajectory(traj_toppra, viz)  # noqa: F841
     if headless:
+        # Draw its first frame off-screen. An animation that never drew makes matplotlib warn, from its own file, as
+        # it is garbage-collected, though nothing is wrong.
+        plt.gcf().canvas.draw()
         plt.close("all")
     else:
         plt.show()

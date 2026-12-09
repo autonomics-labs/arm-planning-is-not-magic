@@ -1,5 +1,4 @@
 import sys
-import warnings
 from typing import List, Tuple
 
 import numpy as np
@@ -9,7 +8,9 @@ def _toppra():
     """Import TOPP-RA on first use rather than at the top: it also loads matplotlib (~0.3 s).
 
     In the browser (Pyodide, where ``sys.platform`` is "emscripten"), where the real ``toppra`` can't be installed,
-    fall back to ``toppra_lite``, the course's small pure-NumPy teaching port of the same algorithm, and say so once.
+    fall back to ``toppra_lite``, the course's small pure-NumPy teaching port of the same algorithm, and say so once
+    per session, in one plain line. There it is how the course works, not something to fix, so it isn't a warning:
+    a warning would point at this file and suggest a `pip install` the browser can't run.
     Anywhere else a missing or broken toppra is an error, never a silent switch to the port.
     """
     try:
@@ -22,12 +23,14 @@ def _toppra():
         from parameterization import toppra_lite
 
         if not getattr(toppra_lite, "_announced", False):
-            warnings.warn("toppra isn't installed here, so this uses toppra-lite: the course's pure-NumPy teaching port "
-                          "of TOPP-RA (same algorithm, checked against toppra to within 1e-5). For the real library: "
-                          "pip install toppra", stacklevel=3)
+            print(BROWSER_NOTE)
             toppra_lite._announced = True
         return toppra_lite
     return toppra
+
+
+BROWSER_NOTE = ("Running in your browser: timing uses toppra-lite, the course's port of TOPP-RA "
+                "(matches toppra to within 1e-5).")
 
 
 MODES = ("smooth", "stop_at_waypoints")

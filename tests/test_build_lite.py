@@ -172,3 +172,29 @@ def test_the_kit_offers_the_browser_route_as_build_lite_defines_it():
     chapters = _chapters(build_lite.IN_BROWSER)
     kit = " ".join((REPO / "instructor" / "README.md").read_text(encoding="utf-8").split())
     assert f"with no account, for chapters {chapters}" in kit
+
+
+_FLOAT_WARNINGS = """
+import sys, warnings
+sys.platform = {platform!r}                        # before `import core`: what sys.platform is under Pyodide
+import core
+names = ("width", "height", "x", "y")
+with warnings.catch_warnings(record=True) as caught:   # the filters as they are, not reset
+    for name in names:
+        warnings.warn(f"The {{name}} parameter as float was deprecated in Matplotlib 3.10 and will be removed in "
+                      f"3.12. Use int({{name}}) instead.", DeprecationWarning)
+    warnings.warn("Some other deprecation", DeprecationWarning)
+print(sorted(str(w.message)[:24] for w in caught))
+"""
+
+
+@pytest.mark.parametrize("platform", ["emscripten", "linux"])
+def test_only_the_browser_hides_matplotlibs_false_int_as_float_warnings(platform):
+    """Pyodide's matplotlib 3.10 build calls the ints matplotlib passes floats, and warns at the learner's
+    plt.tight_layout(). `import core` hides exactly those four messages in the browser; anywhere else, and any other
+    deprecation, still shows."""
+    out = subprocess.run([sys.executable, "-c", _FLOAT_WARNINGS.format(platform=platform)], cwd=REPO,
+                         capture_output=True, text=True, check=True).stdout
+    shown = ast.literal_eval(out)
+    assert "Some other deprecation" in shown
+    assert len(shown) == (1 if platform == "emscripten" else 5)
