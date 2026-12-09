@@ -9,7 +9,7 @@ authors:
 repository-code: "https://github.com/autonomics-labs/arm-planning-is-not-magic"
 url: "https://autonomics-labs.github.io/arm-planning-is-not-magic/"
 license: MIT
-version: "2.2.0"
+version: "2.2.1"
 date-released: "2026-12-09"
 keywords:
   - robotics
