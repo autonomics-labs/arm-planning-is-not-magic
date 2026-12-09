@@ -68,22 +68,24 @@ not the best a planner can do: changing the step, the edge order or the shortcut
 **How a score is made:**
 - Your entries run on **3 scene variants** (seeds 1, 2, 3). Each variant moves the goal and nudges the obstacles, and
   the timing path changes with it. The score is the **median**; an entry that fails any variant is disqualified.
-- `--scene-seed 0` runs only the public demo 00 scene, for practice. Seeds 1, 2 and 3 are public too: practise on
-  them. A monthly challenge scores every entry on three new seeds, picked after the deadline, so an entry tuned to
-  the seeds it practised on can't win.
+- `--scene-seed 0` runs only the public demo 00 scene, for practice, and `--scene-seed` takes any other seeds too
+  (`--scene-seed 17 42 91`). Try new ones as well as 1, 2 and 3: an entry tuned to the seeds it practised on may
+  not hold up on others.
 - Scores are counts and lengths (checks, rad, seconds of *trajectory*), never how long your computer took.
 - Your paths and trajectories are re-checked outside your code, but your check count can only be measured while it
   runs. So an entry that does more with the collision checker or the scorer than call `robot.in_collision()` or
-  `state_space.is_valid()` doesn't rank on fewest-checks: a maintainer reads every entry (#94).
+  `state_space.is_valid()` has no fair fewest-checks score, and only its code shows that (#94).
 - NumPy's global random generator and Python's `random` are seeded before each run. Use them, or seed your own, and
   you get the same score every time. `shortcut_smoothing` and `smooth_path` draw from that global generator too,
   unless you give them one of their own (`rng=np.random.default_rng(0)`, or just `rng=0`).
 - On Linux, scores are bit-for-bit the same on every machine. On macOS, the BLAS library rounds a few last bits
-  differently, so a planning entry can differ by a few checks (the starter: 6316 vs 6320). A month's scores come
-  from the maintainer's re-score (Linux).
-- For the monthly challenge, a maintainer reads your entry, then re-scores it by hand in a sandbox: a Docker
-  container with no network, a read-only copy of the course and limits on memory, CPUs and time (`tools/sandbox.py`).
-  Code that tries to reach the network, write outside its folder or edit the scorer simply fails there.
+  differently, so a planning entry can differ by a few checks (the starter: 6316 vs 6320). The `--json` result
+  records the system it ran on.
+
+**Share your results:** run `python -m exercises challenge --json` and post the result, with your approach (and your
+`my_challenges.py`, if you like), in the
+[Show and tell](https://github.com/autonomics-labs/arm-planning-is-not-magic/discussions/categories/show-and-tell)
+Discussions category. Its `entry_sha256` names the file you scored. Posted results are your own runs: nobody re-scores or ranks them.
 
 "Par" is the repo's own reference entry (`solutions/my_challenges.py`). The rules live in
 [`challenges.py`](challenges.py).
