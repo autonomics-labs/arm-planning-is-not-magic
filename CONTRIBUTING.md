@@ -487,8 +487,11 @@ All images are generated from the code, never drawn by hand, so they stay true w
   final frame (the winner's), and `start_here_viser.png` is an unlabelled mid-motion frame. Rerun when a scene, planner or
   printed table changes; `--only hero|planners|terminal|controller` redoes one item and leaves no server or browser
   running. PNG stills use compact palettes for the page budget; `hero.mp4` is the copy the docs site plays.
-  The social preview pairs a viser frame with its text panel: `--only hero` redraws the frame (the winner at the
-  goal, with its tool path) and keeps the panel.
+  **The social preview (`docs/assets/social-preview.png`) is frozen:** no run of the script rewrites it, `--only hero`
+  included. GitHub shows its own copy, uploaded by hand in the repo's Settings → Social preview (there is no API),
+  so a regenerated file would only drift from it, and `tests/test_social_preview.py` fails if its sha256 changes.
+  To change it on purpose: `python tools/capture_readme_media.py --social-preview` (it keeps the text panel and
+  redraws the hero's winner at the goal), update the test's hash, and re-upload the file in Settings.
 
 ### Export the course as PDF
 

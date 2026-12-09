@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **The social preview is frozen:** `tools/capture_readme_media.py` no longer rewrites `docs/assets/social-preview.png` with every hero capture, so the file stays the one uploaded in the repo's Settings → Social preview, which GitHub actually shows. Rebuilding it is a separate, explicit `--social-preview` command that reminds you to re-upload it, and a test fails if the file changes without its pinned sha256 being updated.
 
 ## [2.2.0] - 2026-12-09
 
