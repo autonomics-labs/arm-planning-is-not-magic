@@ -317,9 +317,11 @@ export const WIDGET_CSS = `
   /* Once the two plots stack (the widget is narrower than 2 × 260 px plus gap, padding and border, as on a phone):
      the first plot, then the sliders and the readout, then the second plot, as in plotCardCss below. In page order
      the second plot and the keyboard hint came in between, 800 px apart on a 390 px screen (#158). Visual order
-     only. A container query, not a media query: side by side, the plots keep page order at any screen width. */
+     only. A container query, not a media query: side by side, the plots keep page order at any screen width.
+     "width < 566px", not "max-width: 565px": the grid stacks below exactly 566 px (2 × 260 + 12 + 2 × 16 + 2 × 1),
+     and under browser zoom a widget can be 565.5 px wide, stacked but in page order with max-width. */
   :host { container-type: inline-size; }
-  @container (max-width: 565px) {
+  @container (width < 566px) {
     .card { display: flex; flex-direction: column; }
     .panels { display: contents; }
     .panel:first-child { order: 1; }
