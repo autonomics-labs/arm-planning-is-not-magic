@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **`round_corners=True` no longer leaves a path TOPP-RA can't time:** where two rounded corners met in the middle of the edge between them, the path could step 1e-16 rad from one to the next, and TOPP-RA refused it ("`x` must be strictly increasing"). They now meet at one point. The defaults are unchanged.
+
 
 ## [2.1.0] - 2026-12-08
 

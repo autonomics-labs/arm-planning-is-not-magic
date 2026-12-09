@@ -287,6 +287,22 @@ def test_a_corner_bent_round_an_obstacle_is_rounded_outside_it():
     assert np.all(np.isclose(kept[:, 1], 0.0) | np.isclose(kept[:, 0], 1.0))         # and nothing leaves the polyline
 
 
+def test_neighbouring_rounded_corners_meet_without_a_hair_width_step():
+    """When the edge between two corners is the shorter edge of both, one curve ends at its middle and the next
+    starts there: the same point, up to rounding. Joined by a step of 1e-16 rad, the samples stop being strictly
+    increasing in arc length, and TOPP-RA's spline refuses the path (demo 00, RRT-Connect, seed 26)."""
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        a = rng.uniform(-1, 1, 6)
+        b = a + rng.uniform(-1, 1, 6)
+        c = b + rng.uniform(-0.3, 0.3, 6)                     # the short middle edge
+        d = c + rng.uniform(-1, 1, 6)
+        rounded = round_polyline_corners([a, b, c, d], lambda q: False, step_size=0.05)
+        steps = np.linalg.norm(np.diff(rounded, axis=0), axis=1)
+        assert steps.min() > 1e-6 and steps.max() <= 0.05 + 1e-12, seed
+        np.testing.assert_array_equal(rounded[[0, -1]], [a, d])
+
+
 def test_the_new_options_are_off_by_default():
     """Every published number comes from the defaults: waypoint shortcuts, and the polyline when the curve clips."""
     hit = lambda q: q[0] < -0.02 or q[0] > 1.02     # noqa: E731

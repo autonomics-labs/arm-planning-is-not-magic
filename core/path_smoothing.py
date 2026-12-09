@@ -252,7 +252,10 @@ def round_polyline_corners(
         if curve is None:                                      # no clear curve: keep this corner sharp
             pieces.append(_straight(start, corner, spacing))
         else:
-            pieces.append(_straight(start, curve[0], spacing))
+            # The last corner's curve can end where this one starts (both at the middle of the edge between them),
+            # equal up to rounding: then join them there, without a step of 1e-16 that a timing spline can't take.
+            if euclidean_distance(start, curve[0]) > 1e-9:
+                pieces.append(_straight(start, curve[0], spacing))
             pieces.append(curve[1:])
     pieces.append(_straight(pieces[-1][-1], points[-1], spacing))
 
