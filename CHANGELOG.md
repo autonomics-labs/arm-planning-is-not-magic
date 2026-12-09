@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 - **The social preview is frozen:** `tools/capture_readme_media.py` no longer rewrites `docs/assets/social-preview.png` with every hero capture, so the file stays the one uploaded in the repo's Settings → Social preview, which GitHub actually shows. Rebuilding it is a separate, explicit `--social-preview` command that reminds you to re-upload it, and a test fails if the file changes without its pinned sha256 being updated.
 - **macOS runner shortages no longer put a red X on master's merge commits:** `CI (macOS)` and `toppra from source` still run on every pull request, but on `master` they run nightly (03:17 UTC) and by hand instead of on each merge. On `master` a failure no longer fails the commit's check either: the run opens one issue per workflow labelled `ci-nightly`, updates it while runs keep failing, and closes it when one passes. A nightly run GitHub gives no runner still shows as cancelled on the commit it ran on. The toppra macOS job's timeout is 5 minutes, about 3x its measured running time; its 15-minute cancellations were GitHub giving it no runner, which no timeout changes.
+- **Fewer false alarms in the notebooks and demos:** in the browser notebooks, timing a path no longer shows a warning box that pointed at the course's own file and suggested `pip install toppra`; one plain line says the browser uses toppra-lite, the course's port of TOPP-RA. Pyodide's build of matplotlib 3.10 warned that the integers it is given are floats, at the learner's `plt.tight_layout()` (notebooks 02 and 07): the course now hides exactly those messages, in the browser only. OMPL no longer prints its `Debug:` and `Info:` lines between a demo's output (its warnings still show), and `demos/07_trajectory_plots.py --headless` no longer ends with matplotlib's "Animation was deleted" warning. A real install without toppra is still an error.
 
 ## [2.2.0] - 2026-12-09
 
@@ -13,7 +14,6 @@ The teaching guide is now shared with instructors on request: its old address is
 
 - **The teaching guide is for instructors on request:** the syllabi, graded assignments, lab setup and student pitfalls move to a private repository that instructors are invited to after a short access form. At the same address, `docs/teaching_guide.md` is now a short **For instructors** page: what the guide holds, a link to request access, and where the public instructor kit, reference solutions and printable lab handouts are. The instructor kit, the grader, the deck generator and `exercises/solutions/` stay public and unchanged. Releases before 2.2.0 keep the full guide, including their PDFs and the `/v1/` site.
 - **The support window names 2.2:** pin a class to the newest `v2.2.x`. 2.1 keeps getting fixes for six months, so a class already on it can finish its term.
-
 
 ## [2.1.1] - 2026-12-09
 

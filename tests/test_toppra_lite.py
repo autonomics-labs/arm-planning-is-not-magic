@@ -93,33 +93,44 @@ def test_time_derivatives_match_real_toppra_and_finite_differences():
 
 
 _WITHOUT_TOPPRA = """
-import sys, warnings
+import contextlib, io, json, sys, warnings
 sys.modules["toppra"] = None                     # import toppra fails
 import numpy as np
 import scipy.interpolate                          # before faking the platform: scipy checks it on import
 from parameterization import ToppraTimeParameterizer
 sys.platform = {platform!r}
-with warnings.catch_warnings(record=True) as caught:
+printed = io.StringIO()
+with warnings.catch_warnings(record=True) as caught, contextlib.redirect_stdout(printed):
     warnings.simplefilter("always")
     try:
-        t, q = ToppraTimeParameterizer(np.full(6, 1.0), np.full(6, 2.0)).compute(np.array([np.zeros(6), np.full(6, 0.5)]))
+        timer = ToppraTimeParameterizer(np.full(6, 1.0), np.full(6, 2.0))
+        path = np.array([np.zeros(6), np.full(6, 0.5)])
+        durations = [float(timer.compute(path)[0][-1]) for _ in range(2)]   # timed twice: the note comes once
     except ImportError:
-        print("ImportError")
-    else:
-        print(round(float(t[-1]), 4), [str(w.message) for w in caught])
+        durations = None
+print(json.dumps({{"durations": durations, "printed": printed.getvalue().splitlines(),
+                  "warnings": [str(w.message) for w in caught]}}))
 """
 
 
 def _run_without_toppra(platform):
-    return subprocess.run([sys.executable, "-c", _WITHOUT_TOPPRA.format(platform=platform)], cwd=REPO,
-                          capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([sys.executable, "-c", _WITHOUT_TOPPRA.format(platform=platform)], cwd=REPO,
+                         capture_output=True, text=True, check=True)
+    return json.loads(out.stdout), out.stderr
 
 
-def test_in_the_browser_the_course_falls_back_to_the_port_and_says_so():
-    out = _run_without_toppra("emscripten")                # what sys.platform is under Pyodide
-    assert "toppra isn't installed here, so this uses toppra-lite" in out
-    assert float(out.split()[0]) > 0
+def test_in_the_browser_the_course_falls_back_to_the_port_and_says_so_once_in_plain_words():
+    """Under Pyodide the port is how the course works, not a problem: one plain line, printed once per session. No
+    warning (its box would point at this library's own file, not the learner's code) and no `pip install` advice
+    the browser can't follow."""
+    result, stderr = _run_without_toppra("emscripten")    # what sys.platform is under Pyodide
+    assert len(result["durations"]) == 2 and all(d > 0 for d in result["durations"])
+    assert result["printed"] == [tp.BROWSER_NOTE]
+    assert "toppra-lite" in tp.BROWSER_NOTE and "pip" not in tp.BROWSER_NOTE
+    assert result["warnings"] == [] and stderr == ""
 
 
 def test_anywhere_else_a_missing_toppra_is_an_error_not_a_silent_switch():
-    assert _run_without_toppra(sys.platform).strip() == "ImportError"
+    result, _ = _run_without_toppra(sys.platform)
+    assert result["durations"] is None                    # ImportError: toppra is one of the course's dependencies
+    assert result["printed"] == [] and not any("toppra" in w for w in result["warnings"])

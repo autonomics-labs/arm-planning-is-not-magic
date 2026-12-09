@@ -26,6 +26,10 @@ except ImportError as exc:
         "OMPL Python bindings are required. Install via: pip install ompl"
     ) from exc
 
+# The PyPI wheel logs at LOG_DEBUG, so every solve printed OMPL's own "Debug:" and "Info:" lines between the course's
+# output. Keep its warnings and errors. To see everything again: ou.setLogLevel(ou.LogLevel.LOG_DEBUG).
+ou.setLogLevel(ou.LogLevel.LOG_WARN)
+
 
 # Each entry maps a human-readable algorithm name to the matching OMPL class.
 # Note: OMPL's PyPI wheels do not expose EST, BiTRRT, or LBTRRT, so they are
