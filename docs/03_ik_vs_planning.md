@@ -216,7 +216,7 @@ Two shoulder sides × two wrist bends × two elbow sides gives **up to eight** b
 
 ![Eight exact UR5 IK branches in 3D and their joint-angle heatmap](figures/03_ik_branches.png)
 
-*What to notice: all eight 3D arm shapes on the left place the end-effector at the exact same gold-star pose (max FK residual $4.5 \times 10^{-16}\text{ m}$), yet the heatmap on the right shows the joint angles, signs included, changing from branch to branch in every joint: the shoulder side flips $q_1$, the elbow side flips $q_3$, and the wrist bend flips $q_5$.*
+*What to notice: all eight 3D arm shapes on the left place the end-effector at the exact same yellow-star pose (max FK residual $4.5 \times 10^{-16}\text{ m}$), yet the heatmap on the right shows the joint angles, signs included, changing from branch to branch in every joint: the shoulder side flips $q_1$, the elbow side flips $q_3$, and the wrist bend flips $q_5$.*
 
 <ur5-viewer data-preset="chapter03"><em>The interactive 3D view needs JavaScript; the figure above shows the same eight branches.</em></ur5-viewer>
 

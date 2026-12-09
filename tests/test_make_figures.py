@@ -124,3 +124,48 @@ def test_a_c_space_band_that_crosses_an_edge_is_marked_on_both_edges():
     assert "same angle" in mf.WRAP_LABEL
     assert [t.get_text() for t in ax.get_xticklabels()][0] == r"$-\pi$"
     mf.plt.close(fig)
+
+
+def test_every_figure_text_reaches_12_px_in_the_sites_column(tmp_path):
+    """The chapters show a figure across a 688 px column (desktop). _save() refuses a figure whose smallest text would
+    show under 12 px there, so every builder above is held to it; a tiny font is caught, a narrow PNG shows 1:1."""
+    mf = _load_make_figures()
+    assert (mf.SITE_CONTENT_PX, mf.MIN_TEXT_PX) == (688, 12)
+    fig, ax = mf.plt.subplots(figsize=(mf.FIG_W, 3))
+    ax.set_title("readable")
+    assert mf._small_text(fig, png_width=1050) == []          # 9 pt at 150 dpi, shown 1050 -> 688 px: 12.3 px
+    ax.text(0.5, 0.5, "tiny", fontsize=7)
+    assert mf._small_text(fig, png_width=1050) == ["'tiny' (9.6 px)"]
+    assert mf._small_text(fig, png_width=500) == []            # narrower than the column: shown 1:1, 7 pt is 14.6 px
+    big, big_ax = mf.plt.subplots(figsize=(11.5, 4))           # the old size: 9 pt text came out at ~8 px
+    big_ax.set_title("too wide")
+    with pytest.raises(ValueError, match="narrower, not the font bigger"):
+        mf._save(big, tmp_path / "big.png")
+    mf.plt.close(fig)
+
+
+def test_the_figures_draw_with_the_one_palette():
+    """Every colour a figure uses comes from visualization/palette.py (tests/test_palette.py holds it to the widgets)."""
+    import re
+
+    source = (ROOT / "tools" / "make_figures.py").read_text(encoding="utf-8")
+    body = source[source.index("def _seg_circle_grid"):]
+    assert not re.findall(r'"#[0-9a-fA-F]{6}"', body), "a figure picks a colour outside the palette"
+    assert "tab10" not in body and "fontsize=" not in body
+
+
+def test_every_figure_text_has_4_5_to_1_contrast_on_white():
+    """Coloured text (an axis label, a note beside its curve) must stay readable: _save() refuses a figure with text
+    under 4.5:1 (WCAG 1.4.3). Orange and vermillion fall short as text; the palette's T_* shades don't."""
+    from visualization import palette
+
+    mf = _load_make_figures()
+    fig, ax = mf.plt.subplots(figsize=(mf.FIG_W, 3))
+    ax.set_title("black is fine")
+    ax.text(0.1, 0.5, "dark orange", color=palette.T_ALT)
+    ax.text(0.5, 0.5, "dark vermillion", color=palette.T_HIT)
+    assert mf._low_contrast_text(fig) == []
+    ax.text(0.1, 0.2, "orange", color=palette.C_ALT)
+    ax.set_ylabel("vermillion", color=palette.C_HIT)
+    assert mf._low_contrast_text(fig) == ["'orange' (2.3:1)", "'vermillion' (3.9:1)"]
+    mf.plt.close(fig)
