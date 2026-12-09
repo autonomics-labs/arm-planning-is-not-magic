@@ -58,13 +58,13 @@ Notice that $`T_{A,B}`$ rotates $`p_{B,C}`$ into frame $`A`$ before adding $`p_{
 
 In URDF files, every joint defines two things:
 
-First, a static `<origin xyz="..." rpy="..."/>` transform from parent link to joint frame. URDF's `rpy` (roll, pitch, yaw) are **fixed-axis** angles: rotate about the fixed $`x`$ by roll, then the fixed $`y`$ by pitch, then the fixed $`z`$ by yaw (extrinsic X-Y-Z, which is the same rotation as intrinsic Z-Y'-X''). As a matrix, $`R = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})`$ (`_rpy_to_matrix` in `core/kinematics/urdf_kinematics.py`):
+First, a static `<origin xyz="..." rpy="..."/>` transform takes the parent link to the joint frame. URDF's `rpy` (roll, pitch, yaw) are **fixed-axis** angles: rotate about the fixed $`x`$ by roll, then the fixed $`y`$ by pitch, then the fixed $`z`$ by yaw (extrinsic X-Y-Z, which is the same rotation as intrinsic Z-Y'-X''). As a matrix, $`R = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})`$ (`_rpy_to_matrix` in `core/kinematics/urdf_kinematics.py`):
 
 ```math
 R(\text{roll}, \text{pitch}, \text{yaw}) = R_z(\text{yaw})\,R_y(\text{pitch})\,R_x(\text{roll})
 ```
 
-Second, a revolute `<axis xyz="..."/>` unit vector $`\hat{a}`$ about which joint $`i`$ rotates by angle $`q_i`$, using **Rodrigues' rotation formula** (`_axis_rotation`):
+Second, a revolute `<axis xyz="..."/>` unit vector $`\hat{a}`$ is the axis that joint $`i`$ rotates about, by angle $`q_i`$. **Rodrigues' rotation formula** (`_axis_rotation`) gives that rotation:
 
 ```math
 R(\hat{a}, q_i) = I + \sin(q_i)\,[\hat{a}]_\times + (1 - \cos q_i)\,(\hat{a}\hat{a}^T - I)
