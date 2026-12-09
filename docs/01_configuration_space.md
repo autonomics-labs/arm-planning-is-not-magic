@@ -19,15 +19,15 @@ A robot’s **configuration** says where every point of the robot is; for an arm
 
 "DOF" means *degrees of freedom*: how many independent numbers it takes to pose the robot. For an arm that is a single chain of one-axis joints, like this one or the UR5, that is its number of joints.
 
-$$
+```math
 q = [\theta_1, \theta_2]
-$$
+```
 
-Each angle can take any value in its joint range, so $q$ lives in a **bounded square** of $\mathbb{R}^2$:
+Each angle can take any value in its joint range, so $`q`$ lives in a **bounded square** of $`\mathbb{R}^2`$:
 
-$$
+```math
 \mathcal{C} = [\theta_1^{min}, \theta_1^{max}] \times [\theta_2^{min}, \theta_2^{max}]
-$$
+```
 
 (If both joints can spin all the way round, the square's opposite edges are glued together and C-space is a torus: see section 4.)
 
@@ -42,12 +42,12 @@ This space is called **configuration space**, or **C‑space**.
 ### Task (Cartesian) Space
 
 * Describes **end-effector position and orientation**
-* Example: $(x, y) \in \mathbb{R}^2$
+* Example: $`(x, y) \in \mathbb{R}^2`$
 
 ### Configuration Space
 
 * Describes **joint angles**
-* Example: $(\theta_1, \theta_2) \in [-\pi, \pi]^2$, a bounded square (a torus if the joints spin freely)
+* Example: $`(\theta_1, \theta_2) \in [-\pi, \pi]^2`$, a bounded square (a torus if the joints spin freely)
 
 ### Critical Difference
 
@@ -65,13 +65,13 @@ Cartesian planners (a straight weld, a straight approach) do exist, but they hav
 
 Forward kinematics (FK) is a function:
 
-$$
+```math
 f : \mathcal{C} \rightarrow \mathcal{W}
-$$
+```
 
 Where:
-* $\mathcal{C}$ = configuration space
-* $\mathcal{W}$ = task space: the tool's position (and, for a full 6-DOF arm, its orientation)
+* $`\mathcal{C}`$ = configuration space
+* $`\mathcal{W}`$ = task space: the tool's position (and, for a full 6-DOF arm, its orientation)
 
 ("Workspace" means different things in different books. This course uses it for the room the robot moves in;
 Lynch & Park, §2.7, use it for the set of tool poses the arm can reach, and "task space" for the space a task is
@@ -79,13 +79,13 @@ written in.)
 
 For a planar 2-DOF arm:
 
-$$
+```math
 x = l_1\cos\theta_1 + l_2\cos(\theta_1 + \theta_2)
-$$
+```
 
-$$
+```math
 y = l_1\sin\theta_1 + l_2\sin(\theta_1 + \theta_2)
-$$
+```
 
 Important consequence:
 
@@ -98,9 +98,9 @@ Important consequence:
 
 Real joints are limited:
 
-$$
+```math
 \theta_i^{min} \le \theta_i \le \theta_i^{max}
-$$
+```
 
 For a 2‑DOF arm:
 
@@ -125,7 +125,7 @@ An obstacle in workspace becomes a **region of forbidden configurations** in C�
 
 This is why:
 
-* A planner asks one question per configuration, "is this point in $\mathcal{C}_{obs}$?", and the collision checker answers it by placing the links in the 3D world (forward kinematics) and testing them against the obstacles there; nobody ever draws $\mathcal{C}_{obs}$
+* A planner asks one question per configuration, "is this point in $`\mathcal{C}_{obs}`$?", and the collision checker answers it by placing the links in the 3D world (forward kinematics) and testing them against the obstacles there; nobody ever draws $`\mathcal{C}_{obs}`$
 * Obstacle shapes look "weird" in joint space
 
 Even a simple circular obstacle can carve out complex forbidden regions.
@@ -143,12 +143,12 @@ A band that leaves one edge of the square returns on the opposite edge, where a 
 
 C-space is split into two sets:
 
-* $\mathcal{C}_{free}$ — collision-free configurations
-* $\mathcal{C}_{obs}$ — configurations in collision
+* $`\mathcal{C}_{free}`$ — collision-free configurations
+* $`\mathcal{C}_{obs}`$ — configurations in collision
 
 Planning is simply:
 
-> Find a continuous path through $\mathcal{C}_{free}$
+> Find a continuous path through $`\mathcal{C}_{free}`$
 
 Nothing more. Nothing less.
 

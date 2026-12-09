@@ -159,7 +159,11 @@ def _run_command(run_it: str) -> str:
 
 
 def chapter(path: Path) -> dict:
-    text = path.read_text(encoding="utf-8")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import site_prep
+
+    # The chapters' ```math fences and $`...`$ (written for GitHub) as the $$ and $ the slides' KaTeX renders.
+    text = site_prep._github_math(path.read_text(encoding="utf-8"))
     secs = sections(text)
     glance = secs.get("At a glance", "")
     return {

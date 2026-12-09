@@ -74,20 +74,20 @@ structural overlap; they don't justify copying this exclusion rule blindly to an
 ## 3. IK when there isn't a closed form
 
 The UR arms keep their exact solver. `IKSolver(r)` chooses `NumericalIK` for this chain. Each descent evaluates
-chapter 02's geometric Jacobian, forms a task error $e$, and takes a damped least-squares step:
+chapter 02's geometric Jacobian, forms a task error $`e`$, and takes a damped least-squares step:
 
-$$
+```math
 \Delta q = J^T (J J^T + \lambda^2 I)^{-1} e.
-$$
+```
 
 Use a linear solve, rather than constructing the inverse. Near a singularity, a direction of the manipulability
-ellipse collapses: undamped inversion asks for a huge joint step. Positive $\lambda$ bounds that response. The
+ellipse collapses: undamped inversion asks for a huge joint step. Positive $`\lambda`$ bounds that response. The
 implementation also caps the step norm at 0.5 rad, clamps every iterate to position limits and checks FK before
 accepting a result (10 µm position, 0.1 mrad angle).
 
 A general pose has six freedoms; five joints can't choose all six independently. Here the task is **position plus
 the tool's approach axis**, its local z direction, leaving rotation about that axis free. The angular error is
-$z \times z_{goal}$; the angular Jacobian is projected with $I - z z^T$. This gives six stored rows but at most five
+$`z \times z_{goal}`$; the angular Jacobian is projected with $`I - z z^T`$. This gives six stored rows but at most five
 independent constraints. `NumericalIK.error` and `_rows` implement that task for the exercise. The final axis check
 uses the angle itself, since a cross product also vanishes for opposite axes.
 

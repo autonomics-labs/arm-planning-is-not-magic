@@ -37,11 +37,15 @@ Their job:
 
 An LP has the form:
 
-$$\text{minimize } c^T x$$
+```math
+\text{minimize } c^T x
+```
 
 subject to:
 
-$$A x \le b$$
+```math
+A x \le b
+```
 
 Key properties:
 
@@ -74,9 +78,9 @@ Why it matters:
 
 ### TOPP-RA
 
-* Each gridpoint induces linear constraints on $(u, x) = (\ddot s, \dot s^2)$
-* Backward pass: two LPs per gridpoint, the highest and lowest controllable $\dot s^2$
-* Forward pass: one LP per gridpoint, the largest allowed $\ddot s$
+* Each gridpoint induces linear constraints on $`(u, x) = (\ddot s, \dot s^2)`$
+* Backward pass: two LPs per gridpoint, the highest and lowest controllable $`\dot s^2`$
+* Forward pass: one LP per gridpoint, the largest allowed $`\ddot s`$
 * Seidel solves each one exactly (Pham & Pham 2018)
 * Seidel is not a planner: it never decides where the arm goes, only how fast it may move along a given path.
 * Together, the two passes turn those exact answers into a time-optimal timing that respects the limits at every
@@ -170,7 +174,7 @@ LPs it solves and whether the limit will hold. Then try Exercise 1 below against
 
 2. **Seidel vs simplex.** Seidel's algorithm has expected O(d! · m) time in d dimensions with m constraints, while the simplex method has worst-case exponential time but good average-case performance. For d=2 (the TOPP-RA case) and m=12 constraints (6 joints × upper/lower acceleration bounds), compute the expected operation count for Seidel. Why is this preferable to a general-purpose LP solver even if the general solver has better asymptotic complexity for large problems?
 
-3. **Three LPs per stage.** Each TOPP-RA stage solves three LPs: two in the backward pass, one in the forward pass. Using $x = \dot s^2$ and $u = \ddot s$, write their objectives. Which ones decide the controllable set, and which one decides the motion? Why is it safe for the forward pass to be greedy?
+3. **Three LPs per stage.** Each TOPP-RA stage solves three LPs: two in the backward pass, one in the forward pass. Using $`x = \dot s^2`$ and $`u = \ddot s`$, write their objectives. Which ones decide the controllable set, and which one decides the motion? Why is it safe for the forward pass to be greedy?
 
 ## Further reading
 

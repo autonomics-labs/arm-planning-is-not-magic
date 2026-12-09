@@ -21,12 +21,14 @@ Sampling-based planners (RRT, PRM, etc., chapter 05), even after smoothing (chap
 
 Formally, this is a **path**:
 
-$$q(s), \quad s \in [0, 1]$$
+```math
+q(s), \quad s \in [0, 1]
+```
 
 Where:
 
-* $s$ is a *path parameter*
-* $s$ is **not time**
+* $`s`$ is a *path parameter*
+* $`s`$ is **not time**
 
 > This distinction is everything.
 
@@ -68,7 +70,9 @@ The planner’s job ends here.
 
 A **trajectory** is:
 
-$$q(t), \quad t \in [0, T]$$
+```math
+q(t), \quad t \in [0, T]
+```
 
 Where:
 
@@ -77,8 +81,8 @@ Where:
 
 A trajectory must satisfy:
 
-* Velocity limits: $|\dot{q}| \le \dot{q}_{max}$
-* Acceleration limits: $|\ddot{q}| \le \ddot{q}_{max}$
+* Velocity limits: $`|\dot{q}| \le \dot{q}_{max}`$
+* Acceleration limits: $`|\ddot{q}| \le \ddot{q}_{max}`$
 * Sometimes jerk limits
 
 > Trajectories are *physical*. Paths are *geometric*.
@@ -97,11 +101,15 @@ what a controller does with each of them.
 
 To go from path → trajectory, we introduce:
 
-$$s = s(t)$$
+```math
+s = s(t)
+```
 
 Then:
 
-$$q(t) = q(s(t))$$
+```math
+q(t) = q(s(t))
+```
 
 This is called **path parameterization**.
 
@@ -124,9 +132,9 @@ A common intuition:
 
 This works, but it wastes time:
 
-* Each joint moves at $q'_i(s)\,\dot{s}$: one shared $\dot{s}$, so the joint with the largest $q'_i$ hits its limit first, and which joint that is changes along the path.
-* Acceleration also depends on the path's curvature: $\ddot{q} = q''(s)\,\dot{s}^2 + q'(s)\,\ddot{s}$.
-* Slowing the whole motion down uniformly does make it feasible: stretching time by a factor $k$ divides velocities by $k$ and accelerations by $k^2$. But one global factor, set by the hardest point of the path, wastes time everywhere else (Lynch & Park, *Modern Robotics*, chapter 9).
+* Each joint moves at $`q'_i(s)\,\dot{s}`$: one shared $`\dot{s}`$, so the joint with the largest $`q'_i`$ hits its limit first, and which joint that is changes along the path.
+* Acceleration also depends on the path's curvature: $`\ddot{q} = q''(s)\,\dot{s}^2 + q'(s)\,\ddot{s}`$.
+* Slowing the whole motion down uniformly does make it feasible: stretching time by a factor $`k`$ divides velocities by $`k`$ and accelerations by $`k^2`$. But one global factor, set by the hardest point of the path, wastes time everywhere else (Lynch & Park, *Modern Robotics*, chapter 9).
 
 ### The exception
 
@@ -162,15 +170,19 @@ The opposite mistake is just as real: a time parameterizer that treats every way
 
 ## 7. Path Derivatives and Constraints
 
-Given a path $q(s)$:
+Given a path $`q(s)`$:
 
-$$\dot{q} = q'(s) \cdot \dot{s}$$
+```math
+\dot{q} = q'(s) \cdot \dot{s}
+```
 
-$$\ddot{q} = q''(s) \cdot \dot{s}^2 + q'(s) \cdot \ddot{s}$$
+```math
+\ddot{q} = q''(s) \cdot \dot{s}^2 + q'(s) \cdot \ddot{s}
+```
 
-Joint limits impose constraints on $\dot{s}$ and $\ddot{s}$.
+Joint limits impose constraints on $`\dot{s}`$ and $`\ddot{s}`$.
 
-This turns timing into a problem with a single degree of freedom, $s$, solved in the $(s, \dot{s})$ phase plane: the subject of [chapter 08](08_toppra.md).
+This turns timing into a problem with a single degree of freedom, $`s`$, solved in the $`(s, \dot{s})`$ phase plane: the subject of [chapter 08](08_toppra.md).
 
 ---
 
@@ -183,7 +195,7 @@ Given:
 
 Find:
 
-> The fastest valid $s(t)$
+> The fastest valid $`s(t)`$
 
 This is the **TOPP problem**.
 

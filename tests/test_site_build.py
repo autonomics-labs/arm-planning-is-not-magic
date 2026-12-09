@@ -57,6 +57,51 @@ def test_display_math_is_not_a_list():
     assert normalize(text) == text
 
 
+# --- maths: written the way GitHub leaves alone, turned back into what the site renders ----------------------------
+def test_github_math_becomes_the_dollars_arithmatex_renders():
+    text = ("Turn $`q_1`$ by $`\\pi`$, not `$`HOME`:\n\n```math\nT = \\begin{bmatrix} R & p \\\\ 0 & 1 \\end{bmatrix}\n```\n"
+            "\n```python\nx = '$`y`$'\n```\n\n- item\n\n    ```math\n    \\|v\\|\n    ```")
+    assert prep._github_math(text) == (
+        "Turn $q_1$ by $\\pi$, not `$`HOME`:\n\n$$\nT = \\begin{bmatrix} R & p \\\\ 0 & 1 \\end{bmatrix}\n$$\n"
+        "\n```python\nx = '$`y`$'\n```\n\n- item\n\n    $$\n    \\|v\\|\n    $$")
+
+
+def _math_outside_githubs_forms(text: str) -> list:
+    """Formulas GitHub's Markdown would get to first: $$ ... $$ and $...$ outside code (arithmatex's inline rule)."""
+    found, fence = [], None
+    for number, line in enumerate(text.split("\n"), 1):
+        match = prep._FENCE.match(line)
+        if fence:
+            fence = None if match and match.group(2).startswith(fence) and not match.group(3).strip() else fence
+            continue
+        if match:
+            fence = match.group(2)
+            continue
+        prose = re.sub(r"(`+).+?\1", "", prep._CODE_MATH.sub("", line))
+        if "$$" in prose or re.search(r"(?<!\\)\$(?!\s)(?:\\.|[^\\$])+?(?<!\s)\$", prose):
+            found.append(f"{number}: {line.strip()[:80]}")
+    return found
+
+
+def test_the_chapters_write_their_maths_the_way_github_renders_it():
+    """In $$ ... $$ and $...$, GitHub's Markdown runs before its maths renderer: it eats the backslash of \\, \\; \\|
+    \\{ \\} and \\\\ (a matrix loses its rows), and pairs of _ or * become italics. A ```math fence and $`...`$ reach the
+    renderer as written, and the GitHub app, which renders no maths, shows them as code instead of mangling them.
+    Two more things GitHub gets wrong, seen on github.com: a \\\\ at the end of a line inside a ```math fence gains a
+    third backslash (start the next row with \\\\ instead), and a fence inside a list item that has inline maths shows
+    as code (so display maths stays at the top level). GitHub refuses \\operatorname, which KaTeX accepts."""
+    problems = []
+    root = TOOLS.parent
+    for page in sorted(root.glob("docs/*.md")) + [root / "README.md", root / "exercises" / "README.md"]:
+        text = page.read_text(encoding="utf-8")
+        problems += [f"{page.name}:{where} (write $`...`$ or a ```math fence)" for where in _math_outside_githubs_forms(text)]
+        fences = re.findall(r"^( *)```math\n(.*?)^ *```$", text, flags=re.M | re.S)
+        problems += [f"{page.name}: an indented ```math fence" for indent, _ in fences if indent]
+        problems += [f"{page.name}: a ```math line ends in \\\\" for _, tex in fences if re.search(r"\\\\$", tex, re.M)]
+        problems += [f"{page.name}: \\operatorname" for _ in re.findall(r"\\operatorname\b", text)]
+    assert not problems, "\n".join(problems)
+
+
 def test_an_ordered_list_not_starting_at_1_does_not_interrupt_a_paragraph():
     text = "The robot moved\n2. that is, twice."
     assert normalize(text) == text

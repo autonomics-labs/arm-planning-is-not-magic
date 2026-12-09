@@ -15,14 +15,14 @@
 
 Given:
 
-* A geometric path $q(s)$, $s \in [0, L]$. In this repo $s$ is the distance travelled along the path, in radians of
-  joint motion, so $L$ is the path length.
-* Joint velocity limits $|\dot q_i| \le \dot q_{i,\max}$.
-* Joint acceleration limits $|\ddot q_i| \le \ddot q_{i,\max}$.
+* A geometric path $`q(s)`$, $`s \in [0, L]`$. In this repo $`s`$ is the distance travelled along the path, in radians of
+  joint motion, so $`L`$ is the path length.
+* Joint velocity limits $`|\dot q_i| \le \dot q_{i,\max}`$.
+* Joint acceleration limits $`|\ddot q_i| \le \ddot q_{i,\max}`$.
 
 Find:
 
-> The **fastest** timing law $s(t)$ along this path such that all constraints are respected.
+> The **fastest** timing law $`s(t)`$ along this path such that all constraints are respected.
 
 The geometry is fixed.
 Only **time** is optimized.
@@ -33,11 +33,15 @@ Only **time** is optimized.
 
 Recall:
 
-$$\dot q = q'(s)\,\dot s$$
+```math
+\dot q = q'(s)\,\dot s
+```
 
-$$\ddot q = q''(s)\,\dot s^2 + q'(s)\,\ddot s$$
+```math
+\ddot q = q''(s)\,\dot s^2 + q'(s)\,\ddot s
+```
 
-Joint limits translate into constraints on the path speed $\dot s$ and the path acceleration $\ddot s$.
+Joint limits translate into constraints on the path speed $`\dot s`$ and the path acceleration $`\ddot s`$.
 
 This is the key reduction:
 
@@ -49,11 +53,15 @@ This is the key reduction:
 
 From the velocity limits:
 
-$$|q_i'(s)|\,\dot s \le \dot q_{i,\max}$$
+```math
+|q_i'(s)|\,\dot s \le \dot q_{i,\max}
+```
 
 This yields:
 
-$$\dot s \le \dot s_{\text{max}}(s)$$
+```math
+\dot s \le \dot s_{\text{max}}(s)
+```
 
 This defines a **velocity limit curve** along the path.
 
@@ -65,15 +73,17 @@ No timing may exceed it.
 
 Acceleration limits impose:
 
-$$\ddot s_{\text{min}}(s, \dot s) \le \ddot s \le \ddot s_{\text{max}}(s, \dot s)$$
+```math
+\ddot s_{\text{min}}(s, \dot s) \le \ddot s \le \ddot s_{\text{max}}(s, \dot s)
+```
 
 These bounds depend on:
 
-* Path curvature (the $q''(s)\,\dot s^2$ term)
+* Path curvature (the $`q''(s)\,\dot s^2`$ term)
 * Current speed
 
-Above some speed the interval $[\ddot s_{\text{min}}, \ddot s_{\text{max}}]$ is empty: the curvature term alone already exceeds
-an acceleration limit. That speed, over all $s$, is the **maximum velocity curve** (Bobrow et al. 1985; Shin & McKay
+Above some speed the interval $`[\ddot s_{\text{min}}, \ddot s_{\text{max}}]`$ is empty: the curvature term alone already exceeds
+an acceleration limit. That speed, over all $`s`$, is the **maximum velocity curve** (Bobrow et al. 1985; Shin & McKay
 1985). On a bend it is lower than the velocity limit curve of section 3, and it is usually the **active limit**: the one the motion actually reaches.
 
 This makes naive forward integration unsafe.
@@ -112,7 +122,7 @@ It does not compute forward reachable sets and intersect them: one backward pass
 
 ## 7. Discretization Along the Path
 
-The path is discretized into stages $s_0, s_1, \dots, s_N$.
+The path is discretized into stages $`s_0, s_1, \dots, s_N`$.
 
 At each stage, TOPP-RA computes:
 
@@ -124,12 +134,14 @@ The limits are imposed **at these gridpoints only**. Section 12 shows what that 
 
 ## 8. Why This Becomes Linear Programming
 
-The joint acceleration $q''(s)\,\dot s^2 + q'(s)\,\ddot s$ is not linear in $(\dot s, \ddot s)$. TOPP-RA's trick is to
-change variables: with $x = \dot s^2$ and $u = \ddot s$, the joint acceleration $q''(s)\,x + q'(s)\,u$ is **linear** in
-$(u, x)$, and so is the step from one gridpoint to the next, $x_{i+1} = x_i + 2\,\Delta s\,u_i$. Every stage becomes a
+The joint acceleration $`q''(s)\,\dot s^2 + q'(s)\,\ddot s`$ is not linear in $`(\dot s, \ddot s)`$. TOPP-RA's trick is to
+change variables: with $`x = \dot s^2`$ and $`u = \ddot s`$, the joint acceleration $`q''(s)\,x + q'(s)\,u`$ is **linear** in
+$`(u, x)`$, and so is the step from one gridpoint to the next, $`x_{i+1} = x_i + 2\,\Delta s\,u_i`$. Every stage becomes a
 linear program in just two variables:
 
-$$a_k\,u + b_k\,x \le c_k$$
+```math
+a_k\,u + b_k\,x \le c_k
+```
 
 This yields:
 
@@ -142,13 +154,13 @@ This is where **Seidel’s LP solver** fits ([appendix A2](A2_seidel_and_linear_
 
 ## 9. Algorithm Outline (High Level)
 
-1. Discretize the path into gridpoints $s_0 \dots s_N$.
-2. At each gridpoint, write the joint limits as linear constraints on $(u, x)$.
+1. Discretize the path into gridpoints $`s_0 \dots s_N`$.
+2. At each gridpoint, write the joint limits as linear constraints on $`(u, x)`$.
 3. **Backward pass:** starting from the goal (ṡ = 0), compute the controllable set at every gridpoint: the path
    speeds from which the robot can still stop in time. Two LPs per stage (the highest and the lowest such speed).
 4. **Forward pass:** from the start, greedily take the largest acceleration that keeps the next state inside the next
    controllable set. One LP per stage.
-5. Integrate $\dot s(s)$ into $s(t)$.
+5. Integrate $`\dot s(s)`$ into $`s(t)`$.
 
 Result:
 
