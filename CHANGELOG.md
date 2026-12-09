@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-- **`round_corners=True` no longer leaves a path TOPP-RA can't time:** where two rounded corners met in the middle of the edge between them, the path could step 1e-16 rad from one to the next, and TOPP-RA refused it ("`x` must be strictly increasing"). They now meet at one point. The defaults are unchanged.
+- **`round_corners=True` no longer leaves a path TOPP-RA can't time:** where two rounded corners met in the middle of the edge between them, the path could step 1e-16 rad from one to the next, and TOPP-RA refused it ("`x` must be strictly increasing"). When it didn't refuse, the hair-width step bent its arc-length spline and slowed the arm: in the README's race with point shortcuts, 3 of the 8 rounded paths are now 5–14 % faster (RRT-Connect on seed 9: 4.65 → 3.99 s), so chapter 06's range is 9–21 %, not 2–21 %. They now meet at one point. The defaults are unchanged.
 
 
 ## [2.1.0] - 2026-12-08

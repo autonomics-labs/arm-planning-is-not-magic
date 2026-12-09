@@ -169,7 +169,7 @@ it rounds each corner on its own before giving up on the curve:
    obstacle, and that obstacle is inside the bend.
 3. The curve shrinks until one fits; a corner where none does stays sharp.
 
-On those 8 paths it cut the duration by 2–21 % (RRT\* on seed 2: 4.46 → 3.52 s). It is off by default too.
+On those 8 paths it cut the duration by 9–21 % (RRT\* on seed 2: 4.46 → 3.52 s). It is off by default too.
 
 ---
 
