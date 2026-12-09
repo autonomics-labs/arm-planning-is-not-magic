@@ -16,6 +16,7 @@ Run from the repo root:
     python tools/capture_readme_media.py              # everything -> docs/assets/
     python tools/capture_readme_media.py --only hero  # one item: hero, planners, terminal, controller
     python tools/capture_readme_media.py --hero-seeds 30   # no capture: the hero's race on seeds 1-30, summarized
+    python tools/capture_readme_media.py --social-preview  # only on purpose: rebuild the frozen social preview
 
 What it writes to docs/assets/:
 
@@ -24,8 +25,6 @@ What it writes to docs/assets/:
                                 plays last, at real speed (viser)
     hero.mp4                    the same animation as a video, which the docs site plays (needs ffmpeg)
     hero_still.png              one frame of it, labels included: the README's reduced-motion fallback
-    social-preview.png          the repo's link preview: its left half kept, the right half the hero's winner at the
-                                goal with its tool path
     start_here_viser.png        an unlabelled mid-motion frame from the hero
     planners_viser.png          demos/05_planners_3d.py: several planners' paths overlaid (viser)
     compare_planners.png        terminal output of `python demos/05_compare_planners.py`
@@ -33,6 +32,12 @@ What it writes to docs/assets/:
                                 planted in a temporary copy (your own exercise file is never touched), then
                                 with the reference solution
     tracking_controller.png     the error plot of `python demos/10_tracking_controller.py`
+
+docs/assets/social-preview.png, the repo's link preview, is frozen: nothing above rewrites it. GitHub keeps its own
+copy, uploaded by hand in the repo's Settings -> Social preview (there is no API), so a regenerated file would only
+drift from what GitHub shows. tests/test_social_preview.py pins its sha256. To change it on purpose, run
+--social-preview (its left half kept, the right half the hero's winner at the goal with its tool path), update the
+test's hash, and re-upload the file in Settings.
 
 The chapter 01 and chapter 05 images in the README reuse docs/figures/*.png, which tools/make_figures.py
 renders from the same code the notebooks run.
@@ -403,7 +408,19 @@ def capture_hero(playwright):
                     str(OUT / "hero.mp4")], input=b"".join(image.tobytes() for image in images), check=True)
     print(f"hero: {len(images)} frames ({len(images) / GIF_FPS:.1f} s), "
           f"{(OUT / 'hero.gif').stat().st_size / 1e6:.2f} MB")
+
+
+SOCIAL_REMINDER = "remember to re-upload in Settings -> Social preview"
+
+
+def rebuild_social_preview(playwright):
+    """Opt-in only (--social-preview): redraw the frozen link preview from the hero's current winner. GitHub doesn't
+    read the file; it shows the copy uploaded in Settings, so the new file must be uploaded there by hand."""
+    demo = load_demo("00_start_here")
+    robot, runs = plan_hero(demo)
     capture_social(playwright, robot, demo, runs[-1])
+    print(f"social preview: {(OUT / 'social-preview.png').relative_to(REPO)} rewritten; update the sha256 in "
+          f"tests/test_social_preview.py, and {SOCIAL_REMINDER}.")
 
 
 def capture_social(playwright, robot, demo, run):
@@ -624,9 +641,19 @@ def main():
     parser.add_argument("--only", choices=["hero", "planners", "terminal", "controller"])
     parser.add_argument("--hero-seeds", type=int, metavar="N",
                         help="capture nothing: race the hero's planners on seeds 1..N and print who is fastest")
+    parser.add_argument("--social-preview", action="store_true",
+                        help="only this: rebuild the frozen docs/assets/social-preview.png (then re-upload it in "
+                             "Settings -> Social preview)")
     args = parser.parse_args()
     if args.hero_seeds:
         hero_seeds(load_demo("00_start_here"), range(1, args.hero_seeds + 1))
+        return
+    if args.social_preview:
+        if args.only:
+            parser.error("--social-preview rebuilds only the social preview; run --only separately")
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as playwright:
+            rebuild_social_preview(playwright)
         return
     OUT.mkdir(parents=True, exist_ok=True)
 
