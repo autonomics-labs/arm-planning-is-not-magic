@@ -156,12 +156,12 @@ Then, in a browser:
 ### The support window
 
 Classes plan a term around one release, so the newest minor release is supported for a term: **a class can pin
-`v2.1.x` and finish the term on it.**
-- **Only fixes ship as `v2.1.x`** (a `patch` release): wrong text or numbers, bugs, broken installs, security
+`v2.2.x` and finish the term on it.**
+- **Only fixes ship as `v2.2.x`** (a `patch` release): wrong text or numbers, bugs, broken installs, security
   fixes.
 - **A patch never changes what a class is graded on:** no check's inputs, no exercise's expected answer, no
   challenge's par and no chapter's order.
-- **New material waits for the next minor release** (2.2.0). From 2.0 on, a minor release keeps getting fixes for six
+- **New material waits for the next minor release** (2.3.0). From 2.0 on, a minor release keeps getting fixes for six
   months after the next one is released, so a term that starts on it can end on it.
 - **Batch the fixes.** Tag a patch when something is broken for learners, not after every merged PR. A class can't
   follow a release a day.
