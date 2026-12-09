@@ -15,6 +15,7 @@ export abstract class Widget extends BaseElement {
   private stopTheme: () => void = () => {};
   private stopTapToEdit: () => void = () => {};
   private frameId: number | null = null;
+  private frameDraw: (() => void) | null = null;
 
   /** Read the data-* attributes, recompute and redraw: on connect and on each attribute change while connected. */
   protected abstract refresh(): void;
@@ -27,6 +28,10 @@ export abstract class Widget extends BaseElement {
     this.stopTheme = followPageScheme(this, () => this.themeChanged());
     this.stopTapToEdit = tapToEdit(this.root);  // touch screens: tap a plot to drag on it, tap elsewhere to scroll
     this.refresh();
+    // Draw the first frame now, not on the next animation frame: the browser may paint the widget in between, and a
+    // readout or slider value filled one frame late then pushed down whatever sits under it (on a phone, the second
+    // plot: a layout shift of 0.19 on Linux Chromium, #158).
+    this.drawPendingFrame();
   }
 
   disconnectedCallback(): void {
@@ -35,6 +40,7 @@ export abstract class Widget extends BaseElement {
     this.stop();     // first: stopping may redraw once (a paused player), and that frame is cancelled just below
     if (this.frameId !== null) cancelAnimationFrame(this.frameId);
     this.frameId = null;
+    this.frameDraw = null;
   }
 
   attributeChangedCallback(): void {
@@ -56,10 +62,18 @@ export abstract class Widget extends BaseElement {
   /** Run `draw` on the next animation frame. Requests made before it runs share that frame. */
   protected requestFrame(draw: () => void): void {
     if (this.frameId !== null || typeof requestAnimationFrame === "undefined") return;
-    this.frameId = requestAnimationFrame(() => {
-      this.frameId = null;
-      draw();
-    });
+    this.frameDraw = draw;
+    this.frameId = requestAnimationFrame(() => this.drawPendingFrame());
+  }
+
+  /** Run the pending frame's draw now (if any), and cancel its animation frame. */
+  private drawPendingFrame(): void {
+    if (this.frameId === null) return;
+    cancelAnimationFrame(this.frameId);
+    const draw = this.frameDraw;
+    this.frameId = null;
+    this.frameDraw = null;
+    draw?.();
   }
 }
 
