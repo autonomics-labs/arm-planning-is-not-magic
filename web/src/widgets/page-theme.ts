@@ -314,6 +314,21 @@ export const WIDGET_CSS = `
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
   }
+  /* Once the two plots stack (the widget is narrower than 2 × 260 px plus gap, padding and border, as on a phone):
+     the first plot, then the sliders and the readout, then the second plot, as in plotCardCss below. In page order
+     the second plot and the keyboard hint came in between, 800 px apart on a 390 px screen (#158). Visual order
+     only. A container query, not a media query: side by side, the plots keep page order at any screen width. */
+  :host { container-type: inline-size; }
+  @container (max-width: 565px) {
+    .card { display: flex; flex-direction: column; }
+    .panels { display: contents; }
+    .panel:first-child { order: 1; }
+    .controls { order: 2; }
+    .readout { order: 3; }
+    .panel:not(:first-child) { order: 4; margin-top: 12px; }
+    .hint { order: 5; }
+    .prompt { order: 6; }
+  }
 `;
 
 /**
@@ -425,8 +440,12 @@ export class Announcer {
   }
 }
 
-/** Shared card, grid, legend, range-control, readout, prompt and phone-order CSS for multi-plot widgets. */
-export function plotCardCss(primaryPanel: string, canvasHeight: number): string {
+/**
+ * Shared card, grid, legend, range-control, readout, prompt and phone-order CSS for multi-plot widgets.
+ * `readoutFirst`: on phones, the readout goes between the primary plot and the controls, for a widget whose
+ * controls are too tall to fit on one phone screen together with the plot and the readout (#158).
+ */
+export function plotCardCss(primaryPanel: string, canvasHeight: number, readoutFirst = false): string {
   return `
   .card { background: var(--w-bg); border: 1px solid var(--w-border); border-radius: 10px; padding: 14px 16px; }
   .title { font-weight: 700; font-size: 0.98rem; margin-bottom: 10px; }
@@ -452,8 +471,8 @@ export function plotCardCss(primaryPanel: string, canvasHeight: number): string 
     .panels { display: contents; }
     .title { order: 0; }
     .panel.${primaryPanel} { order: 1; }
-    .controls { order: 2; }
-    .readout { order: 3; }
+    .controls { order: ${readoutFirst ? 3 : 2}; }
+    .readout { order: ${readoutFirst ? 2 : 3}; }
     .panel { order: 4; margin-top: 10px; }
     .prompt { order: 5; }
   }

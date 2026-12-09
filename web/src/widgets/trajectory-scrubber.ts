@@ -52,7 +52,7 @@ const STYLES = `
   ${WIDGET_PALETTE}
   :host { --ts-other: #7f8ea3; --ts-wp: #475569; }   /* >= 3:1 on --w-surface (WCAG 1.4.11): the track and curves */
   :host([data-dark]) { --ts-other: #64748b; --ts-wp: #94a3b8; }
-  ${plotCardCss("timing", 210)}
+  ${plotCardCss("timing", 210, true)}
   .choices { display: flex; flex-wrap: wrap; gap: 6px; }
   .group-label { font-size: 0.85rem; margin-bottom: 4px; }
   button { font: inherit; font-size: 0.85rem; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--w-border);

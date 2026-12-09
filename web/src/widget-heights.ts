@@ -2,11 +2,11 @@
 // Each widget's height (px) once it is live, at these screen widths (px); web/src/loader.ts reserves it.
 export const WIDTHS = [320, 375, 412, 600, 768, 1024, 1280];
 export const HEIGHTS: Record<string, number[]> = {
-  "cspace-twin chapter01": [1810, 1745, 1659, 992, 916, 880, 993],
-  "edge-tunnel": [1872, 1899, 1892, 1106, 1045, 1052, 1021],
-  "edge-tunnel chapter04": [1872, 1899, 1892, 1106, 1045, 1052, 1021],
+  "cspace-twin chapter01": [1798, 1745, 1659, 992, 916, 880, 993],
+  "edge-tunnel": [1860, 1899, 1892, 1106, 1045, 1052, 1021],
+  "edge-tunnel chapter04": [1860, 1899, 1892, 1106, 1045, 1052, 1021],
   "jacobian-ellipse": [1585, 1488, 1373, 1152, 748, 748, 780],
-  "path-smoothing chapter06": [2089, 1970, 1940, 1156, 1141, 1120, 1151],
+  "path-smoothing chapter06": [2077, 1970, 1940, 1156, 1141, 1120, 1151],
   "planner-stepper chapter05": [1531, 1490, 1478, 1553, 921, 897, 921],
   "ruckig-vs-toppra chapter09": [1786, 1576, 1471, 1172, 832, 832, 863],
   "toppra-phase-plane appendixA2": [1962, 1786, 1639, 1397, 1068, 1068, 1096],
