@@ -37,5 +37,10 @@ C_PATH = BLACK                  # the path a planner returns (the stepper's path
 C_RAW = GREY                    # the raw input, or a baseline
 C_LIMIT = BLACK                 # a limit or threshold line (dotted)
 
+# Text drawn in a colour (an axis label, a note beside its curve) needs 4.5:1 on white (WCAG 1.4.3). Vermillion (3.9:1)
+# and orange (2.3:1) fall short as text, so text in those roles takes the widgets' darker text shades.
+T_HIT = C_OBS_EDGE              # text for C_HIT: --w-hit-text, 6.0:1
+T_ALT = "#8A6100"               # text for C_ALT: the widgets' dark yellow (--je-limit, --rt-mid), 5.5:1
+
 SERIES = (BLUE, ORANGE, GREEN, VERMILLION, SKY, PURPLE, BLACK, GREY)   # several of a kind; yellow stays the goal's
 JOINTS = (BLUE, PURPLE, SKY)    # joints 0, 1, 2 side by side (with -, --, -.): 0 and 1 as the phase-plane widget

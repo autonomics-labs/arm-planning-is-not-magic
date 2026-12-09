@@ -31,6 +31,9 @@ def test_the_roles_have_the_widgets_colours():
     assert f'dot(scene.qStart, 7, "{palette.C_START.lower()}"' in stepper
     assert f'dot(scene.qGoal, 7, "{palette.C_GOAL.lower()}"' in stepper
 
+    assert palette.T_HIT == _light_var(widget_palette, "--w-hit-text")
+    assert palette.T_ALT == _light_var((WIDGETS / "ruckig-vs-toppra.ts").read_text(encoding="utf-8"), "--rt-mid")
+
     smoothing = (WIDGETS / "path-smoothing.ts").read_text(encoding="utf-8")
     assert palette.C_RAW == _light_var(smoothing, "--ps-raw")
     assert "rgba(213, 94, 0, 0.2824)" in smoothing and round(0.2824, 2) == palette.C_OBS_ALPHA

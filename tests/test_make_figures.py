@@ -152,3 +152,20 @@ def test_the_figures_draw_with_the_one_palette():
     body = source[source.index("def _seg_circle_grid"):]
     assert not re.findall(r'"#[0-9a-fA-F]{6}"', body), "a figure picks a colour outside the palette"
     assert "tab10" not in body and "fontsize=" not in body
+
+
+def test_every_figure_text_has_4_5_to_1_contrast_on_white():
+    """Coloured text (an axis label, a note beside its curve) must stay readable: _save() refuses a figure with text
+    under 4.5:1 (WCAG 1.4.3). Orange and vermillion fall short as text; the palette's T_* shades don't."""
+    from visualization import palette
+
+    mf = _load_make_figures()
+    fig, ax = mf.plt.subplots(figsize=(mf.FIG_W, 3))
+    ax.set_title("black is fine")
+    ax.text(0.1, 0.5, "dark orange", color=palette.T_ALT)
+    ax.text(0.5, 0.5, "dark vermillion", color=palette.T_HIT)
+    assert mf._low_contrast_text(fig) == []
+    ax.text(0.1, 0.2, "orange", color=palette.C_ALT)
+    ax.set_ylabel("vermillion", color=palette.C_HIT)
+    assert mf._low_contrast_text(fig) == ["'orange' (2.3:1)", "'vermillion' (3.9:1)"]
+    mf.plt.close(fig)

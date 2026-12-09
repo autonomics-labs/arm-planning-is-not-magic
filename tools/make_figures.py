@@ -63,6 +63,8 @@ from visualization.palette import (  # noqa: E402
     PURPLE,
     SERIES,
     SKY,
+    T_ALT,
+    T_HIT,
     VERMILLION,
 )
 
@@ -82,6 +84,7 @@ SAVEFIG_KW = {
 # figure is drawn about as wide as the column (7 in at 96 px per inch) with 9 pt text, and _save() checks it.
 SITE_CONTENT_PX = 688
 MIN_TEXT_PX = 12
+MIN_TEXT_CONTRAST = 4.5        # every text against the white figure (WCAG 1.4.3), coloured labels included
 FIG_W = 7.0                    # inches: one figure across the column
 
 # One palette for every figure, in the widgets' roles: visualization/palette.py (notebooks can import it too).
@@ -183,6 +186,23 @@ def _small_text(fig: plt.Figure, png_width: int) -> List[str]:
                    if t.get_visible() and t.get_text().strip() and t.get_fontsize() * px_per_pt < MIN_TEXT_PX - 1e-6})
 
 
+def _low_contrast_text(fig: plt.Figure) -> List[str]:
+    """Texts whose colour has under MIN_TEXT_CONTRAST:1 against the white figure (WCAG's relative luminance)."""
+    from matplotlib.colors import to_rgb
+    from matplotlib.text import Text
+
+    def luminance(color) -> float:
+        lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(color)]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    found = set()
+    for t in fig.findobj(Text):
+        ratio = 1.05 / (luminance(t.get_color()) + 0.05)
+        if t.get_visible() and t.get_text().strip() and ratio < MIN_TEXT_CONTRAST - 1e-9:
+            found.add(f"{t.get_text()[:40]!r} ({ratio:.1f}:1)")
+    return sorted(found)
+
+
 def _save(fig: plt.Figure, out_path: Path) -> None:
     from PIL import Image
 
@@ -190,7 +210,11 @@ def _save(fig: plt.Figure, out_path: Path) -> None:
     fig.savefig(out_path, **SAVEFIG_KW)
     with Image.open(out_path) as image:
         small = _small_text(fig, image.width)
+    faint = _low_contrast_text(fig)
     plt.close(fig)
+    if faint:
+        raise ValueError(f"{out_path.name}: text under {MIN_TEXT_CONTRAST}:1 on white (use the palette's T_* text "
+                         f"shades): {', '.join(faint[:5])}")
     if small:
         raise ValueError(f"{out_path.name}: text under {MIN_TEXT_PX} px at the site's {SITE_CONTENT_PX} px column "
                          f"(make the figure narrower, not the font bigger): {', '.join(small[:5])}")
@@ -344,8 +368,8 @@ def draw_02_fk_jacobian(out_path: Path) -> None:
     ax_v = ax_m.twinx()
     ax_v.plot(q5_vals, np.minimum(qdot_exact, 4.2), "--", color=C_HIT, lw=1.7, label=r"exact $J^{-1}\mathcal{V}$ (blows up) [right]")
     ax_v.plot(q5_vals, qdot_dls, "-", color=C_OK, lw=2.0, label=rf"DLS ($\lambda={lam}$) [right]")
-    ax_v.set_ylabel(r"Joint speed $\|\dot{q}\|_2$ [rad/s]", color=C_HIT)
-    ax_v.tick_params(axis="y", labelcolor=C_HIT)
+    ax_v.set_ylabel(r"Joint speed $\|\dot{q}\|_2$ [rad/s]", color=T_HIT)
+    ax_v.tick_params(axis="y", labelcolor=T_HIT)
     ax_v.set_ylim(0.0, 4.6)
     ax_v.set_title(r"At $q_5=0$: $w(q)\to 0$," + "\nand DLS keeps the speed bounded")
 
@@ -625,7 +649,7 @@ def draw_06_path_smoothing(out_path: Path) -> None:
         ax2.axvline(s_corner, color=C_ALT, lw=2.0)
         height = 0.97 if i == len(turn_short) - 1 else 0.62      # stacked: the labels are wider than the gaps
         ax2.annotate(f"kink: {angle:.0f}°", xy=(s_corner, top * height), xytext=(4, -2),
-                     textcoords="offset points", ha="left", va="top", color=C_ALT)
+                     textcoords="offset points", ha="left", va="top", color=T_ALT)
     ax2.set_ylim(0, top)
     ax2.set_xlabel("Arc length along the path [rad]")
     ax2.set_ylabel("Curvature [deg per rad travelled]")
@@ -810,7 +834,7 @@ def draw_09_ruckig_vs_toppra(out_path: Path) -> None:
             ax.axhline(-lim, color=C_LIMIT, ls=":", lw=1.0)
         if row == 3:
             ax.set_ylim(-j_max[0] * 1.6, j_max[0] * 1.6)
-            ax.text(1.2, j_max[0] * 1.55, "TOPP-RA's jerk spikes run far off this scale", color=C_ALT, va="top")
+            ax.text(1.2, j_max[0] * 1.55, "TOPP-RA's jerk spikes run far off this scale", color=T_ALT, va="top")
         ax.set_ylabel(ylab)
         ax.grid(alpha=0.25)
 
@@ -853,7 +877,7 @@ def draw_11_constrained_motion(out_path: Path) -> None:
     stopped_at = stop.fraction * 0.50
     ax_l.axvline(stopped_at, color=C_HIT, ls="--", lw=1.2)
     ax_l.annotate(f"cartesian_line stops\nhere ({stop.fraction:.0%}): the elbow\nstraightens, a singularity,\n"
-                  "and the joints race", xy=(stopped_at, 0.05), xytext=(0.02, 0.25), color=C_HIT,
+                  "and the joints race", xy=(stopped_at, 0.05), xytext=(0.02, 0.25), color=T_HIT,
                   arrowprops={"arrowstyle": "->", "color": C_HIT})
     ax_l.set_xlabel("Distance moved along the line [m]")
     ax_l.set_ylabel("Largest joint step per 5 mm [rad]")
