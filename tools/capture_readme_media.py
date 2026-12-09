@@ -533,7 +533,7 @@ def terminal_image(blocks, path, width_chars=None):
             color = "#7ee787"
         fig.text(0.02, 1 - (i + 1) / (len(lines) + 1), text, family="monospace", fontsize=10,
                  color=color, va="center")
-    # A few flat colours and anti-aliased text: 256 colours (median cut, no dithering, as the gallery thumbnails) look
+    # A few flat colours and anti-aliased text: 256 colours (median cut, no dithering) look
     # the same at half the bytes, which the home page's byte budget needs (tools/site_budget.py).
     from io import BytesIO
 
