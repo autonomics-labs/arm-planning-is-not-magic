@@ -287,8 +287,13 @@ def referee(segments, seed=PUBLIC_SEED):
         path = [q for i, q in enumerate(path) if i == 0 or np.abs(q - path[i - 1]).max() > 1e-9]
         if len(path) < 2:
             continue                                  # a grasp or a release: no motion
-        duration = ToppraTimeParameterizer(v, a).compute(path)[0][-1]
-        t, q = ToppraTimeParameterizer(v, a, n_samples=int(round(duration / demo10.DT)) + 1).compute(path)
+        # The curve TOPP-RA times is fitted near the checked path: check it too, or time the path itself.
+        def invalid(x, phase=phase):
+            return not valid(x, phase)
+
+        duration = ToppraTimeParameterizer(v, a, collision_check=invalid).compute(path)[0][-1]
+        t, q = ToppraTimeParameterizer(v, a, n_samples=int(round(duration / demo10.DT)) + 1,
+                                       collision_check=invalid).compute(path)
         actual = demo10.simulate(*demo10.what_the_controller_receives(t, q, 0.0, 0.0), feedforward=True,
                                  model_error=0.1)
         every = max(1, len(actual) // TRACKED_SAMPLES)

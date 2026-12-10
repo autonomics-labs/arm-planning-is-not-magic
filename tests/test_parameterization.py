@@ -443,3 +443,55 @@ def test_doc06_timing_example_prints_what_the_doc_says():
     for doc_line, run_line in zip(expected.splitlines(), out.getvalue().splitlines(), strict=True):
         assert doc_line.split()[0] == run_line.split()[0]
         assert float(run_line.split()[1]) == pytest.approx(float(doc_line.split()[1]), rel=0.02)
+
+
+# --- the opt-in check of the curve smooth mode times ------------------------------------------------------------------
+_CORNER = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]])
+
+
+def _distances_to_polyline(points, polyline):
+    """Each point's distance to the nearest segment of the polyline."""
+    best = np.full(len(points), np.inf)
+    for a, b in zip(polyline, polyline[1:]):
+        u = np.clip(((points - a) @ (b - a)) / ((b - a) @ (b - a)), 0.0, 1.0)
+        best = np.minimum(best, np.linalg.norm(points - (a + u[:, None] * (b - a)), axis=1))
+    return best
+
+
+def _disc_on_the_curve_off_the_polyline():
+    """A disc where the fitted curve cuts the corner, clear of the polyline: the curve hits it, the path doesn't."""
+    from parameterization import toppra_parameterization as tp
+
+    curve = tp._spline_near_polyline(_CORNER, 0.01)
+    on_curve = curve(np.linspace(0.0, curve.path_interval[1], 2001))
+    off = _distances_to_polyline(on_curve, _CORNER)
+    i = int(np.argmax(off))
+    center, radius = on_curve[i], off[i] / 2
+    return (lambda q: bool(np.linalg.norm(np.asarray(q) - center) < radius)), radius
+
+
+def test_a_curve_that_clips_falls_back_to_the_checked_polyline():
+    hits, radius = _disc_on_the_curve_off_the_polyline()
+    assert radius > 1e-3 and not any(hits(q) for q in np.linspace(_CORNER[0], _CORNER[1], 400)) \
+        and not any(hits(q) for q in np.linspace(_CORNER[1], _CORNER[2], 400))      # the path itself is clear
+    # The disc is ~0.004 rad across (the curve stays within 0.01 rad of the path), so check finely enough to see it.
+    checked = ToppraTimeParameterizer(np.ones(2), np.ones(2), collision_check=hits, check_step=0.001)
+    t, q = checked.compute(_CORNER)
+    assert checked.used_fallback
+    t_stop, q_stop = ToppraTimeParameterizer(np.ones(2), np.ones(2), mode="stop_at_waypoints").compute(_CORNER)
+    np.testing.assert_array_equal(t, t_stop)
+    np.testing.assert_array_equal(q, q_stop)
+    assert not any(hits(x) for x in q)
+
+
+def test_a_clear_curve_is_timed_exactly_as_without_the_check():
+    plain_t, plain_q = ToppraTimeParameterizer(np.ones(2), np.ones(2)).compute(_CORNER)
+    checked = ToppraTimeParameterizer(np.ones(2), np.ones(2), collision_check=lambda q: False)
+    t, q = checked.compute(_CORNER)
+    assert not checked.used_fallback
+    assert t.tobytes() == plain_t.tobytes() and q.tobytes() == plain_q.tobytes()
+
+
+def test_check_step_must_be_positive():
+    with pytest.raises(ValueError, match="check_step"):
+        ToppraTimeParameterizer(np.ones(2), np.ones(2), check_step=0.0)

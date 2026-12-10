@@ -54,10 +54,19 @@ class JointStateSpace:
     # ------------------------------------------------------------------
 
     def within_limits(self, q: np.ndarray) -> bool:
-        """Check joint limits only (no collision)."""
+        """Check joint limits only (no collision). ``q`` must hold one value per joint.
+
+        Raises:
+            ValueError: if ``q`` isn't a sequence of ``dim`` values. (It used to fall back to NumPy broadcasting, so a
+                single value, ``[0.0]``, was compared with every joint's limits and passed.)
+        """
         vals = q.tolist() if isinstance(q, np.ndarray) else q
-        if len(vals) != self.dim:
-            return bool(np.all(q >= self.lower) and np.all(q <= self.upper))
+        try:
+            n = len(vals)
+        except TypeError:
+            n = None
+        if n != self.dim:
+            raise ValueError(f"within_limits needs {self.dim} joint values (one per joint), got {np.shape(q) or 'a scalar'}")
         for v, lo, hi in zip(vals, self._lower_t, self._upper_t):
             if not (lo <= v <= hi):
                 return False

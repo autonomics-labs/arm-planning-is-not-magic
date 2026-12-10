@@ -102,6 +102,17 @@ def test_within_limits_violation(space):
     assert space.within_limits(q_bad) is False
 
 
+@pytest.mark.parametrize("q", [[0.0], np.array([0.0]), 0.0, np.float64(0.0), np.zeros(5), np.zeros(7), [0.0] * 5])
+def test_within_limits_needs_one_value_per_joint(space, q):
+    """A scalar, or the wrong number of values, is an error, not a broadcast: [0.0] used to be broadcast against all six limits, and pass."""
+    with pytest.raises(ValueError, match="6 joint values"):
+        space.within_limits(q)
+
+
+def test_within_limits_takes_a_list_or_a_tuple_too(space):
+    assert space.within_limits([0.0] * 6) is True and space.within_limits((100.0,) + (0.0,) * 5) is False
+
+
 def test_is_valid_no_collision(space):
     """With NullCollisionManager, the zero config is fully valid.
 

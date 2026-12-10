@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 
+## [2.2.2] - 2026-12-09
+
+- **Three small fixes:** `rrt_star`'s docstring no longer calls it asymptotically optimal: it uses RRT*'s best-parent choice and rewiring, but with at most 5 neighbours and 50 iterations of refinement it isn't (chapter 05's "How far from optimal?" box). `ToppraTimeParameterizer` can check the curve smooth mode times (`collision_check`, opt-in): that spline is fitted within 0.01 rad of the collision-checked path, not on it, so if it clips anything the path is timed stopping at each waypoint instead (`used_fallback` says so). Demo 00 and the capstone's referee use it; on demo 00's seeds and the challenge and capstone pars the output is byte-identical. `JointStateSpace.within_limits` raises a `ValueError` for the wrong number of values, where a single `[0.0]` was broadcast against every joint's limits and passed.
+
+
 ## [2.2.1] - 2026-12-09
 
 The browser notebooks and the demos stop printing false alarms, macOS runner shortages stop marking master red, and the social preview no longer changes with the README animation. Nothing a class is graded on changed.
