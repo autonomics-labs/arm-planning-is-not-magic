@@ -7,4 +7,4 @@ matplotlib>=3.10.0
 scipy>=1.15.3
 
 # OMPL ships pip wheels for Linux and macOS 15+ (Python 3.10-3.13). Windows: use WSL2 or Docker.
-ompl>=2.0.1; python_version < "3.14"
+ompl>=2.0.3; python_version < "3.14"
