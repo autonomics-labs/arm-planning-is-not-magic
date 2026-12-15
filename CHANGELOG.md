@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Refreshed video list:** all 13 companion videos were re-voiced (ElevenLabs, stock voice Bill); the course's copy of the videos list (`tools/videos.json`) follows the videos site.
+
 
 ## [2.2.2] - 2026-12-09
 
