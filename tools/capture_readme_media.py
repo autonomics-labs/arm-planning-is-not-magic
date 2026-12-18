@@ -246,7 +246,7 @@ def hero_seeds(demo, seeds):
 
     robot, space = _hero_problem(demo)
     print(f"Demo 00's problem, as the hero runs it: {hero_settings(space)}.")
-    print("Table cells show TOPP-RA motion time [s] (with wall-clock planning time in parentheses):")
+    print("Table cells show TOPP-RA execution time [s] (with wall-clock planning time in parentheses):")
     print(f"{'seed':>4}  " + "  ".join(f"{name:>19}" for name in HERO_PLANNERS) + "  shortest motion")
     shortest = {name: 0 for name in HERO_PLANNERS}
     durations = {name: [] for name in HERO_PLANNERS}
@@ -272,7 +272,7 @@ def hero_seeds(demo, seeds):
     print(f"Over {len(seeds)} seeds:")
     for name in HERO_PLANNERS:
         print(f"  {name:12s} shortest motion on {shortest[name]:2d}; "
-              f"median motion {statistics.median(durations[name]):.2f} s, "
+              f"median execution {statistics.median(durations[name]):.2f} s, "
               f"median plan {_fmt_plan_time(statistics.median(plan_times[name]))}"
               + (f"; no path on {failed[name]}" if failed[name] else ""))
 
@@ -311,8 +311,8 @@ def _card(draw, box, outline=(203, 213, 225)):
 def _hero_overlay(image, runs, shown, active, winner=False):
     """Labels drawn onto one GIF frame (dark text on white cards: legible in GitHub's light and dark themes).
 
-    Bottom left: the planner now playing, its planning time, motion time, path length and playback speed.
-    Top right: the scoreboard so far (`shown` planners), ordered by motion time, with the winner marked once
+    Bottom left: the planner now playing, its planning time, execution time, path length and playback speed.
+    Top right: the scoreboard so far (`shown` planners), ordered by execution time, with the winner marked once
     `winner` is True."""
     import math
 
@@ -325,7 +325,7 @@ def _hero_overlay(image, runs, shown, active, winner=False):
         run = runs[active]
         title = f"{run['name']}: shortest motion on seed {HERO_SEED}" if winner else run["name"]
         speed = "played at real speed" if winner else f"played at {PREVIEW_SPEED}× speed"
-        numbers = f"planned in {_fmt_plan_time(run['plan_time'])} · moves in {run['duration']:.2f} s · {run['length']:.2f} rad"
+        numbers = f"planning {_fmt_plan_time(run['plan_time'])} · execution {run['duration']:.2f} s · {run['length']:.2f} rad"
         width = math.ceil(26 + max(draw.textlength(title, font=big), draw.textlength(numbers, font=mid)) + 14)
         top = image.height - 96
         _card(draw, (12, top, 12 + width, top + 84), outline=run["color"] if winner else (203, 213, 225))
@@ -341,25 +341,25 @@ def _hero_overlay(image, runs, shown, active, winner=False):
         norm_row = _hero_font(14, bold=False)
         right, top, row_h = image.width - 12, 12, 24
         name_w = math.ceil(max(draw.textlength(r["name"] + "  ✓", font=bold_row) for r in runs)) + 12
-        plan_lbl_w = math.ceil(draw.textlength("planned in ", font=bold_row))
+        plan_lbl_w = math.ceil(draw.textlength("planning ", font=bold_row))
         plan_val_w = math.ceil(max(draw.textlength(_fmt_plan_time(r["plan_time"]), font=bold_row) for r in runs))
-        move_lbl_w = math.ceil(draw.textlength("moves in ", font=bold_row))
-        move_val_w = math.ceil(max(draw.textlength(f"{r['duration']:.2f} s", font=bold_row) for r in runs))
+        exec_lbl_w = math.ceil(draw.textlength("execution ", font=bold_row))
+        exec_val_w = math.ceil(max(draw.textlength(f"{r['duration']:.2f} s", font=bold_row) for r in runs))
         len_val_w = math.ceil(max(draw.textlength(f"{r['length']:.2f} rad", font=bold_row) for r in runs))
         dot_w = math.ceil(draw.textlength("·", font=bold_row))
         gap = 7
         sep_span = gap + dot_w + gap
-        num_w = plan_lbl_w + plan_val_w + sep_span + move_lbl_w + move_val_w + sep_span + len_val_w
-        header = f"Same problem, seed {HERO_SEED} — ranked by motion time"
+        num_w = plan_lbl_w + plan_val_w + sep_span + exec_lbl_w + exec_val_w + sep_span + len_val_w
+        header = f"Same problem, seed {HERO_SEED} — ranked by execution time"
         inner_w = max(14 + 14 + 8 + name_w + num_w, math.ceil(draw.textlength(header, font=hdr_font)) + 14)
         left = right - (inner_w + 12)
         _card(draw, (left, top, right, top + 36 + row_h * len(rows) + 6))
         draw.text((left + 14, top + 8), header, font=hdr_font, fill=grey)
         len_right = right - 12
         dot2_x = len_right - len_val_w - gap - dot_w
-        move_right = dot2_x - gap
-        move_lbl_x = move_right - move_val_w - move_lbl_w
-        dot1_x = move_lbl_x - gap - dot_w
+        exec_right = dot2_x - gap
+        exec_lbl_x = exec_right - exec_val_w - exec_lbl_w
+        dot1_x = exec_lbl_x - gap - dot_w
         plan_right = dot1_x - gap
         plan_lbl_x = plan_right - plan_val_w - plan_lbl_w
         for k, run in enumerate(rows):
@@ -369,13 +369,13 @@ def _hero_overlay(image, runs, shown, active, winner=False):
             draw.rectangle((left + 14, y + 4, left + 28, y + 16), fill=run["color"])
             label = run["name"] + ("  ✓" if is_winner else "")
             draw.text((left + 36, y), label, font=font, fill=ink)
-            draw.text((plan_lbl_x, y), "planned in ", font=font, fill=ink)
+            draw.text((plan_lbl_x, y), "planning ", font=font, fill=ink)
             ptime = _fmt_plan_time(run["plan_time"])
             draw.text((plan_right - draw.textlength(ptime, font=font), y), ptime, font=font, fill=ink)
             draw.text((dot1_x, y), "·", font=font, fill=grey)
-            draw.text((move_lbl_x, y), "moves in ", font=font, fill=ink)
-            mval = f"{run['duration']:.2f} s"
-            draw.text((move_right - draw.textlength(mval, font=font), y), mval, font=font, fill=ink)
+            draw.text((exec_lbl_x, y), "execution ", font=font, fill=ink)
+            eval_s = f"{run['duration']:.2f} s"
+            draw.text((exec_right - draw.textlength(eval_s, font=font), y), eval_s, font=font, fill=ink)
             draw.text((dot2_x, y), "·", font=font, fill=grey)
             ltext = f"{run['length']:.2f} rad"
             draw.text((len_right - draw.textlength(ltext, font=font), y), ltext, font=font, fill=ink)
@@ -398,8 +398,8 @@ def capture_hero(playwright):
     demo = load_demo("00_start_here")
     robot, runs = plan_hero(demo)
     for run in runs:
-        print(f"hero: {run['name']:12s} planned in {_fmt_plan_time(run['plan_time']):>7s}  "
-              f"moves in {run['duration']:5.2f} s  {run['length']:5.2f} rad")
+        print(f"hero: {run['name']:12s} planning {_fmt_plan_time(run['plan_time']):>7s}  "
+              f"execution {run['duration']:5.2f} s  {run['length']:5.2f} rad")
     frames = []  # (unlabelled image, overlay arguments); holds reuse the same image
     with ViserCamera(robot, demo.SCENE, playwright, demo.Q_START, demo.Q_GOAL) as camera:
         lines = [camera.path(f"/tool_paths/{i}", np.array([robot.fk(q)[:3, 3] for q in run["trajectory"]]),
