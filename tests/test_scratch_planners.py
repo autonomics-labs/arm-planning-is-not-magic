@@ -222,9 +222,11 @@ def test_the_hero_says_what_its_planners_ran_with_and_that_its_ranking_is_one_se
     assert "shortest motion on seed {HERO_SEED}" in tool_src     # the GIF's winner label
     assert "ranked by execution time" in tool_src
     assert '"planning "' in tool_src and '"execution "' in tool_src
+    assert "raw {run['raw_length']" in tool_src                  # scoreboard and overlay show raw → smoothed
     readme = (tool.parents[1] / "README.md").read_text(encoding="utf-8")
     assert "shortest motion <em>on this seed</em>" in readme and "--hero-seeds 30" in readme
     assert "execution time" in readme and "planning time" in readme
+    assert "shorter raw path than RRT" in readme and "7.53 vs 9.80 rad" in readme
 
 
 def test_rrt_star_says_it_is_not_asymptotically_optimal_and_why():

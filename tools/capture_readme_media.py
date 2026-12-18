@@ -208,7 +208,7 @@ def _fmt_plan_time(seconds: float) -> str:
 def _hero_run(demo, robot, space, name, seed):
     """One planner on demo 00's problem with its own defaults (planners/scratch.py, plus HERO_MAX_ITERS), smoothed
     with HERO_SMOOTHING and timed with demo 00's limits: {name, path, t, trajectory, length, duration, plan_time}, or
-    None if it found no path. Length is the smoothed path's length in joint space [rad]; duration is TOPP-RA's motion
+    None if it found no path. length is the smoothed path's length in joint space [rad] and raw_length the planner's unsmoothed one; duration is TOPP-RA's motion
     time [s]; plan_time is ScratchPlanner.plan()'s wall-clock compute time [s]."""
     from core.path_smoothing import smooth_path
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
@@ -224,7 +224,11 @@ def _hero_run(demo, robot, space, name, seed):
                        rng=np.random.RandomState(0), **HERO_SMOOTHING)
     t, trajectory = ToppraTimeParameterizer(demo.UR5_VEL_LIMITS, demo.UR5_ACC_LIMITS, n_samples=400).compute(path)
     return dict(name=name, path=path, t=t, trajectory=trajectory, length=compute_path_length(path),
-                duration=float(t[-1]), plan_time=plan_time)
+                raw_length=compute_path_length(raw), duration=float(t[-1]), plan_time=plan_time)
+
+
+def _fmt_length(run) -> str:
+    return f"raw {run['raw_length']:.2f} → {run['length']:.2f} rad"
 
 
 def hero_settings(space) -> str:
@@ -246,11 +250,12 @@ def hero_seeds(demo, seeds):
 
     robot, space = _hero_problem(demo)
     print(f"Demo 00's problem, as the hero runs it: {hero_settings(space)}.")
-    print("Table cells show TOPP-RA execution time [s] (with wall-clock planning time in parentheses):")
-    print(f"{'seed':>4}  " + "  ".join(f"{name:>19}" for name in HERO_PLANNERS) + "  shortest motion")
+    print("Table cells: TOPP-RA execution time [s] (wall-clock planning time), raw path length [rad]:")
+    print(f"{'seed':>4}  " + "  ".join(f"{name:>31}" for name in HERO_PLANNERS) + "  shortest motion")
     shortest = {name: 0 for name in HERO_PLANNERS}
     durations = {name: [] for name in HERO_PLANNERS}
     plan_times = {name: [] for name in HERO_PLANNERS}
+    raw_lengths = {name: [] for name in HERO_PLANNERS}
     failed = {name: 0 for name in HERO_PLANNERS}
     for seed in seeds:
         runs = {name: _hero_run(demo, robot, space, name, seed) for name in HERO_PLANNERS}
@@ -262,17 +267,19 @@ def hero_seeds(demo, seeds):
             run = runs[name]
             if run is None:
                 failed[name] += 1
-                cells.append(f"{'no path':>19}")
+                cells.append(f"{'no path':>31}")
             else:
                 durations[name].append(run["duration"])
                 plan_times[name].append(run["plan_time"])
-                cell = f"{run['duration']:.2f} s ({_fmt_plan_time(run['plan_time'])})"
-                cells.append(f"{cell:>19}")
+                raw_lengths[name].append(run["raw_length"])
+                cell = f"{run['duration']:.2f} s ({_fmt_plan_time(run['plan_time'])}), {run['raw_length']:.2f}"
+                cells.append(f"{cell:>31}")
         print(f"{seed:>4}  " + "  ".join(cells) + f"  {winner}")
     print(f"Over {len(seeds)} seeds:")
     for name in HERO_PLANNERS:
         print(f"  {name:12s} shortest motion on {shortest[name]:2d}; "
               f"median execution {statistics.median(durations[name]):.2f} s, "
+              f"median raw length {statistics.median(raw_lengths[name]):.2f} rad, "
               f"median plan {_fmt_plan_time(statistics.median(plan_times[name]))}"
               + (f"; no path on {failed[name]}" if failed[name] else ""))
 
@@ -325,7 +332,7 @@ def _hero_overlay(image, runs, shown, active, winner=False):
         run = runs[active]
         title = f"{run['name']}: shortest motion on seed {HERO_SEED}" if winner else run["name"]
         speed = "played at real speed" if winner else f"played at {PREVIEW_SPEED}× speed"
-        numbers = f"planning {_fmt_plan_time(run['plan_time'])} · execution {run['duration']:.2f} s · {run['length']:.2f} rad"
+        numbers = f"planning {_fmt_plan_time(run['plan_time'])} · execution {run['duration']:.2f} s · {_fmt_length(run)}"
         width = math.ceil(26 + max(draw.textlength(title, font=big), draw.textlength(numbers, font=mid)) + 14)
         top = image.height - 96
         _card(draw, (12, top, 12 + width, top + 84), outline=run["color"] if winner else (203, 213, 225))
@@ -345,7 +352,7 @@ def _hero_overlay(image, runs, shown, active, winner=False):
         plan_val_w = math.ceil(max(draw.textlength(_fmt_plan_time(r["plan_time"]), font=bold_row) for r in runs))
         exec_lbl_w = math.ceil(draw.textlength("execution ", font=bold_row))
         exec_val_w = math.ceil(max(draw.textlength(f"{r['duration']:.2f} s", font=bold_row) for r in runs))
-        len_val_w = math.ceil(max(draw.textlength(f"{r['length']:.2f} rad", font=bold_row) for r in runs))
+        len_val_w = math.ceil(max(draw.textlength(_fmt_length(r), font=bold_row) for r in runs))
         dot_w = math.ceil(draw.textlength("·", font=bold_row))
         gap = 7
         sep_span = gap + dot_w + gap
@@ -377,7 +384,7 @@ def _hero_overlay(image, runs, shown, active, winner=False):
             eval_s = f"{run['duration']:.2f} s"
             draw.text((exec_right - draw.textlength(eval_s, font=font), y), eval_s, font=font, fill=ink)
             draw.text((dot2_x, y), "·", font=font, fill=grey)
-            ltext = f"{run['length']:.2f} rad"
+            ltext = _fmt_length(run)
             draw.text((len_right - draw.textlength(ltext, font=font), y), ltext, font=font, fill=ink)
     return image
 
@@ -399,7 +406,7 @@ def capture_hero(playwright):
     robot, runs = plan_hero(demo)
     for run in runs:
         print(f"hero: {run['name']:12s} planning {_fmt_plan_time(run['plan_time']):>7s}  "
-              f"execution {run['duration']:5.2f} s  {run['length']:5.2f} rad")
+              f"execution {run['duration']:5.2f} s  {_fmt_length(run)}")
     frames = []  # (unlabelled image, overlay arguments); holds reuse the same image
     with ViserCamera(robot, demo.SCENE, playwright, demo.Q_START, demo.Q_GOAL) as camera:
         lines = [camera.path(f"/tool_paths/{i}", np.array([robot.fk(q)[:3, 3] for q in run["trajectory"]]),
