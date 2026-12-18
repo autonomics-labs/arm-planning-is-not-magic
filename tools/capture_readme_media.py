@@ -21,8 +21,8 @@ Run from the repo root:
 What it writes to docs/assets/:
 
     hero.gif                    demo 00's problem (demos/00_start_here.py) solved by RRT-Connect, PRM, RRT and RRT*,
-                                each shortened with chapter 06's point shortcuts and timed with TOPP-RA; the fastest
-                                plays last, at real speed (viser)
+                                each shortened with chapter 06's point shortcuts and timed with TOPP-RA; the shortest
+                                motion plays last, at real speed, with planning and motion times both shown (viser)
     hero.mp4                    the same animation as a video, which the docs site plays (needs ffmpeg)
     hero_still.png              one frame of it, labels included: the README's reduced-motion fallback
     start_here_viser.png        an unlabelled mid-motion frame from the hero
@@ -53,6 +53,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
@@ -180,8 +181,8 @@ HERO_MAX_ITERS = {"RRT*": 40000}   # RRT* rewires as it grows: the default 8000 
 # How every planner's path is smoothed (core/path_smoothing.smooth_path), with RandomState(0)'s picks.
 HERO_SMOOTHING = dict(shortcut_iterations=150, step_size=0.05, shortcuts="points", round_corners=True)
 HERO_MP4_CRF = 30                  # x264 quality for the site's video: the home page's byte budget, not looks, sets it
-PREVIEW_SPEED = 5                  # the slower planners play at 5x; the winner at real speed
-# Okabe-Ito colors (distinguishable with color-blindness), slowest first; the winner is always green.
+PREVIEW_SPEED = 5                  # the longer motions play at 5x; the shortest motion at real speed
+# Okabe-Ito colors (distinguishable with color-blindness), longest motion first; the winner is always green.
 RUN_COLORS = [(0, 114, 178), (204, 121, 167), (86, 180, 233)]
 WINNER_COLOR = (0, 158, 115)
 SOCIAL_PATH_COLOR = (239, 142, 18)    # the link preview's tool path: orange, as on its title card
@@ -197,23 +198,33 @@ def _hero_problem(demo):
     return robot, JointStateSpace(robot)
 
 
+def _fmt_plan_time(seconds: float) -> str:
+    """Human-readable wall-clock planning time: ms below 1 s (12 ms, 130 ms, 610 ms), seconds from 1 s up (1.20 s)."""
+    if seconds < 1.0:
+        return f"{max(1, round(seconds * 1000))} ms"
+    return f"{seconds:.2f} s"
+
+
 def _hero_run(demo, robot, space, name, seed):
     """One planner on demo 00's problem with its own defaults (planners/scratch.py, plus HERO_MAX_ITERS), smoothed
-    with HERO_SMOOTHING and timed with demo 00's limits: {name, path, t, trajectory, length, duration}, or None if it
-    found no path. Length is the smoothed path's length in joint space [rad]; duration is TOPP-RA's."""
+    with HERO_SMOOTHING and timed with demo 00's limits: {name, path, t, trajectory, length, duration, plan_time}, or
+    None if it found no path. Length is the smoothed path's length in joint space [rad]; duration is TOPP-RA's motion
+    time [s]; plan_time is ScratchPlanner.plan()'s wall-clock compute time [s]."""
     from core.path_smoothing import smooth_path
     from parameterization.toppra_parameterization import ToppraTimeParameterizer
     from planners import ScratchPlanner, compute_path_length
 
-    raw = ScratchPlanner(space, name, seed=seed, max_iters=HERO_MAX_ITERS.get(name)).plan(
-        demo.Q_START, demo.Q_GOAL, timeout=120.0)
+    planner = ScratchPlanner(space, name, seed=seed, max_iters=HERO_MAX_ITERS.get(name))
+    t0 = time.perf_counter()
+    raw = planner.plan(demo.Q_START, demo.Q_GOAL, timeout=120.0)
+    plan_time = time.perf_counter() - t0
     if raw is None:
         return None
     path = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits(),
                        rng=np.random.RandomState(0), **HERO_SMOOTHING)
     t, trajectory = ToppraTimeParameterizer(demo.UR5_VEL_LIMITS, demo.UR5_ACC_LIMITS, n_samples=400).compute(path)
     return dict(name=name, path=path, t=t, trajectory=trajectory, length=compute_path_length(path),
-                duration=float(t[-1]))
+                duration=float(t[-1]), plan_time=plan_time)
 
 
 def hero_settings(space) -> str:
@@ -229,37 +240,46 @@ def hero_settings(space) -> str:
 
 
 def hero_seeds(demo, seeds):
-    """The hero's race on many seeds. Which planner is fastest on one seed is a property of that seed: this is the
-    summary the README's caption gives next to the seed-1 animation. About 10 s per seed."""
+    """The hero's race on many seeds. Which planner produces the shortest motion on one seed is a property of that
+    seed: this is the summary the README's caption gives next to the seed-1 animation. About 10 s per seed."""
     import statistics
 
     robot, space = _hero_problem(demo)
     print(f"Demo 00's problem, as the hero runs it: {hero_settings(space)}.")
-    print(f"{'seed':>4}  " + "  ".join(f"{name:>11}" for name in HERO_PLANNERS) + "  fastest")
-    fastest = {name: 0 for name in HERO_PLANNERS}
+    print("Table cells show TOPP-RA motion time [s] (with wall-clock planning time in parentheses):")
+    print(f"{'seed':>4}  " + "  ".join(f"{name:>19}" for name in HERO_PLANNERS) + "  shortest motion")
+    shortest = {name: 0 for name in HERO_PLANNERS}
     durations = {name: [] for name in HERO_PLANNERS}
+    plan_times = {name: [] for name in HERO_PLANNERS}
     failed = {name: 0 for name in HERO_PLANNERS}
     for seed in seeds:
         runs = {name: _hero_run(demo, robot, space, name, seed) for name in HERO_PLANNERS}
         solved = {name: run["duration"] for name, run in runs.items() if run is not None}
         winner = min(solved, key=solved.get)
-        fastest[winner] += 1
-        for name, run in runs.items():
+        shortest[winner] += 1
+        cells = []
+        for name in HERO_PLANNERS:
+            run = runs[name]
             if run is None:
                 failed[name] += 1
+                cells.append(f"{'no path':>19}")
             else:
                 durations[name].append(run["duration"])
-        print(f"{seed:>4}  " + "  ".join(f"{solved[name]:>9.2f} s" if name in solved else f"{'no path':>11}"
-                                         for name in HERO_PLANNERS) + f"  {winner}")
+                plan_times[name].append(run["plan_time"])
+                cell = f"{run['duration']:.2f} s ({_fmt_plan_time(run['plan_time'])})"
+                cells.append(f"{cell:>19}")
+        print(f"{seed:>4}  " + "  ".join(cells) + f"  {winner}")
     print(f"Over {len(seeds)} seeds:")
     for name in HERO_PLANNERS:
-        print(f"  {name:12s} fastest on {fastest[name]:2d}; median {statistics.median(durations[name]):.2f} s"
+        print(f"  {name:12s} shortest motion on {shortest[name]:2d}; "
+              f"median motion {statistics.median(durations[name]):.2f} s, "
+              f"median plan {_fmt_plan_time(statistics.median(plan_times[name]))}"
               + (f"; no path on {failed[name]}" if failed[name] else ""))
 
 
 def plan_hero(demo):
-    """[{name, path, t, trajectory, length, duration}] for HERO_PLANNERS on demo 00's problem with HERO_SEED, slowest
-    first, so the fastest on this seed (the winner) comes last."""
+    """[{name, path, t, trajectory, length, duration, plan_time}] for HERO_PLANNERS on demo 00's problem with HERO_SEED,
+    longest motion first, so the shortest motion on this seed (the winner) comes last."""
     robot, space = _hero_problem(demo)
     runs = []
     for name in HERO_PLANNERS:
@@ -291,42 +311,74 @@ def _card(draw, box, outline=(203, 213, 225)):
 def _hero_overlay(image, runs, shown, active, winner=False):
     """Labels drawn onto one GIF frame (dark text on white cards: legible in GitHub's light and dark themes).
 
-    Bottom left: the planner now playing, its numbers and the playback speed. Top right: the scoreboard so far
-    (`shown` planners), the winner marked once `winner` is True."""
+    Bottom left: the planner now playing, its planning time, motion time, path length and playback speed.
+    Top right: the scoreboard so far (`shown` planners), ordered by motion time, with the winner marked once
+    `winner` is True."""
+    import math
+
     from PIL import ImageDraw
 
     draw = ImageDraw.Draw(image)
     ink, grey = (15, 23, 42), (71, 85, 105)
-    big, mid, small = _hero_font(26, bold=True), _hero_font(19), _hero_font(15)
+    big, mid, small = _hero_font(19, bold=True), _hero_font(14), _hero_font(13)
     if active is not None:
         run = runs[active]
-        title = f"{run['name']}: fastest on seed {HERO_SEED}" if winner else run["name"]
-        speed = "real speed" if winner else f"{PREVIEW_SPEED}× speed"
-        numbers = f"{run['length']:.2f} rad path, {run['duration']:.2f} s"
-        width = 28 + max(draw.textlength(title, font=big), draw.textlength(numbers, font=mid)) + 16
-        top = image.height - 112
-        _card(draw, (12, top, 12 + width, top + 100), outline=run["color"] if winner else (203, 213, 225))
-        draw.rectangle((24, top + 14, 30, top + 86), fill=run["color"])
-        draw.text((40, top + 8), title, font=big, fill=ink)
-        draw.text((40, top + 42), numbers, font=mid, fill=ink)
-        draw.text((40, top + 68), speed, font=small, fill=grey)
+        title = f"{run['name']}: shortest motion on seed {HERO_SEED}" if winner else run["name"]
+        speed = "played at real speed" if winner else f"played at {PREVIEW_SPEED}× speed"
+        numbers = f"planned in {_fmt_plan_time(run['plan_time'])} · moves in {run['duration']:.2f} s · {run['length']:.2f} rad"
+        width = math.ceil(26 + max(draw.textlength(title, font=big), draw.textlength(numbers, font=mid)) + 14)
+        top = image.height - 96
+        _card(draw, (12, top, 12 + width, top + 84), outline=run["color"] if winner else (203, 213, 225))
+        draw.rectangle((22, top + 11, 28, top + 73), fill=run["color"])
+        draw.text((38, top + 8), title, font=big, fill=ink)
+        draw.text((38, top + 34), numbers, font=mid, fill=ink)
+        draw.text((38, top + 57), speed, font=small, fill=grey)
 
     rows = [runs[i] for i in shown]
     if rows:
-        right, top, row_h = image.width - 12, 12, 26
-        name_w, num_w = 120, 150
-        left = right - (16 + 14 + 8 + name_w + num_w + 12)
-        _card(draw, (left, top, right, top + 40 + row_h * len(rows) + 6))
-        draw.text((left + 14, top + 9), "Same problem, seed 1", font=small, fill=grey)
+        hdr_font = _hero_font(14)
+        bold_row = _hero_font(14, bold=True)
+        norm_row = _hero_font(14, bold=False)
+        right, top, row_h = image.width - 12, 12, 24
+        name_w = math.ceil(max(draw.textlength(r["name"] + "  ✓", font=bold_row) for r in runs)) + 12
+        plan_lbl_w = math.ceil(draw.textlength("planned in ", font=bold_row))
+        plan_val_w = math.ceil(max(draw.textlength(_fmt_plan_time(r["plan_time"]), font=bold_row) for r in runs))
+        move_lbl_w = math.ceil(draw.textlength("moves in ", font=bold_row))
+        move_val_w = math.ceil(max(draw.textlength(f"{r['duration']:.2f} s", font=bold_row) for r in runs))
+        len_val_w = math.ceil(max(draw.textlength(f"{r['length']:.2f} rad", font=bold_row) for r in runs))
+        dot_w = math.ceil(draw.textlength("·", font=bold_row))
+        gap = 7
+        sep_span = gap + dot_w + gap
+        num_w = plan_lbl_w + plan_val_w + sep_span + move_lbl_w + move_val_w + sep_span + len_val_w
+        header = f"Same problem, seed {HERO_SEED} — ranked by motion time"
+        inner_w = max(14 + 14 + 8 + name_w + num_w, math.ceil(draw.textlength(header, font=hdr_font)) + 14)
+        left = right - (inner_w + 12)
+        _card(draw, (left, top, right, top + 36 + row_h * len(rows) + 6))
+        draw.text((left + 14, top + 8), header, font=hdr_font, fill=grey)
+        len_right = right - 12
+        dot2_x = len_right - len_val_w - gap - dot_w
+        move_right = dot2_x - gap
+        move_lbl_x = move_right - move_val_w - move_lbl_w
+        dot1_x = move_lbl_x - gap - dot_w
+        plan_right = dot1_x - gap
+        plan_lbl_x = plan_right - plan_val_w - plan_lbl_w
         for k, run in enumerate(rows):
-            y = top + 36 + row_h * k
+            y = top + 33 + row_h * k
             is_winner = winner and run is runs[-1]
-            font = _hero_font(17, bold=is_winner)
-            draw.rectangle((left + 14, y + 6, left + 28, y + 18), fill=run["color"])
+            font = bold_row if is_winner else norm_row
+            draw.rectangle((left + 14, y + 4, left + 28, y + 16), fill=run["color"])
             label = run["name"] + ("  ✓" if is_winner else "")
             draw.text((left + 36, y), label, font=font, fill=ink)
-            text = f"{run['length']:.2f} rad  {run['duration']:.2f} s"
-            draw.text((right - 12 - draw.textlength(text, font=font), y), text, font=font, fill=ink)
+            draw.text((plan_lbl_x, y), "planned in ", font=font, fill=ink)
+            ptime = _fmt_plan_time(run["plan_time"])
+            draw.text((plan_right - draw.textlength(ptime, font=font), y), ptime, font=font, fill=ink)
+            draw.text((dot1_x, y), "·", font=font, fill=grey)
+            draw.text((move_lbl_x, y), "moves in ", font=font, fill=ink)
+            mval = f"{run['duration']:.2f} s"
+            draw.text((move_right - draw.textlength(mval, font=font), y), mval, font=font, fill=ink)
+            draw.text((dot2_x, y), "·", font=font, fill=grey)
+            ltext = f"{run['length']:.2f} rad"
+            draw.text((len_right - draw.textlength(ltext, font=font), y), ltext, font=font, fill=ink)
     return image
 
 
@@ -346,7 +398,8 @@ def capture_hero(playwright):
     demo = load_demo("00_start_here")
     robot, runs = plan_hero(demo)
     for run in runs:
-        print(f"hero: {run['name']:12s} {run['length']:5.2f} rad  {run['duration']:5.2f} s")
+        print(f"hero: {run['name']:12s} planned in {_fmt_plan_time(run['plan_time']):>7s}  "
+              f"moves in {run['duration']:5.2f} s  {run['length']:5.2f} rad")
     frames = []  # (unlabelled image, overlay arguments); holds reuse the same image
     with ViserCamera(robot, demo.SCENE, playwright, demo.Q_START, demo.Q_GOAL) as camera:
         lines = [camera.path(f"/tool_paths/{i}", np.array([robot.fk(q)[:3, 3] for q in run["trajectory"]]),
@@ -640,7 +693,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--only", choices=["hero", "planners", "terminal", "controller"])
     parser.add_argument("--hero-seeds", type=int, metavar="N",
-                        help="capture nothing: race the hero's planners on seeds 1..N and print who is fastest")
+                        help="capture nothing: run the hero's planners on seeds 1..N and summarize planning and motion times")
     parser.add_argument("--social-preview", action="store_true",
                         help="only this: rebuild the frozen docs/assets/social-preview.png (then re-upload it in "
                              "Settings -> Social preview)")

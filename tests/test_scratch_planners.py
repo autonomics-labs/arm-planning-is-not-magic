@@ -205,7 +205,8 @@ def test_a_planner_comparison_prints_the_settings_each_planner_ran_with(capsys):
 
 
 def test_the_hero_says_what_its_planners_ran_with_and_that_its_ranking_is_one_seeds():
-    """The README hero ranks four planners on one seed: its tool reports their settings and the seed-by-seed race."""
+    """The README hero ranks four planners on one seed: its tool reports their settings, labels both planning and
+    motion times, and summarizes the seed-by-seed race."""
     import importlib.util
     from pathlib import Path
 
@@ -217,9 +218,12 @@ def test_the_hero_says_what_its_planners_ran_with_and_that_its_ranking_is_one_se
     settings = capture.hero_settings(space)
     assert all(f"{name}: " in settings for name in capture.HERO_PLANNERS)
     assert "at most 40000 iterations" in settings and "rewiring radius 3.25 rad" in settings
-    assert 'fastest on seed {HERO_SEED}' in tool.read_text(encoding="utf-8")     # the GIF's winner label
+    tool_src = tool.read_text(encoding="utf-8")
+    assert "shortest motion on seed {HERO_SEED}" in tool_src     # the GIF's winner label
+    assert "planned in " in tool_src and "moves in " in tool_src
     readme = (tool.parents[1] / "README.md").read_text(encoding="utf-8")
-    assert "fastest <em>on this seed</em>" in readme and "--hero-seeds 30" in readme
+    assert "shortest motion <em>on this seed</em>" in readme and "--hero-seeds 30" in readme
+    assert "motion times" in readme and "planning time" in readme
 
 
 def test_rrt_star_says_it_is_not_asymptotically_optimal_and_why():
