@@ -37,6 +37,8 @@ class Tree:
     nodes: List[np.ndarray] = field(default_factory=list)
     parents: List[int] = field(default_factory=list)
     costs: List[float] = field(default_factory=list)
+    _buf: Optional[np.ndarray] = field(default=None, repr=False, compare=False)  # nodes as one growing array
+    _filled: int = field(default=0, repr=False, compare=False)
 
     @classmethod
     def rooted_at(cls, q_root: np.ndarray) -> "Tree":
@@ -49,13 +51,27 @@ class Tree:
         self.costs.append(self.costs[parent] + edge_cost)
         return idx
 
+    def _view(self) -> np.ndarray:
+        """All nodes as an (n, dim) array, without rebuilding it from the list on every query."""
+        n = len(self.nodes)
+        have = self._filled
+        if have < n:
+            if self._buf is None or n > len(self._buf):
+                grown = np.empty((max(16, 2 * n), len(self.nodes[0])))  # doubling: amortised O(1) per add
+                if have:
+                    grown[:have] = self._buf[:have]
+                self._buf = grown
+            self._buf[have:n] = self.nodes[have:n]
+            self._filled = n
+        return self._buf[:n]
+
     def nearest(self, q: np.ndarray) -> int:
         # Vectorized Euclidean distance over nodes — fast as the tree grows.
-        dists = np.linalg.norm(np.asarray(self.nodes) - q, axis=1)
+        dists = np.linalg.norm(self._view() - q, axis=1)
         return int(np.argmin(dists))
 
     def near(self, q: np.ndarray, radius: float, max_neighbors: int = 5) -> List[int]:
-        dists = np.linalg.norm(np.asarray(self.nodes) - q, axis=1)
+        dists = np.linalg.norm(self._view() - q, axis=1)
         within = np.flatnonzero(dists <= radius)
         if len(within) > max_neighbors:
             within = within[np.argsort(dists[within])[:max_neighbors]]
