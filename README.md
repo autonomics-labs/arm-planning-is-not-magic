@@ -44,13 +44,13 @@ account, in your browser (beta), and the full install takes about a minute ([thr
 <a href="docs/assets/hero_still.png"><picture>
   <source srcset="docs/assets/hero_still.png" media="(prefers-reduced-motion: reduce)">
   <img src="docs/assets/hero.gif" width="800"
-       alt="Animation captured in the viser browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal, with red, green and blue axes marking the tool and goal frames. Each planner's path has been shortened with shortcuts between points along it, so all four are short. RRT*, RRT-Connect and PRM play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard fills in: RRT* 2.88 rad of joint motion and 3.12 s, RRT-Connect 2.65 rad and 3.07 s, PRM 2.24 rad and 2.53 s. Last comes RRT, the shortest and fastest of the four on this seed at 2.09 rad and 2.33 s, ticked on the scoreboard and labelled fastest on seed 1; it plays at real speed along a green path, with the other three paths faint behind it.">
+       alt="Animation captured in the viser browser viewer: the UR5, drawn with Universal Robots' own meshes, solves demo 00's problem four times, moving its tool from a teal start beside a red slab, over the slab and an orange pillar, to a yellow goal, with red, green and blue axes marking the tool and goal frames. Each planner's path has been shortened with shortcuts between points along it, so all four are short. RRT*, RRT-Connect and PRM play at five times speed, each with its tool path drawn as a thick colored line, while a scoreboard ranked by motion time fills in with planning time, motion time and joint-space path length: RRT* planned in 5.51 s, moves in 3.12 s, 2.88 rad; RRT-Connect planned in 8 ms, moves in 3.07 s, 2.65 rad; PRM planned in 116 ms, moves in 2.53 s, 2.24 rad. Last comes RRT, the shortest and quickest-to-execute motion of the four on this seed (planned in 303 ms, moves in 2.33 s, 2.09 rad), ticked on the scoreboard and labelled shortest motion on seed 1; it plays at real speed along a green path, with the other three paths faint behind it.">
 </picture></a>
 
 <sub>Demo 00: four of the course's own planners solve the same problem, each path shortened with
-<a href="docs/06_path_smoothing.md#when-no-two-waypoints-can-see-each-other">chapter 06's point shortcuts</a>. On this
-seed RRT is the fastest, so it plays last at real speed, but <strong>only on this seed</strong>: over 30 seeds it was
-fastest on 9, and RRT-Connect on 11 (see "What you're looking at"). RRT* stops 50 iterations after its first path, so
+<a href="docs/06_path_smoothing.md#when-no-two-waypoints-can-see-each-other">chapter 06's point shortcuts</a>.
+Planning took milliseconds to a few seconds depending on the planner (median 7 ms for RRT-Connect to 629 ms for RRT* over 30 seeds on an Apple M3 Pro Mac; 8 ms to 5.51 s on seed 1), and the <code>moves in … s</code> seconds on the scoreboard are <strong>motion times</strong> (how long the arm takes to execute each smoothed path under TOPP-RA).
+On this seed RRT has the shortest motion (2.33 s), so it plays last at real speed, but <strong>only on this seed</strong>: over 30 seeds it had the shortest motion on 9, and RRT-Connect on 11 (see "What you're looking at"). RRT* stops 50 iterations after its first path, so
 its raw path is far from optimal: without point shortcuts it loops round behind the base (6.65 rad against 2.88).</sub>
 
 </div>
@@ -65,15 +65,15 @@ TOPP-RA. Demo 00 itself shortcuts between waypoints only.
 The planners run with their default settings: a 2.5 rad step, goal bias 0.2 (0.25 for RRT*), RRT* rewiring within 3.25 rad,
 at most 8,000 iterations for RRT, 5,000 for RRT-Connect and 40,000 for RRT*, and 150 samples for PRM. RRT* stops 50
 iterations after its first path, so it hardly refines it: on seed 1, rewiring shortened it by nothing. Its raw path
-is 4 waypoints and 6.05 rad; smoothed as demo 00 does, it loops round behind the base (6.65 rad, 5.37 s), and the point
-shortcuts take it to 2.88 rad and 3.12 s.
-The numbers are each path's length in joint space (radians, all joints together); the line drawn is the tool's path,
+is 4 waypoints and 6.05 rad; smoothed as demo 00 does, it loops round behind the base (6.65 rad, 5.37 s of motion), and the point
+shortcuts take it to 2.88 rad and 3.12 s of motion.
+The scoreboard labels both <strong>planning time</strong> (wall-clock compute time of <code>ScratchPlanner.plan()</code> on an Apple M3 Pro Mac, which varies by machine) and <strong>motion time</strong> (TOPP-RA's execution duration along the smoothed path), alongside each path's length in joint space (radians, all joints together); the line drawn is the tool's path,
 which ranks the planners differently (<a href="docs/05_sampling_based_planning.md#reading-a-planner-comparison">chapter 05</a>).
 The shortest path found for this problem is about 1.9 rad
 (<a href="docs/05_sampling_based_planning.md#8-rrt-and-asymptotic-optimality">chapter 05, "How far from optimal?"</a>).
-RRT is the fastest <em>on this seed</em>, so it plays last at real speed; the others play at 5×.
-<strong>It is not the fastest in general.</strong> Over seeds 1–30 on the same problem, RRT-Connect was fastest on 11,
-RRT on 9, RRT* on 5 and PRM on 5, with medians of 3.08, 2.84, 3.09 and 3.22 s. RRT also found no path within its
+RRT has the shortest motion <em>on this seed</em>, so it plays last at real speed; the others play at 5×.
+<strong>It is not the quickest to execute in general, nor the fastest to plan.</strong> Over seeds 1–30 on the same problem, RRT-Connect had the shortest motion on 11,
+RRT on 9, RRT* on 5 and PRM on 5, with median motion times of 3.08, 2.84, 3.09 and 3.22 s — while median planning times on an Apple M3 Pro were 7 ms (RRT-Connect), 122 ms (PRM), 185 ms (RRT) and 629 ms (RRT*). RRT also found no path within its
 budget on 6 of the seeds (<code>python tools/capture_readme_media.py --hero-seeds 30</code>). Different settings would
 rank them differently again; <a href="docs/05_sampling_based_planning.md#reading-a-planner-comparison">chapter 05</a> says how to read a planner comparison.
 Click it for a still image; with "reduce motion" switched on, you only see the still.

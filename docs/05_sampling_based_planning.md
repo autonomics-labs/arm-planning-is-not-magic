@@ -329,7 +329,9 @@ python demos/05_planners_3d.py --execute
 A table that ranks planners holds for **one problem, one set of settings and the seeds it ran**, and for nothing more.
 A planner's step (OMPL calls it *range*), its goal bias, its iteration or time budget, RRT\*'s rewiring radius, and
 how finely it checks edges can each change the order. One seed is one random draw: the README's hero shows RRT
-fastest on seed 1, but over 30 seeds of the same problem it was fastest on only 9, and RRT-Connect on 11.
+with the shortest motion on seed 1 (2.33 s of execution after smoothing and TOPP-RA timing), but over 30 seeds of the
+same problem it had the shortest motion on only 9, and RRT-Connect on 11 — while RRT-Connect planned in ~7 ms median
+against ~185 ms for RRT.
 
 **Joint length is not tool length.** Every length in these tables, and on the README's animation, is the path's
 length in joint space: radians, all joints together. The viewer draws something else, the path of the tool, and the
