@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **README hero labels `planning …` and `execution … s`:** renamed the hero scoreboard and overlay labels from `planned in …` / `moves in … s` / `ranked by motion time` to `planning …` / `execution … s` / `ranked by execution time`, and updated the README caption to match.
 - **README hero shows planning time alongside motion time:** the hero animation (`docs/assets/hero.gif`, `hero.mp4`, `hero_still.png`), its captions and `tools/capture_readme_media.py` now label both `planned in …` (wall-clock `ScratchPlanner.plan()` compute time) and `moves in … s` (TOPP-RA motion duration), and say "shortest motion" instead of "fastest" wherever motion duration is meant.
 - **Refreshed video list:** all 13 companion videos were re-voiced (ElevenLabs, stock voice Bill); the course's copy of the videos list (`tools/videos.json`) follows the videos site.
 
