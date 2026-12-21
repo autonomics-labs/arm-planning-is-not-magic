@@ -60,5 +60,67 @@
    "count": 7,
    "uniques": 1
   }
+ ],
+ "2026-12-21": [
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic/tree/master",
+   "title": "/tree/master",
+   "count": 589,
+   "uniques": 430
+  },
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic",
+   "title": "Overview",
+   "count": 315,
+   "uniques": 89
+  },
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic/pulls",
+   "title": "/pulls",
+   "count": 45,
+   "uniques": 2
+  },
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic/forks",
+   "title": "/forks",
+   "count": 22,
+   "uniques": 1
+  },
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic/issues",
+   "title": "/issues",
+   "count": 21,
+   "uniques": 3
+  },
+  {
+   "path": "/sshaizkhan/arm-planning-is-not-magic",
+   "title": "Overview",
+   "count": 21,
+   "uniques": 1
+  },
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic/wiki",
+   "title": "/wiki",
+   "count": 16,
+   "uniques": 4
+  },
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic/graphs/contributors",
+   "title": "/graphs/contributors",
+   "count": 14,
+   "uniques": 1
+  },
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic/stargazers",
+   "title": "/stargazers",
+   "count": 12,
+   "uniques": 1
+  },
+  {
+   "path": "/autonomics-labs/arm-planning-is-not-magic/blob/master/demos/00_start_here.py",
+   "title": "/blob/master/demos/00_start_here.py",
+   "count": 11,
+   "uniques": 8
+  }
  ]
 }
