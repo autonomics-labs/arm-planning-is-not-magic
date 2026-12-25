@@ -249,3 +249,22 @@ def test_the_main_path_is_00_to_10_and_12_and_its_time_adds_up():
     assert re.search(r"10_controllers_and_execution\.md\n\s+- 12 [^\n]*: 12_production_robot\.md\n", nav)
     assert "A4_moveit_bridge.md" not in nav                          # its page stays only so old links work
     assert "(12_production_robot.md)" in doc("A4_moveit_bridge.md")
+
+
+# --- chapter 13: the volume table is computed, not typed ---------------------------------------------------------------
+
+def test_ch13_volume_table_matches_ellipsoid_volume_ratio():
+    import importlib
+
+    from planners import ellipsoid_volume_ratio
+
+    demo13 = importlib.import_module("demos.13_informed_rrt_star")
+    demo00 = demo13.demo00
+    table = doc("13_informed_rrt_star.md").split("## 4. Why it matters more in 6-D")[1].split("\n## ")[0]
+    rows = re.findall(r"^\| (\d\.\d+) \| ([\d,]+) \| ([\d,]+) \|$", table, re.M)
+    assert [r[0] for r in rows] == ["6.0", "4.0", "3.0", "2.0", "1.86"]
+    full, one_turn = demo13.make_space(full=True), demo13.make_space(full=False)
+    for c, in_full, in_one_turn in rows:
+        for space, shown in ((full, in_full), (one_turn, in_one_turn)):
+            ratio = ellipsoid_volume_ratio(demo00.Q_START, demo00.Q_GOAL, float(c), space.lower, space.upper)
+            assert f"{1 / ratio:,.0f}" == shown, (c, shown)

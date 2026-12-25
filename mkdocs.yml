@@ -120,6 +120,8 @@ nav:
       - A2 Seidel and linear programming: A2_seidel_and_linear_programming.md
       - A3 Nearest neighbours: A3_nearest_neighbours.md
       - A5 Bring your own arm (SO-101): A5_bring_your_own_arm.md
+  - Advanced:              # optional, after chapter 12; each chapter is a demo, an exercise and a figure
+      - 13 Informed RRT*: 13_informed_rrt_star.md
   - Glossary: glossary.md
   - For instructors: teaching_guide.md
   - Privacy: privacy.md
