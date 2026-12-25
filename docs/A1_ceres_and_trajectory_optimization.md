@@ -345,8 +345,8 @@ every 0.01 rad before it calls a path collision-free.
 
 **Because 600 iterations is not enough from there.** CHOMP only ever goes downhill from its starting guess, and the
 sampled path is far from the answer, so it needs many more steps: 3.98 rad after 3,000 and 2.30 rad after 10,000
-(`--budget`), at the same cost. On this scene the seed's way round is not a trap, only a long walk. Real traps exist (the 2-D disk of
-exercise 4 is one), but this is not one.
+(`--budget`), at the same cost. On this scene the seed's way round is not a trap, only a long walk. Real traps exist (exercise 4's
+three waypoints, with the middle one barred from (−0.2, 0.2), have two), but this is not one.
 
 </details>
 
