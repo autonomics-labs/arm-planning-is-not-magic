@@ -15,8 +15,10 @@ This is a teaching version, simplified on purpose:
   of each violation (a squared hinge, still convex), so SciPy's ``least_squares`` solves each subproblem;
 - the paper sweeps the convex hull of each moving link between two waypoints; here every body point's straight
   workspace segment between two waypoints is sampled at three interior points (``sweep``);
-- the margin of a clearance that is already short of it at both fixed ends (the start pose sits 0.55 cm above the
-  slab) is lowered to that, because no path can do better there. Otherwise the penalty would grow without end.
+- the margin of a clearance that is short of it at EITHER fixed end (the start pose sits 0.55 cm above the slab) is
+  lowered to the smaller of the two end clearances, for that body point (or capsule pair) at every waypoint, because
+  the ends cannot move and a margin that no path reaches would make the penalty grow without end. The cost: that
+  point's margin is weaker along the whole path, not only near the end. The final check still decides success.
 The result is only *reported* collision-free after the course's own checker has passed every 0.01 rad of it.
 """
 
