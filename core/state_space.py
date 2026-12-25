@@ -78,6 +78,18 @@ class JointStateSpace:
             return False
         return not self.robot.in_collision(q)
 
+    def is_valid_batch(self, Q: np.ndarray) -> np.ndarray:
+        """``is_valid`` for a (B, dim) batch: a (B,) bool array (chapter 15). Uses the collision manager's
+        ``in_collision_batch`` when it has one, else loops over ``robot.in_collision``."""
+        Q = np.asarray(Q, dtype=float)
+        ok = ((Q >= self.lower) & (Q <= self.upper)).all(axis=1)
+        manager = getattr(self.robot, "_collision_manager", None)
+        if hasattr(manager, "in_collision_batch"):
+            ok[ok] = ~manager.in_collision_batch(Q[ok])
+        else:
+            ok[ok] = [not self.robot.in_collision(q) for q in Q[ok]]
+        return ok
+
     # ------------------------------------------------------------------
     # Distance & Interpolation
     # ------------------------------------------------------------------
