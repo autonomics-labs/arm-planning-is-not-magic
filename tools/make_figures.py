@@ -897,6 +897,66 @@ def draw_11_constrained_motion(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+def draw_13_informed_rrt_star(out_path: Path) -> None:
+    """Ch 13: the ellipse that can hold a shorter path (2-DOF scene), and cost against collision checks on demo 00's
+    scene (UR5, one turn per joint): rrt_star as shipped, the same loop kept going, and Informed RRT*."""
+    from matplotlib.patches import Ellipse
+
+    from planners import ellipsoid_volume_ratio, informed_rrt_star, informed_sample
+
+    demo13 = importlib.import_module("demos.13_informed_rrt_star")
+    robot = Planar2LinkRobot(CH05_DISKS)
+    space = JointStateSpace(robot)
+    T1, T2, occ = _cspace_obstacle_grid(robot, n=180)
+    q_start, q_goal = np.array([-0.5, -1.0]), np.array([1.6, -1.0])  # a band of C_obs part-way in the line
+    assert not robot.in_collision(q_start) and not robot.in_collision(q_goal)
+    path, stats = informed_rrt_star(space, q_start, q_goal, step_size=0.5, edge_step=0.05, rewire_radius=1.1,
+                                    seed=42, max_iters=4000, timeout=1e9)
+    assert path is not None
+    costs = [h[3] for h in stats["history"]]
+    c_first, c_last = costs[0], costs[-1]
+    c_min = float(np.linalg.norm(q_goal - q_start))
+    centre, angle = (q_start + q_goal) / 2, 0.0   # the start-goal line is the theta_1 axis here
+
+    ur5, iters, curves = demo13.make_space(full=False), 5000, {name: [] for name in demo13.VARIANTS}
+    for seed in range(1, 5):
+        for name in demo13.VARIANTS:
+            curves[name].append(demo13.run(ur5, name, seed, iters)[1])
+    seed1 = curves[demo13.VARIANTS[2]][0]
+    lo, hi = ur5.lower, ur5.upper
+    ratios = [1 / ellipsoid_volume_ratio(demo13.demo00.Q_START, demo13.demo00.Q_GOAL, c, lo, hi)
+              for c in (seed1[0][1], seed1[-1][1])]
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(FIG_W, 4.6), gridspec_kw={"width_ratios": [1, 1.05]})
+    _cspace_axes(ax1, T1, T2, occ)
+    rng = np.random.default_rng(0)
+    uniform = rng.uniform(-np.pi, np.pi, size=(300, 2))
+    informed = np.array([informed_sample(q_start, q_goal, c_first, rng) for _ in range(300)])
+    ax1.scatter(*uniform.T, s=7, color=C_RAW, alpha=0.7, lw=0, label="uniform samples")
+    ax1.scatter(*informed.T, s=9, color=C_MAIN, lw=0, label=f"informed samples ({c_first:.2f} rad path)")
+    for c, ls in [(c_first, "--"), (c_last, "-")]:
+        ax1.add_patch(Ellipse(centre, c, np.sqrt(c**2 - c_min**2), angle=angle, fill=False, color=C_PATH, lw=1.4,
+                              ls=ls))
+    pts = np.vstack(path)
+    ax1.plot(pts[:, 0], pts[:, 1], "-o", color=C_PATH, lw=2.2, ms=3, zorder=5, label=f"best path ({c_last:.2f} rad)")
+    ax1.scatter([q_start[0]], [q_start[1]], c=C_START, ec=BLACK, s=90, zorder=6)
+    ax1.scatter([q_goal[0]], [q_goal[1]], c=C_GOAL, ec=BLACK, marker="*", s=170, zorder=6)
+    ax1.set(xlim=(-np.pi, np.pi), ylim=(-np.pi, np.pi), xlabel=r"$\theta_1$ [rad]" + f"\nUR5, 6 joints: 1 in {ratios[0]:,.0f} of the box at the first path,\n1 in {ratios[1]:,.0f} at {seed1[-1][1]:.2f} rad",
+            ylabel=r"$\theta_2$ [rad]",
+            title=f"2-joint arm: a path shorter than {c_first:.2f} rad lies inside\nthe dashed ellipse, one shorter than {c_last:.2f} inside the solid")
+    ax1.grid(alpha=0.2)
+
+    demo13.draw_curves(ax2, curves, 25_000, colors=[C_ALT, C_HIT, C_MAIN])  # every run is longer than 25,000 checks
+    ax2.set_title("UR5, demo 00's scene: cost of the best\npath so far (median and range, 4 seeds)")
+    ax2.grid(alpha=0.25)
+    handles = [*ax1.get_legend_handles_labels()[0], *ax2.get_legend_handles_labels()[0]]
+    fig.legend(handles=[plt.Line2D([], [], color=C_PATH, lw=1.4, ls="--", label="ellipse, first path"),
+                        plt.Line2D([], [], color=C_PATH, lw=1.4, label="ellipse, best path"), *handles,
+                        _wrap_handle()], loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.27, 1, 1))
+    _save(fig, out_path)
+
+
 def draw_A1_chomp(out_path: Path) -> None:
     """Appendix A1: CHOMP vs RRT-Connect + smooth_path on demo 00's scene: clearance along each path, and how
     CHOMP's cost falls. Deterministic: CHOMP has no randomness, and the sampling planner and shortcuts are seeded."""
@@ -957,6 +1017,7 @@ FIGURES: Dict[str, Tuple[str, object]] = {
     "08": ("08_toppra_phase_profile.png", draw_08_toppra_phase),
     "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
     "11": ("11_constrained_motion.png", draw_11_constrained_motion),
+    "13": ("13_informed_rrt_star.png", draw_13_informed_rrt_star),
     "A1": ("A1_chomp_ur5.png", draw_A1_chomp),
     "A2": ("A2_lp_grid.png", draw_A2_lp_grid),
 }
