@@ -164,3 +164,17 @@ def test_rows_jacobian_matches_finite_differences():
         numeric = (COST.rows((q + step)[None])[0] - COST.rows((q - step)[None])[0]) / (2 * h)
         np.testing.assert_allclose(jacobian[0, :, j], numeric[0], atol=1e-4,
                                    err_msg=f"Jacobian column {j} disagrees with finite differences.")
+
+
+def test_a1_demo_budget_flag_leaves_the_default_run_unchanged(monkeypatch):
+    """--budget is additive: no flag still runs ``compare``, and --budget runs only ``budget``."""
+    import sys
+
+    demo = importlib.import_module("demos.A1_chomp_ur5")
+    for argv, expected in ((["A1_chomp_ur5.py"], "compare"), (["A1_chomp_ur5.py", "--budget"], "budget")):
+        called = []
+        for name in ("compare", "budget", "sweep"):
+            monkeypatch.setattr(demo, name, lambda *a, name=name: called.append(name))
+        monkeypatch.setattr(sys, "argv", argv)
+        demo.main()
+        assert called == [expected]

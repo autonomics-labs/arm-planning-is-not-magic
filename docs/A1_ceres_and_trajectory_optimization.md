@@ -177,7 +177,7 @@ colliding: samples, every 0.01 rad, where the course's checker (obstacles, floor
 
 *What to notice: on the left, CHOMP's path (red) stays near its 5 cm margin and is four times shorter than the
 sampled detour (blue), so TOPP-RA executes it in less than half the time. Started from that sampled path instead
-(green), CHOMP shortens it from 9.51 to 7.70 rad but keeps its way around the obstacles: it only improves locally.
+(green), CHOMP shortens it from 9.51 to 7.70 rad in its 600 iterations: it improves steadily from where it starts.
 On the right, almost all of the work happens in the first 20 iterations.*
 
 > [!TIP]
@@ -192,8 +192,9 @@ On the right, almost all of the work happens in the first 20 iterations.*
 >    The first full-size steps throw the path to a different way around the obstacles, and CHOMP never comes back:
 >    it only ever goes downhill from where it is.
 > 4. **Start from a different guess:** in the demo's table, CHOMP started from the sampled path ends 7.70 rad long,
->    three times longer than from the straight line. Same cost, same optimizer: the start decides which valley you
->    end in.
+>    three times longer than from the straight line, at the same cost (0.71). It is not stuck: it is slow. Run
+>    `python demos/A1_chomp_ur5.py --budget`: with 3,000 iterations the path is 3.98 rad, with 10,000 it is 2.30 rad,
+>    the straight-line answer. The 600-iteration budget stopped CHOMP on the way.
 
 ---
 
@@ -235,8 +236,8 @@ only the final check caught it. On 40 problems drawn the same way the picture ho
 
 That is this appendix's lesson in numbers. **Optimization finds better paths; sampling finds paths.** CHOMP is
 local: started in the wrong valley, it stays there, and only a check after the fact tells you. Sampling keeps trying.
-Doing both, sample then optimize, is as reliable as sampling and shorter than smoothing alone, though it keeps the
-sampled way around (Break it 4), so it is still longer than a lucky CHOMP from the straight line.
+Doing both, sample then optimize, is as reliable as sampling and shorter than smoothing alone, though with a
+600-iteration budget it stays longer than a CHOMP from the straight line (Break it 4).
 
 > [!NOTE]
 > **Why "solvable" problems.** Drawn uniformly, most random pairs on this scene have no solution at all: OMPL's
@@ -251,7 +252,7 @@ sampled way around (Break it 4), so it is still longer than a lucky CHOMP from t
 |---|---|---|
 | You need *a* path, in a cluttered or unfamiliar scene | **Sampling** (RRT-Connect + `smooth_path`) | It keeps trying until it finds one; CHOMP stops in the first valley it reaches |
 | Open scene, and path quality matters (short, smooth, clear) | **CHOMP from the straight line**, with sampling as the fallback when its check fails | Shorter paths and faster execution, when it works |
-| You need a path every time, and want it as good as you can get | **Sample, then optimize**: RRT-Connect + `smooth_path`, then CHOMP from that path (MoveIt can run CHOMP after another planner) | As reliable as sampling, shorter than smoothing alone; it keeps the sampled path's way around |
+| You need a path every time, and want it as good as you can get | **Sample, then optimize**: RRT-Connect + `smooth_path`, then CHOMP from that path (MoveIt can run CHOMP after another planner) | As reliable as sampling, shorter than smoothing alone; with the same budget it stays longer than from the straight line |
 | Timing, dynamics or constraints as variables too | **Direct collocation / SQP** (TrajOpt, Drake) | Beyond this appendix: see Kelly 2017 |
 | A least-squares fit with no collisions: splines, calibration, refining a fixed path | **Ceres** (or SciPy's `least_squares`) | Section 8 |
 
@@ -342,9 +343,10 @@ every 0.01 rad before it calls a path collision-free.
 <details>
 <summary><strong>Why does CHOMP, started from the sampled path, end three times longer than CHOMP from the straight line?</strong></summary>
 
-**Because CHOMP is local.** It only ever goes downhill from its starting guess. The sampled path goes around the
-obstacles a different way, and turning it into the straight-line solution would mean passing through them, which
-costs more on the way. So the optimizer settles in the nearest valley: the seed's.
+**Because 600 iterations is not enough from there.** CHOMP only ever goes downhill from its starting guess, and the
+sampled path is far from the answer, so it needs many more steps: 3.98 rad after 3,000 and 2.30 rad after 10,000
+(`--budget`), at the same cost. On this scene the seed's way round is not a trap, only a long walk. Real traps exist (exercise 4's
+three waypoints, with the middle one barred from (−0.2, 0.2), have two), but this is not one.
 
 </details>
 
