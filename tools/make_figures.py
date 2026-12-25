@@ -1006,6 +1006,41 @@ def draw_A1_chomp(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+# Chapter 15's timings. Wall-clock time cannot be redrawn to the pixel, so the left panel plots the numbers section 1
+# of ``python demos/15_production_speed.py`` printed (5000 random configurations, Apple M-series, best of 3): paste a
+# new run here when the chapter's text changes. The right panel is recomputed: the planners are seeded.
+CH15_SCALAR_US = 32.7
+CH15_BATCH_US = {1: 53.45, 10: 16.95, 100: 6.01, 1000: 4.31}
+
+
+def draw_15_production_speed(out_path: Path) -> None:
+    """Chapter 15: the cost of one check against the size of the batch, and what a thinner robot model does to the
+    paths it plans (demo 00's scene, UR5)."""
+    demo15 = importlib.import_module("demos.15_production_speed")
+    robot = UR5RobotModel()
+    manager = demo15.demo00.SCENE.apply_collision(robot)
+    rows = demo15.path_validity(robot, manager, range(1, 101))
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(FIG_W, 4.2))
+    sizes = list(CH15_BATCH_US)
+    ax1.loglog(sizes, list(CH15_BATCH_US.values()), "o-", color=C_MAIN, lw=2, label="batch of B")
+    ax1.axhline(CH15_SCALAR_US, color=C_HIT, lw=2, ls="--", label="scalar, one at a time")
+    ax1.set(xlabel="batch size B (log scale)", ylabel="microseconds per configuration (log scale)",
+            title="A batch beats one-by-one\nonly from a few configurations up")
+    ax1.legend(frameon=False, loc="lower left")
+    ax1.grid(alpha=0.25, which="both")
+
+    names = ["1\nsphere", "2\nspheres", "4\nspheres", "capsules"]
+    valid = [r[2] for r in rows]
+    bars = ax2.bar(names, valid, color=[C_HIT, C_HIT, C_HIT, C_OK])
+    ax2.bar_label(bars, labels=[f"{v}" for v in valid], padding=2)
+    ax2.set(ylim=(0, 110), ylabel="paths valid under the capsule checker\n(of 100 RRT-Connect plans)",
+            title="A thinner model plans paths\nthat the capsule model rejects")
+    ax2.grid(alpha=0.25, axis="y")
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
 FIGURES: Dict[str, Tuple[str, object]] = {
     "01": ("01_cspace_2link_twin.png", draw_01_cspace_twin),
     "02": ("02_fk_jacobian.png", draw_02_fk_jacobian),
@@ -1018,6 +1053,7 @@ FIGURES: Dict[str, Tuple[str, object]] = {
     "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
     "11": ("11_constrained_motion.png", draw_11_constrained_motion),
     "13": ("13_informed_rrt_star.png", draw_13_informed_rrt_star),
+    "15": ("15_production_speed.png", draw_15_production_speed),
     "A1": ("A1_chomp_ur5.png", draw_A1_chomp),
     "A2": ("A2_lp_grid.png", draw_A2_lp_grid),
 }
