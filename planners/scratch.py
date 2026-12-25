@@ -130,12 +130,26 @@ def _edge_free(
     pts = state_space.discretize(q_from, q_to, edge_step)
     if len(pts) <= 1:
         return True
+    if getattr(state_space, "batch_edges", False):         # chapter 15: opt-in, same verdict
+        return _edge_free_batched(state_space, pts, stats)
     # Check endpoint first, then interior samples in bisection order for early collision exit.
     if not _is_valid(state_space, pts[-1], stats):
         return False
     for idx in _bisect_indices(1, len(pts) - 2):
         if not _is_valid(state_space, pts[idx], stats):
             return False
+    return True
+
+
+def _edge_free_batched(state_space, pts: List[np.ndarray], stats: Dict[str, Any], first: int = 4) -> bool:
+    """The same samples in the same order, checked in two NumPy calls: a first chunk (the endpoint, then
+    bisection order) so a blocked edge still exits early, then everything else."""
+    order = [len(pts) - 1] + _bisect_indices(1, len(pts) - 2)
+    for chunk in (order[:first], order[first:]):
+        if chunk:
+            stats["collision_checks"] += len(chunk)
+            if not state_space.is_valid_batch(np.array([pts[i] for i in chunk])).all():
+                return False
     return True
 
 
