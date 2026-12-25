@@ -50,6 +50,8 @@ def test_stomp_path_needs_no_gradient_and_is_repeatable_for_a_seed():
     assert cost(a).sum() == 0.0, "The path should have left the disk."
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(300)      # about 2 s here, but CI has taken 10 times as long
 def test_demo00_solved_with_fixed_ends_and_the_checker_agrees():
     result = stomp(CHECKER, demo00.Q_START, demo00.Q_GOAL, seed=0)
     np.testing.assert_array_equal(result.path[0], demo00.Q_START)
@@ -74,6 +76,8 @@ def test_too_few_waypoints_is_a_clear_error_not_a_crash():
         stomp(CHECKER, demo00.Q_START, demo00.Q_GOAL, waypoints=2)
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(300)      # about 2 s here, but CI has taken 10 times as long
 def test_stomp_plans_with_a_cost_that_has_no_gradient():
     """The checker's yes/no answer is a flat cost everywhere: no gradient, so CHOMP can't use it. STOMP can."""
     def hits(waypoints):
