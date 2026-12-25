@@ -21,7 +21,7 @@ from core.path_smoothing import smooth_path
 from core.robot_model import UR5RobotModel
 from core.state_space import JointStateSpace
 from planners import ScratchPlanner, compute_path_length
-from planners.chomp import ObstacleCost, chomp, hinge_cost
+from planners.chomp import BodyPoints, ObstacleCost, chomp, hinge_cost
 from planners.stomp import stomp, stomp_path
 from planners.trajopt import trajopt
 from visualization.scene import Scene, SceneObstacle
@@ -166,22 +166,33 @@ def _wall(z0, z1):
     return Box(np.array([0.32, 0.75, (z0 + z1) / 2]), np.array([0.04, 1.0, z1 - z0]))
 
 
-# A wall across the swing from +X to +Y, 4 cm thick: gaps at z 0.2-0.5 (low window) and 0.7-1.0 (high window).
+# A wall across the swing from +X to +Y, 4 cm thick, open at its near end (y < 0.25), with gaps at z 0.2-0.5 (low
+# window) and 0.7-1.0 (high window). Measured: the arm uses the low window or goes round the near end; never the high one.
 WINDOWS = Scene(obstacles=[SceneObstacle(shape=_wall(z0, z1), color=(0.9, 0.2, 0.2, 0.75), label="wall")
                            for z0, z1 in ((-0.1, 0.2), (0.5, 0.7), (1.0, 1.6))])
 
 
-def highest_tool(robot, path):
-    return max(robot.kinematics.forward_kinematics(q)[2, 3] for q in path[::4])
+WALL_X, WALL_Y0 = 0.32, 0.25          # the wall's plane, and the y where it starts (the near end is open)
+
+
+def wall_crossing(bodies, path):
+    """How far along the wall (y) the arm reaches where it passes the wall's plane.
+
+    Below ``WALL_Y0`` the arm goes round the wall's near end. Above it, it goes through a window.
+    """
+    points = bodies.locate(path)[0]
+    in_plane = np.abs(points[..., 0] - WALL_X) < 0.03
+    return float(points[..., 1][in_plane].max()) if in_plane.any() else float("nan")
 
 
 def windows(seeds):
     robot = UR5RobotModel()
     checker = WINDOWS.apply_collision(robot)
+    bodies = BodyPoints(checker)
     start, goal = demo00.Q_START, demo00.Q_GOAL
-    print(f"{'':>8} {'seed path':>20} {'CHOMP, 3000 it':>20} {'STOMP':>20} {'TrajOpt-lite':>20}   (length, highest tool point)")
+    print(f"{'':>8} {'seed path':>20} {'CHOMP, 3000 it':>20} {'STOMP':>20} {'TrajOpt-lite':>20}   (length, y where the arm passes the wall: >0.25 = through a window)")
     def cell(path, ok=True):
-        return f"{compute_path_length(list(path)):5.2f} rad {highest_tool(robot, path):4.2f} m{'' if ok else '!'}"
+        return f"{compute_path_length(list(path)):5.2f} rad {wall_crossing(bodies, path):4.2f} m{'' if ok else '!'}"
     for seed in range(1, seeds + 1):
         sampled = seed_path(robot, start, goal, seed)
         if sampled is None:
@@ -191,7 +202,7 @@ def windows(seeds):
         print(f"seed {seed:>3} {cell(sampled):>20} " + " ".join(f"{cell(r.path, r.collision_free):>20}" for r in results), flush=True)
     low = chomp(checker, start, goal, iterations=3000)
     print(f"\nfrom the straight line: CHOMP {cell(low.path, low.collision_free)}")
-    print("The low window's paths peak near 0.43 m, the high window's near 0.6-0.7 m.")
+    print("Paths that end below 0.25 m go round the wall's near end; those above it go through the low window.")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
