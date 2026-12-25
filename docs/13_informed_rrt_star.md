@@ -119,9 +119,8 @@ The rest is `rrt_star`: nearest node, steer, best parent, rewire, goal bias. Bec
 - **The rewiring radius and the 5-neighbour cap.** `rrt_star` here rewires within a fixed radius and to at most 5
   neighbours, so it is not asymptotically optimal (chapter 05's glossary entry). Informed sampling puts the
   samples in the right place, and the loop still can't use them all. The Break it below lifts the cap.
-- **OMPL's version.** `og.InformedRRTstar` shrinks its radius properly. On demo 00 in chapter 05's box it reached
-  2.01 rad in 60 s. It also needs a first path, and on the one-turn box it sometimes does not find one in the
-  demo's 5 s (see *Run it*).
+- **OMPL's version.** `og.InformedRRTstar` shrinks its radius properly. It also needs a first path first, and on
+  the one-turn box it sometimes does not find one in the demo's 5 s (`--ompl`, in *Run it*).
 
 ---
 
@@ -165,6 +164,9 @@ seed 1: path length [rad] after this many collision checks
   informed sampling draws from 1 in 17 of the box at the first path (6.11 rad), 1 in 119 at the last (4.54 rad)
   (as shipped, 'first path' is the path it stopped with, and its checks the total it spent)
 ```
+
+The table shows the length after 15,000 checks (informed: 4.65 rad). The last line's "last" is the best path after
+all 2,000 iterations, which run past 15,000 checks, so it is shorter (4.54 rad).
 
 With `--seeds 3 --iters 5000`, the lengths after 15,000 checks are:
 

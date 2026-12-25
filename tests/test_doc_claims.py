@@ -4,6 +4,8 @@ so the overstated version can't come back; where a claim can be computed, the te
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 
@@ -268,3 +270,47 @@ def test_ch13_volume_table_matches_ellipsoid_volume_ratio():
         for space, shown in ((full, in_full), (one_turn, in_one_turn)):
             ratio = ellipsoid_volume_ratio(demo00.Q_START, demo00.Q_GOAL, float(c), space.lower, space.upper)
             assert f"{1 / ratio:,.0f}" == shown, (c, shown)
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(300)
+def test_ch13_seed_table_and_demo_output_match_the_demo():
+    import importlib
+    import subprocess
+    import sys
+
+    demo13 = importlib.import_module("demos.13_informed_rrt_star")
+    text = doc("13_informed_rrt_star.md")
+    run_it = text.split("## Run it")[1].split("\n## ")[0]
+    out = subprocess.run([sys.executable, "demos/13_informed_rrt_star.py", "--headless"], cwd=ROOT, check=True,
+                         capture_output=True, text=True).stdout
+    block = run_it.split("```text\n")[1].split("```")[0]
+    strip = lambda t: [re.sub(r"\s*\([\d.]+ s\)", "", line).rstrip() for line in t.strip().splitlines()]  # noqa: E731
+    assert strip(block) == strip(out)                           # the pasted output, minus the machine-dependent times
+
+    space = demo13.make_space(full=False)
+    table = re.findall(r"^\| (\d) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \|$", run_it, re.M)
+    assert [row[0] for row in table] == ["1", "2", "3"]
+    for seed, *shown in table:
+        got = [f"{demo13.cost_at(demo13.run(space, v, int(seed), 5000)[1], 15_000):.2f}" for v in demo13.VARIANTS]
+        assert got == shown, (seed, got, shown)
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(300)
+def test_ch13_break_it_numbers_match_the_script():
+    import importlib
+
+    from planners import compute_path_length, informed_rrt_star
+
+    demo13 = importlib.import_module("demos.13_informed_rrt_star")
+    tip = doc("13_informed_rrt_star.md").split("> **Break it.**")[1].split("\n## ")[0]
+    expected = {(True, 5): re.search(r"max_neighbors=5: (\[[^\]]+\])", tip).group(1),
+                (True, 20): re.search(r"You should see:\*\* `(\[[^`]+\])`\. The samples", tip).group(1),
+                (False, 20): re.search(r"You should see:\*\* `(\[[^`]+\])`\. Uniform", tip).group(1)}
+    space = demo13.make_space(full=False)
+    for (informed, k), want in expected.items():
+        row = [round(compute_path_length(informed_rrt_star(space, demo13.demo00.Q_START, demo13.demo00.Q_GOAL,
+                                                           seed=seed, max_iters=5000, timeout=1e9, informed=informed,
+                                                           max_neighbors=k)[0]), 2) for seed in (1, 2, 3)]
+        assert str(row) == want, (informed, k, row, want)
