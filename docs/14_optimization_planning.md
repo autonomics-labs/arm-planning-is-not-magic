@@ -53,64 +53,8 @@ P_k = \frac{e^{-h\,(S_k - S_\min)/(S_\max - S_\min)}}{\sum_j e^{-h\,(S_j - S_\mi
 Step 3 is the whole idea, and it is [`stomp_update`](../planners/stomp.py): it is this chapter's exercise. Nothing is
 differentiated. The cost can be anything you can evaluate, even a count of colliding poses (Break it 1).
 
-```python
-ROLLOUTS, NOISE, ITERATIONS = 8, 0.1, 100   # Break it: change ONE of these
-
-import importlib
-from core.robot_model import UR5RobotModel
-from planners import compute_path_length
-from planners.chomp import ObstacleCost
-from planners.stomp import stomp
-
-demo00 = importlib.import_module("demos.00_start_here")
-checker = demo00.SCENE.apply_collision(UR5RobotModel())
-result = stomp(checker, demo00.Q_START, demo00.Q_GOAL, rollouts=ROLLOUTS, noise=NOISE, iterations=ITERATIONS, seed=0)
-
-worst = min(ObstacleCost(checker).clearances(q).min() for q in result.path)
-print(f"{result.seconds:.1f} s, path {compute_path_length(list(result.path)):.2f} rad, "
-      f"cost {result.cost_history[0]:.1f} -> {result.cost_history[-1]:.2f}")
-print(f"closest waypoint clearance: {worst * 100:+.1f} cm")
-print("collision-free every 0.01 rad:", result.collision_free)
-```
-
-```text
-1.7 s, path 2.19 rad, cost 36.5 -> 1.06
-closest waypoint clearance: +0.5 cm
-collision-free every 0.01 rad: True
-```
-
-> [!TIP]
-> **Break it.** Change one value in the first line, predict, then run.
->
-> 1. **Remove the noise:** `NOISE = 0.0`. **You should see** the straight line back (1.57 rad, `-9.1 cm`, `False`):
->    with no noisy copies, every copy *is* the path, and there is nothing to average.
-> 2. **Too much noise:** `NOISE = 1.0`. **You should see** `True` but a longer path (2.82 rad): big jumps find a way
->    out, and the average of big jumps is a loose path.
-> 3. **Fewer copies:** `ROLLOUTS = 2`. **You should see** about the same path (2.19 rad) in half the time (0.8 s):
->    on this problem a few copies are enough.
-> 4. **No gradient at all:** score a path by *how many poses collide* (a 0/1 cost: no slope, no distance). CHOMP and
->    TrajOpt could not even start on it. From the straight line, 33 of 38 waypoints collide. After STOMP on that cost,
->    0 do (seed 0; other seeds leave 0 or 1, and the checker still has the last word):
->
->    ```python
->    import importlib
->    import numpy as np
->    from core.robot_model import UR5RobotModel
->    from planners.chomp import resample
->    from planners.stomp import stomp_path
->
->    demo00 = importlib.import_module("demos.00_start_here")
->    robot = UR5RobotModel()
->
->    def hits(q):                      # 1 if the pose collides, else 0
->        return np.array([float(robot.in_collision(row)) for row in q])
->
->    line = resample(np.array([demo00.Q_START, demo00.Q_GOAL]), 40)
->    path, _ = stomp_path(hits, demo00.Q_START, demo00.Q_GOAL, bounds=robot.joint_limits(), seed=0)
->    print(int(hits(line[1:-1]).sum()), "->", int(hits(path[1:-1]).sum()), "colliding waypoints of 38")
->    ```
-
-STOMP's weakness is the noise itself: it can graze. Section 6 measures how often.
+Run it on demo 00 (`try_stomp.py`, in *Run it* below): 2.19 rad in 1.7 s, collision-free. STOMP's weakness is the
+noise itself: it can graze. Section 6 measures how often.
 
 ---
 
@@ -139,7 +83,7 @@ Two details are the chapter's lessons, both found by failing:
 
 ---
 
-## 4. Run it
+## 4. Compare them
 
 ```bash
 python demos/14_optimization_planning.py
@@ -288,6 +232,78 @@ checker's verdict is the only one that counts.** None of the three beat sampling
 | Obstacles must be *constraints*, with margins you control | **TrajOpt-lite** (or TrajOpt, Drake, GuSTO) | The clearance enters as a row, not a price |
 | Path quality matters, and you have a first path | **Plan, optimise, verify** | The checker decides: keep the optimized path, or fall back to the seed |
 | A free path to the *other* side of an obstacle | **Sampling**, or optimize from several seeds | An optimizer does not cross a hump |
+
+---
+
+## Run it
+
+```bash
+python demos/14_optimization_planning.py              # section 4's table (about 20 s)
+python demos/14_optimization_planning.py --toy        # section 5's disk
+python demos/14_optimization_planning.py --windows 8  # section 5's wall
+python demos/14_optimization_planning.py --sweep 12   # section 6 (about 10 minutes)
+```
+
+To see STOMP alone, save this as `try_stomp.py` and run it:
+
+```python
+ROLLOUTS, NOISE, ITERATIONS = 8, 0.1, 100   # Break it: change ONE of these
+
+import importlib
+from core.robot_model import UR5RobotModel
+from planners import compute_path_length
+from planners.chomp import ObstacleCost
+from planners.stomp import stomp
+
+demo00 = importlib.import_module("demos.00_start_here")
+checker = demo00.SCENE.apply_collision(UR5RobotModel())
+result = stomp(checker, demo00.Q_START, demo00.Q_GOAL, rollouts=ROLLOUTS, noise=NOISE, iterations=ITERATIONS, seed=0)
+
+worst = min(ObstacleCost(checker).clearances(q).min() for q in result.path)
+print(f"{result.seconds:.1f} s, path {compute_path_length(list(result.path)):.2f} rad, "
+      f"cost {result.cost_history[0]:.1f} -> {result.cost_history[-1]:.2f}")
+print(f"closest waypoint clearance: {worst * 100:+.1f} cm")
+print("collision-free every 0.01 rad:", result.collision_free)
+```
+
+```text
+1.7 s, path 2.19 rad, cost 36.5 -> 1.06
+closest waypoint clearance: +0.5 cm
+collision-free every 0.01 rad: True
+```
+
+> [!TIP]
+> **Break it.** Change one value in the first line, predict, then run.
+>
+> 1. **Remove the noise:** `NOISE = 0.0`. **You should see** the straight line back (1.57 rad, `-9.1 cm`, `False`):
+>    with no noisy copies, every copy *is* the path, and there is nothing to average.
+> 2. **Too much noise:** `NOISE = 1.0`. **You should see** `True` but a longer path (2.82 rad): big jumps find a way
+>    out, and the average of big jumps is a loose path.
+> 3. **Fewer copies:** `ROLLOUTS = 2`. **You should see** about the same path (2.19 rad) in half the time (0.8 s):
+>    on this problem a few copies are enough.
+> 4. **No gradient at all:** score a path by *how many poses collide* (a 0/1 cost: no slope, no distance), with the
+>    script below. **You should see** 33 colliding waypoints on the straight line become 0 after STOMP (seed 0; other
+>    seeds leave 0 or 1, and the checker still has the last word). CHOMP and TrajOpt could not even start on this cost.
+
+The script for Break it 4:
+
+```python
+import importlib
+import numpy as np
+from core.robot_model import UR5RobotModel
+from planners.chomp import resample
+from planners.stomp import stomp_path
+
+demo00 = importlib.import_module("demos.00_start_here")
+robot = UR5RobotModel()
+
+def hits(q):                      # 1 if the pose collides, else 0
+    return np.array([float(robot.in_collision(row)) for row in q])
+
+line = resample(np.array([demo00.Q_START, demo00.Q_GOAL]), 40)
+path, _ = stomp_path(hits, demo00.Q_START, demo00.Q_GOAL, bounds=robot.joint_limits(), seed=0)
+print(int(hits(line[1:-1]).sum()), "->", int(hits(path[1:-1]).sum()), "colliding waypoints of 38")
+```
 
 ---
 
