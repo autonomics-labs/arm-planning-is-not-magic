@@ -239,4 +239,4 @@ def test_rrt_star_says_it_is_not_asymptotically_optimal_and_why():
     doc = inspect.getdoc(scratch.rrt_star)
     assert "not asymptotically optimal" in doc and "How far from optimal?" in doc
     assert inspect.signature(scratch.rrt_star).parameters["refine_iters"].default == 50 and "(50)" in doc
-    assert "max_neighbors=5" in inspect.getsource(scratch.rrt_star) and "at most 5 neighbours" in doc
+    assert inspect.signature(scratch.rrt_star).parameters["max_neighbors"].default == 5 and "at most 5 neighbours" in doc
