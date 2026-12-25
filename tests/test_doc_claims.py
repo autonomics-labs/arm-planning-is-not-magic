@@ -240,7 +240,7 @@ def test_chapter_12s_controller_input_is_what_the_course_writes(tmp_path):
 def test_the_main_path_is_00_to_10_and_12_and_its_time_adds_up():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     minutes = {int(n): int(m) for n, m in re.findall(r"^\| (\d\d) \| [^|]*\| ~(\d+) min", readme, re.M)}
-    main = sorted(n for n in minutes if n != 11)
+    main = sorted(n for n in minutes if n != 11 and n < 13)        # 13 and up: the Advanced table, not the main path
     assert main == [*range(11), 12]
     total = sum(minutes[n] for n in main)
     assert abs(total - 7 * 60) <= 15, total                         # "about 7 hours"
