@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **TrajOpt-lite (chapter 14):** `planners/trajopt.py` adds `trajopt` and `TrajOptPlanner`: sequential convex optimisation with each clearance linearised and kept above its margin, a trust region, a growing penalty and a swept check between waypoints. Like CHOMP, it reports success only when the course's checker passes every 0.01 rad.
 - **STOMP (chapter 14):** `planners/stomp.py` adds `stomp_update`, `stomp_path` (STOMP on any cost, no gradient) and `stomp` / `StompPlanner` on the arm, using the same obstacle cost and final 0.01 rad check as CHOMP.
 - **`ObstacleCost.cost` and `ObstacleCost.rows`:** two additive methods in `planners/chomp.py` for chapter 14: the obstacle cost without its gradient, and every clearance with its own Jacobian row. `gradient` is unchanged; a test checks both against it exactly.
 - **Edge checking in batches (advanced chapter 15):** set `state_space.batch_edges = True` and the scratch planners check each edge's samples in two `is_valid_batch` calls (the endpoint and bisection samples first, so a blocked edge still exits early). Off by default; the planners find identical paths either way (`tests/test_batch_edges.py`).
