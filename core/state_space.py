@@ -28,6 +28,8 @@ class JointStateSpace:
     - Only reasons about valid configurations
     """
 
+    batch_edges = False   # set True to let the scratch planners check each edge's samples in one batch (chapter 15)
+
     def __init__(self, robot_model: RobotModel):
         """Initialize the joint state space."""
         self.robot = robot_model
