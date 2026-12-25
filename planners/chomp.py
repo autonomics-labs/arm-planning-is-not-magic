@@ -216,6 +216,49 @@ class ObstacleCost:
         """The cost of one configuration: obstacles, floor and self."""
         return float(self.gradient(q)[0][0])
 
+    def cost(self, path):
+        """Obstacle, floor and self-collision cost of each waypoint (W,): ``gradient(path)[0]`` without the gradient.
+
+        Gradient-free optimisers (STOMP, chapter 14) only need this, and it costs about half as much.
+        """
+        body = self.body
+        points = body.locate(path)[0]
+        d, _ = self._distances(points)
+        cost = hinge_cost(d - body.radius, self.epsilon)[0].sum(axis=1)
+        a, b = body.pair_a, body.pair_b
+        c_a, c_b = closest_points(points[:, body.first[a]], points[:, body.last[a]],
+                                  points[:, body.first[b]], points[:, body.last[b]])
+        gap = np.linalg.norm(c_a - c_b, axis=2) - body.capsule_radius[a] - body.capsule_radius[b]
+        return cost + hinge_cost(gap, self.self_epsilon)[0].sum(axis=1)
+
+    def rows(self, path):
+        """Every clearance of every waypoint, with its own Jacobian row: for solvers that linearise each one.
+
+        Returns ``(clearance (W, R), jacobian (W, R, 6), margin (R,))``. The R rows are the body points
+        (obstacles and floor, margin ``epsilon``) followed by the capsule pairs (self-collision, margin
+        ``self_epsilon``). ``gradient`` is these rows weighted by the hinge slope and summed; the same chain rule,
+        kept apart so a solver can use each one as a constraint.
+        """
+        body = self.body
+        points, axes, origins = body.locate(path)
+        d, grad_d = self._distances(points)
+        velocity = np.cross(axes[:, None, :, :], points[:, :, None, :] - origins[:, None, :, :])   # (W, P, 6, 3)
+        jacobian = np.einsum("wpc,wpjc->wpj", grad_d, velocity * body.moved_by[None, :, :, None])
+        a, b = body.pair_a, body.pair_b
+        c_a, c_b = closest_points(points[:, body.first[a]], points[:, body.last[a]],
+                                  points[:, body.first[b]], points[:, body.last[b]])
+        between = c_a - c_b
+        length = np.linalg.norm(between, axis=2)
+        u = between / np.where(length > 0.0, length, 1.0)[..., None]
+        def material_velocity(c, capsules):
+            moved = body.capsule_link[capsules][:, None] > np.arange(len(body.axes))[None, :]
+            return np.cross(axes[:, None], c[:, :, None] - origins[:, None]) * moved[None, :, :, None]
+        self_jacobian = np.einsum("wkc,wkjc->wkj", u, material_velocity(c_a, a) - material_velocity(c_b, b))
+        gap = length - body.capsule_radius[a] - body.capsule_radius[b]
+        margin = np.concatenate((np.full(d.shape[1], self.epsilon), np.full(len(a), self.self_epsilon)))
+        return (np.concatenate((d - body.radius, gap), axis=1), np.concatenate((jacobian, self_jacobian), axis=1),
+                margin)
+
     def gradient(self, path):
         """Obstacle cost of each waypoint (W,) and its gradient (W, 6), for waypoints ``path`` (W, 6).
 
