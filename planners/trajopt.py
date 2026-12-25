@@ -58,7 +58,7 @@ def _sweep_rows(obstacles: ObstacleCost, path: np.ndarray):
 
 def trajopt(checker: ShapeCollisionManager, start, goal, *, initial=None, waypoints: int = 40, iterations: int = 30,
             sweep: bool = True, trust: float = 0.1, penalty: float = 10.0, penalty_growth: float = 3.0,
-            penalty_max: float = 1e4, epsilon: float = 0.05, self_epsilon: float = 0.02, sweep_margin: float = 0.02,
+            penalty_max: float = 1e4, tolerance: float = 1e-4, epsilon: float = 0.05, self_epsilon: float = 0.02, sweep_margin: float = 0.02,
             check_step: float = 0.01) -> ChompResult:
     """Plan from ``start`` to ``goal`` among ``checker``'s obstacles by sequential convex optimisation.
 
@@ -69,6 +69,8 @@ def trajopt(checker: ShapeCollisionManager, start, goal, *, initial=None, waypoi
     penalty:        the weight on each squared violation; it multiplies by ``penalty_growth`` (up to ``penalty_max``)
                     after every iteration that ends with a clearance more than 1 mm short of its margin.
                     Set ``penalty=penalty_max`` to hold it high from the start.
+    tolerance:      stop early when a step lowers the merit by less than this fraction, once the penalty has stopped
+                    growing (no clearance short, or it is at ``penalty_max``).
     The result's ``collision_free`` comes from ``checker.in_collision`` every ``check_step`` rad, never from the model.
     ``cost_history`` is the largest shortfall [m] of any clearance below its margin, after each iteration.
     """
@@ -110,6 +112,7 @@ def trajopt(checker: ShapeCollisionManager, start, goal, *, initial=None, waypoi
         short, swept = shortfalls(p)
         return max(short.max(), swept.max() if sweep else 0.0)
 
+    short_limit = 2e-4                                                           # [m] a violation this small is zero
     mu, radius, history = penalty, trust, []
     for _ in range(iterations):
         x = path[1:-1]
@@ -153,16 +156,20 @@ def trajopt(checker: ShapeCollisionManager, start, goal, *, initial=None, waypoi
                 blocks.append(block)
             return np.vstack(blocks)
 
-        solution = least_squares(residual, np.zeros(n * joints), jac=jacobian, bounds=(-radius, radius), max_nfev=15)
+        solution = least_squares(residual, np.zeros(n * joints), jac=jacobian, bounds=(-radius, radius), max_nfev=6)
         trial = path.copy()
         trial[1:-1] = np.clip(x + solution.x.reshape(n, joints), lower, upper)
-        if merit(trial, mu) < merit(path, mu):
+        before, after = merit(path, mu), merit(trial, mu)
+        improved = after < before
+        if improved:
             path, radius = trial, min(radius * 1.5, 3 * trust)
         else:
             radius *= 0.5
         history.append(float(worst(path)))
-        if history[-1] > 1e-3:
+        if history[-1] > short_limit and mu < penalty_max:
             mu = min(mu * penalty_growth, penalty_max)
+        elif improved and before - after < tolerance * before:             # settled, and the penalty can't grow further
+            break
         if radius < 1e-3:
             break
     return ChompResult(path, path_is_free(checker, path, check_step), perf_counter() - t0, history)
