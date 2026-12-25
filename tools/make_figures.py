@@ -1007,8 +1007,10 @@ def draw_A1_chomp(out_path: Path) -> None:
 
 
 # Chapter 15's timings. Wall-clock time cannot be redrawn to the pixel, so the left panel plots the numbers section 1
-# of ``python demos/15_production_speed.py`` printed (5000 random configurations, Apple M-series, best of 3): paste a
-# new run here when the chapter's text changes. The right panel is recomputed: the planners are seeded.
+# of ``python demos/15_production_speed.py`` printed (5000 random configurations, best of 3, on the machine named in
+# CH15_MACHINE): re-run that command and paste its section 1 here when the chapter's text changes. The right panel
+# is recomputed: the planners are seeded.
+CH15_MACHINE = "Apple M3 Pro, Dec 2026"
 CH15_SCALAR_US = 32.7
 CH15_BATCH_US = {1: 53.45, 10: 16.95, 100: 6.01, 1000: 4.31}
 
@@ -1037,7 +1039,8 @@ def draw_15_production_speed(out_path: Path) -> None:
     ax2.set(ylim=(0, 110), ylabel="paths valid under the capsule checker\n(of 100 RRT-Connect plans)",
             title="A thinner model plans paths\nthat the capsule model rejects")
     ax2.grid(alpha=0.25, axis="y")
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.text(0.02, 0.01, f"Left panel measured on {CH15_MACHINE}; your numbers will differ, the shape won't.", ha="left")
     _save(fig, out_path)
 
 
