@@ -911,15 +911,15 @@ def draw_13_informed_rrt_star(out_path: Path) -> None:
     q_start, q_goal = np.array([-0.5, -1.0]), np.array([1.6, -1.0])  # a band of C_obs part-way in the line
     assert not robot.in_collision(q_start) and not robot.in_collision(q_goal)
     path, stats = informed_rrt_star(space, q_start, q_goal, step_size=0.5, edge_step=0.05, rewire_radius=1.1,
-                                    seed=42, max_iters=4000, timeout=1e9)
+                                    seed=42, max_iters=2000, timeout=1e9)
     assert path is not None
     costs = [h[3] for h in stats["history"]]
     c_first, c_last = costs[0], costs[-1]
     c_min = float(np.linalg.norm(q_goal - q_start))
     centre, angle = (q_start + q_goal) / 2, 0.0   # the start-goal line is the theta_1 axis here
 
-    ur5, iters, curves = demo13.make_space(full=False), 5000, {name: [] for name in demo13.VARIANTS}
-    for seed in range(1, 5):
+    ur5, iters, curves = demo13.make_space(full=False), 1000, {name: [] for name in demo13.VARIANTS}
+    for seed in range(1, 4):
         for name in demo13.VARIANTS:
             curves[name].append(demo13.run(ur5, name, seed, iters)[1])
     seed1 = curves[demo13.VARIANTS[2]][0]
@@ -946,8 +946,8 @@ def draw_13_informed_rrt_star(out_path: Path) -> None:
             title=f"2-joint arm: a path shorter than {c_first:.2f} rad lies inside\nthe dashed ellipse, one shorter than {c_last:.2f} inside the solid")
     ax1.grid(alpha=0.2)
 
-    demo13.draw_curves(ax2, curves, 25_000, colors=[C_ALT, C_HIT, C_MAIN])  # every run is longer than 25,000 checks
-    ax2.set_title("UR5, demo 00's scene: cost of the best\npath so far (median and range, 4 seeds)")
+    demo13.draw_curves(ax2, curves, 6_000, colors=[C_ALT, C_HIT, C_MAIN])  # every run is longer than 6,000 checks
+    ax2.set_title("UR5, demo 00's scene: cost of the best\npath so far (median and range, 3 seeds)")
     ax2.grid(alpha=0.25)
     handles = [*ax1.get_legend_handles_labels()[0], *ax2.get_legend_handles_labels()[0]]
     fig.legend(handles=[plt.Line2D([], [], color=C_PATH, lw=1.4, ls="--", label="ellipse, first path"),
