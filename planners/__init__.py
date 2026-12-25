@@ -2,6 +2,7 @@
 
 From-scratch planners (no OMPL required, built directly on ``JointStateSpace``):
 - ``rrt``, ``rrt_connect``, ``rrt_star``, ``prm``
+- ``informed_rrt_star`` (chapter 13), ``informed_sample``, ``ellipsoid_volume_ratio``
 - ``ScratchPlanner``, ``SCRATCH_PLANNERS``
 
 Production OMPL planners (when ``ompl`` is installed, in ``PLANNERS``):
@@ -10,6 +11,7 @@ Production OMPL planners (when ``ompl`` is installed, in ``PLANNERS``):
 """
 
 from planners.benchmark import benchmark, print_comparison_table
+from planners.informed import ellipsoid_volume_ratio, informed_rrt_star, informed_sample
 from planners.scratch import (
     SCRATCH_PLANNERS,
     ScratchPlanner,
@@ -27,6 +29,9 @@ __all__ = [
     "Tree",
     "benchmark",
     "compute_path_length",
+    "ellipsoid_volume_ratio",
+    "informed_rrt_star",
+    "informed_sample",
     "print_comparison_table",
     "prm",
     "rrt",
