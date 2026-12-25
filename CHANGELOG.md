@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **`ObstacleCost.cost` and `ObstacleCost.rows`:** two additive methods in `planners/chomp.py` for chapter 14: the obstacle cost without its gradient, and every clearance with its own Jacobian row. `gradient` is unchanged; a test checks both against it exactly.
 - **Faster scratch planners:** `Tree.nearest` and `Tree.near` in `planners/scratch.py` read the nodes from a growing NumPy buffer instead of rebuilding an array from the node list on every call; paths and `web/fixtures/planners_2link.json` are byte-identical.
 - **README hero shows raw → smoothed path length:** the hero scoreboard and overlay now read `raw X → Y rad` (the planner's unsmoothed path, then the smoothed one), `--hero-seeds` prints median raw length, and the caption under the hero says why RRT* has the shorter raw path yet does not end shortest.
 - **README hero labels `planning …` and `execution … s`:** renamed the hero scoreboard and overlay labels from `planned in …` / `moves in … s` / `ranked by motion time` to `planning …` / `execution … s` / `ranked by execution time`, and updated the README caption to match.

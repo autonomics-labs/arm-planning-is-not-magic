@@ -135,3 +135,32 @@ def test_too_few_waypoints_is_a_clear_error_not_a_crash():
     with pytest.raises(ValueError, match="at least 3 waypoints"):
         chomp(CHECKER, demo00.Q_START, demo00.Q_GOAL, waypoints=2)
     assert len(chomp(CHECKER, demo00.Q_START, demo00.Q_GOAL, waypoints=3, iterations=5).path) == 3
+
+
+# --- ObstacleCost.cost and .rows (chapter 14): the same numbers, without or before the sum -----------------------------
+
+@settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(st.lists(configuration, min_size=1, max_size=3))
+def test_cost_and_rows_agree_with_gradient_exactly(path):
+    path = np.array(path)
+    costs, gradient = COST.gradient(path)
+    np.testing.assert_array_equal(COST.cost(path), costs)
+    clearance, jacobian, margin = COST.rows(path)
+    n_points = len(COST.body.radius)
+    slope = np.concatenate((hinge_cost(clearance[:, :n_points], COST.epsilon)[1],
+                            hinge_cost(clearance[:, n_points:], COST.self_epsilon)[1]), axis=1)
+    np.testing.assert_allclose(np.einsum("wr,wrj->wj", slope, jacobian), gradient, rtol=1e-9, atol=1e-9)
+    assert margin.shape == (clearance.shape[1],)
+
+
+def test_rows_jacobian_matches_finite_differences():
+    rng = np.random.default_rng(3)
+    q = rng.uniform(-1.0, 1.0, 6)
+    clearance, jacobian, _ = COST.rows(q[None])
+    h = 1e-6
+    for j in range(6):
+        step = np.zeros(6)
+        step[j] = h
+        numeric = (COST.rows((q + step)[None])[0] - COST.rows((q - step)[None])[0]) / (2 * h)
+        np.testing.assert_allclose(jacobian[0, :, j], numeric[0], atol=1e-4,
+                                   err_msg=f"Jacobian column {j} disagrees with finite differences.")
