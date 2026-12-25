@@ -112,6 +112,7 @@ DEMOS = [  # in chapter order
     "demos.09_toppra_vs_ruckig",
     "demos.10_tracking_controller",
     "demos.11_constrained_motion",
+    "demos.13_informed_rrt_star",
     "demos.A1_chomp_ur5",
 ]
 

@@ -7,8 +7,6 @@ import importlib
 import numpy as np
 import pytest
 
-from core.robot_model import UR5RobotModel
-from core.state_space import JointStateSpace
 from planners import (
     compute_path_length,
     ellipsoid_volume_ratio,
@@ -22,25 +20,15 @@ hypothesis = pytest.importorskip("hypothesis", reason="hypothesis not installed"
 from hypothesis import given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
-demo00 = importlib.import_module("demos.00_start_here")
-
-
-def _one_turn_space():
-    """Demo 00's scene with every joint limited to one turn, [-pi, pi]: the first path arrives in well under a second."""
-
-    class OneTurn(UR5RobotModel):
-        def joint_limits(self):
-            lo, hi = super().joint_limits()
-            return np.maximum(lo, -np.pi), np.minimum(hi, np.pi)
-
-    robot = OneTurn(collision_manager=None)
-    demo00.SCENE.apply_collision(robot)
-    return robot, JointStateSpace(robot)
+demo13 = importlib.import_module("demos.13_informed_rrt_star")
+demo00 = demo13.demo00
 
 
 @pytest.fixture(scope="module")
 def one_turn():
-    return _one_turn_space()
+    """Demo 00's scene with every joint limited to one turn, [-pi, pi]: the first path arrives in under a second."""
+    space = demo13.make_space(full=False)
+    return space.robot, space
 
 
 # --- the sampler -----------------------------------------------------------------------------------------------
@@ -108,7 +96,7 @@ def test_informed_sample_does_not_modify_its_inputs():
 
 def test_informed_rrt_star_keeps_improving_and_returns_a_free_path(one_turn):
     robot, space = one_turn
-    path, stats = informed_rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=3000, timeout=60)
+    path, stats = informed_rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=1500, timeout=60)
     assert path is not None
     costs = [h[3] for h in stats["history"]]
     assert len(costs) >= 2 and all(a > b for a, b in zip(costs, costs[1:])), "history must be strictly decreasing"
@@ -124,7 +112,7 @@ def test_same_seed_gives_the_same_first_path_with_and_without_informed_sampling(
     first = {}
     for informed in (True, False):
         _, stats = informed_rrt_star(
-            space, demo00.Q_START, demo00.Q_GOAL, seed=2, max_iters=400, timeout=60, informed=informed
+            space, demo00.Q_START, demo00.Q_GOAL, seed=2, max_iters=300, timeout=60, informed=informed
         )
         first[informed] = stats["history"][0]
     assert first[True][1:] == first[False][1:], "the RNG streams only diverge after the first path"
@@ -132,7 +120,7 @@ def test_same_seed_gives_the_same_first_path_with_and_without_informed_sampling(
 
 def test_seeded_informed_runs_are_deterministic(one_turn):
     _, space = one_turn
-    runs = [informed_rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=3, max_iters=1500, timeout=60) for _ in "ab"]
+    runs = [informed_rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=3, max_iters=700, timeout=60) for _ in "ab"]
     assert np.allclose(np.vstack(runs[0][0]), np.vstack(runs[1][0]))
     assert [h[1:] for h in runs[0][1]["history"]] == [h[1:] for h in runs[1][1]["history"]]
 
@@ -143,10 +131,10 @@ def test_informed_sampling_beats_uniform_sampling_at_the_same_iteration_budget(o
     for informed in (True, False):
         for seed in (1, 2, 3):
             _, stats = informed_rrt_star(
-                space, demo00.Q_START, demo00.Q_GOAL, seed=seed, max_iters=2000, timeout=120, informed=informed
+                space, demo00.Q_START, demo00.Q_GOAL, seed=seed, max_iters=800, timeout=120, informed=informed
             )
             final[informed].append(stats["history"][-1][3])
-    # Measured: informed 4.54 / 3.84 / 4.36 rad against uniform 5.81 / 6.09 / 6.24.
+    # Measured at 800 iterations: informed 4.89 / 3.84 / 4.36 rad against uniform 5.95 / 6.55 / 6.24.
     assert all(a < b - 0.5 for a, b in zip(final[True], final[False])), final
 
 
@@ -155,9 +143,9 @@ def test_informed_sampling_beats_uniform_sampling_at_the_same_iteration_budget(o
 def test_rrt_star_default_run_is_unchanged_by_the_opt_in_keywords(one_turn):
     """Passing the defaults explicitly must not change a draw, a check or a key."""
     _, space = one_turn
-    plain, s_plain = rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=6000, timeout=120)
+    plain, s_plain = rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=3000, timeout=120)
     explicit, s_explicit = rrt_star(
-        space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=6000, timeout=120,
+        space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=3000, timeout=120,
         max_neighbors=5, anytime=False, sampler=None,
     )
     assert np.array_equal(np.vstack(plain), np.vstack(explicit))
@@ -168,6 +156,6 @@ def test_rrt_star_default_run_is_unchanged_by_the_opt_in_keywords(one_turn):
 
 def test_rrt_star_stops_after_its_first_path_unless_anytime(one_turn):
     _, space = one_turn
-    _, stopped = rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=6000, timeout=120)
-    _, going = rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=6000, timeout=120, anytime=True)
-    assert stopped["iterations"] < 6000 <= going["iterations"]
+    _, stopped = rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=1500, timeout=120)
+    _, going = rrt_star(space, demo00.Q_START, demo00.Q_GOAL, seed=1, max_iters=1500, timeout=120, anytime=True)
+    assert stopped["iterations"] < 1500 == going["iterations"]

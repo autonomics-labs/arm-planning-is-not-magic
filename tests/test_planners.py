@@ -18,6 +18,7 @@ from core.state_space import JointStateSpace
 pytest.importorskip("ompl", reason="OMPL not installed")
 
 from planners import PLANNERS, OMPLPlanner, benchmark, compute_path_length  # noqa: E402
+from planners.ompl import ANYTIME_PLANNERS  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -56,6 +57,17 @@ def test_all_planners_find_path_and_match_ompl_class(open_space, algorithm):
     path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
     assert_valid_path(path, Q_START, Q_GOAL)
     assert type(planner._planner).__name__ == PLANNERS[algorithm].__name__
+
+
+@pytest.mark.ompl
+@pytest.mark.parametrize("algorithm", list(ANYTIME_PLANNERS))
+def test_anytime_planners_find_path_and_stay_out_of_the_benchmark_table(open_space, algorithm):
+    """Informed RRT* and BIT* use their whole time budget, so benchmark() must not run them by default."""
+    assert algorithm not in PLANNERS
+    planner = OMPLPlanner(open_space, algorithm=algorithm)
+    path = planner.plan(Q_START, Q_GOAL, timeout=TIMEOUT)
+    assert_valid_path(path, Q_START, Q_GOAL)
+    assert type(planner._planner).__name__ == ANYTIME_PLANNERS[algorithm].__name__
 
 
 @pytest.mark.ompl
