@@ -94,6 +94,10 @@ class URDFRobotModel:
         """``(starts, ends)`` of all capsules: the 8 chain capsules, then the housings."""
         return self.kinematics.capsule_segments(q)
 
+    def capsule_segments_batch(self, Q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """``capsule_segments`` for a (B, dof) batch: two (B, K, 3) arrays."""
+        return self.kinematics.capsule_segments_batch(Q)
+
     def link_positions(self, q: np.ndarray) -> np.ndarray:
         """Nine points in chain order, including the upper-arm end and EE."""
         return self.kinematics.link_positions(q)
