@@ -35,25 +35,26 @@ def _in_reference_env() -> bool:
     return (3, 11) <= mp_ver < (3, 12) and np_major == 2
 
 
-def test_all_committed_figures_exist_and_match_generator(tmp_path):
-    """Verify every figure exists, builds cleanly, and matches pixels in reference envs."""
+@pytest.mark.parametrize("key", list(_load_make_figures().FIGURES), ids=str)   # one test, so one 30 s timeout, per figure
+def test_all_committed_figures_exist_and_match_generator(key, tmp_path):
+    """Verify the figure exists, builds cleanly, and matches pixels in reference envs."""
     mod = _load_make_figures()
     check_pixels = _in_reference_env()
-    for filename, builder in mod.FIGURES.values():
-        committed = mod.DEFAULT_OUT_DIR / filename
-        assert committed.exists(), f"Missing committed figure {committed}"
-        fresh = tmp_path / filename
-        builder(fresh)
-        assert fresh.exists() and fresh.stat().st_size > 0
+    filename, builder = mod.FIGURES[key]
+    committed = mod.DEFAULT_OUT_DIR / filename
+    assert committed.exists(), f"Missing committed figure {committed}"
+    fresh = tmp_path / filename
+    builder(fresh)
+    assert fresh.exists() and fresh.stat().st_size > 0
 
-        img_a = matplotlib.image.imread(committed)
-        img_b = matplotlib.image.imread(fresh)
-        assert img_a.shape[2:] == img_b.shape[2:], f"Channel mismatch for {filename}"
-        assert abs(img_a.shape[0] - img_b.shape[0]) <= 32 and abs(img_a.shape[1] - img_b.shape[1]) <= 32, (
-            f"Unexpected image dimensions for {filename}: {img_b.shape} vs {img_a.shape}"
-        )
-        if check_pixels:
-            assert mod._images_match(committed, fresh), f"Figure {filename} is stale — rerun tools/make_figures.py"
+    img_a = matplotlib.image.imread(committed)
+    img_b = matplotlib.image.imread(fresh)
+    assert img_a.shape[2:] == img_b.shape[2:], f"Channel mismatch for {filename}"
+    assert abs(img_a.shape[0] - img_b.shape[0]) <= 32 and abs(img_a.shape[1] - img_b.shape[1]) <= 32, (
+        f"Unexpected image dimensions for {filename}: {img_b.shape} vs {img_a.shape}"
+    )
+    if check_pixels:
+        assert mod._images_match(committed, fresh), f"Figure {filename} is stale — rerun tools/make_figures.py"
 
 
 def test_make_figures_check_passes_and_detects_drift(tmp_path, monkeypatch):
