@@ -91,23 +91,40 @@ def ompl_rows(space, seed, seconds):
         print(f"  {name:<14}" + "".join(fmt(c) for c in costs) + " rad")
 
 
+def draw_curves(ax, curves, budget, colors=None):
+    """Median cost against collision checks on ``ax``, with the min-max band over seeds (chapter 13's figure too).
+
+    A variant with one point per run (``rrt_star`` as shipped) stopped there: it is drawn up to its stop, with a cross.
+    """
+    ended = {name for name, per_seed in curves.items() if all(len(c) <= 1 for c in per_seed)}
+    start = max(c[0][0] for name, per_seed in curves.items() if name not in ended for c in per_seed if c)
+    grid = np.linspace(start, budget, 200)
+    for k, (name, per_seed) in enumerate(curves.items()):
+        color = None if colors is None else colors[k]
+        if name in ended:
+            stop = float(np.median([c[0][0] for c in per_seed]))
+            cost = float(np.median([c[0][1] for c in per_seed]))
+            ax.plot([stop], [cost], marker="X", ms=9, ls="none", color=color, mec="white", zorder=5,
+                    label=f"{name} (stops at {stop / 1000:.1f}k)")
+            continue
+        costs = np.array([[cost_at(c, g) for g in grid] for c in per_seed])
+        ax.plot(grid, np.nanmedian(costs, axis=0), label=name, color=color, lw=2, ls="--" if k == 1 else "-")
+        ax.fill_between(grid, np.nanmin(costs, axis=0), np.nanmax(costs, axis=0), alpha=0.2, color=color, lw=0)
+    ax.annotate(f"curves start at {start / 1000:.0f}k checks,\nwhen every seed has a path", (start, 0.3),
+                xycoords=("data", "axes fraction"), ha="left", va="bottom", fontsize=9, color="#444444")
+    ax.axhline(STRAIGHT_LINE, ls="--", c="grey", lw=1, label=f"straight line, blocked ({STRAIGHT_LINE:.2f})")
+    ax.axhline(SHORTEST_FOUND, ls=":", c="grey", lw=1, label=f"shortest found ({SHORTEST_FOUND})")
+    ax.set(xlabel="collision checks", ylabel="path length [rad]", title="Cost of the best path so far")
+
+
 def plot(curves, path, budget):
-    """Median cost against collision checks, with the min-max band over seeds."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    start = max(curve[0][0] for per_seed in curves.values() for curve in per_seed if curve)  # every seed has a path
-    grid = np.linspace(start, budget, 200)
     fig, ax = plt.subplots(figsize=(7, 4))
-    for name, per_seed in curves.items():
-        costs = np.array([[cost_at(c, g) for g in grid] for c in per_seed])
-        ax.plot(grid, np.nanmedian(costs, axis=0), label=name)
-        ax.fill_between(grid, np.nanmin(costs, axis=0), np.nanmax(costs, axis=0), alpha=0.2)
-    ax.axhline(STRAIGHT_LINE, ls="--", c="grey", lw=1, label=f"straight line, blocked ({STRAIGHT_LINE:.2f} rad)")
-    ax.axhline(SHORTEST_FOUND, ls=":", c="grey", lw=1, label=f"shortest found ({SHORTEST_FOUND} rad)")
-    ax.set(xlabel="collision checks", ylabel="path length [rad]", title="Cost of the best path so far")
+    draw_curves(ax, curves, budget)
     ax.legend(frameon=False)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
