@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **STOMP (chapter 14):** `planners/stomp.py` adds `stomp_update`, `stomp_path` (STOMP on any cost, no gradient) and `stomp` / `StompPlanner` on the arm, using the same obstacle cost and final 0.01 rad check as CHOMP.
 - **`ObstacleCost.cost` and `ObstacleCost.rows`:** two additive methods in `planners/chomp.py` for chapter 14: the obstacle cost without its gradient, and every clearance with its own Jacobian row. `gradient` is unchanged; a test checks both against it exactly.
 - **Batch collision checking (for the advanced chapter 15):** `ShapeCollisionManager.in_collision_batch`, `JointStateSpace.is_valid_batch` and `capsule_segments_batch` (UR layout batched, other chains loop) check many configurations in one NumPy call; they agree with `in_collision` on every configuration (`tests/test_batch_collision.py`), and the existing single-configuration paths are unchanged.
 - **Informed RRT\* (chapter 13, first step):** `planners/informed.py` adds `informed_rrt_star`, `informed_sample` and `ellipsoid_volume_ratio`: after its first path, RRT* samples only inside the ellipsoid that can hold a shorter one, and keeps going. `rrt_star` gains three opt-in keywords (`anytime`, `sampler`, `max_neighbors`); with the defaults its draws, paths, stats and check counts are byte-identical, so the README hero and `web/fixtures/planners_2link.json` don't change.
