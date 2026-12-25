@@ -946,6 +946,48 @@ def draw_A1_chomp(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+def draw_14_optimization(out_path: Path) -> None:
+    """Chapter 14: which side of the obstacle an optimiser ends on. Left: a disk on the straight line, in
+    2-D, three optimisers started from paths that bulge above or below it. Right: the UR5 and a wall with two
+    windows: the highest point of the tool on the seed against on TrajOpt-lite's result. Deterministic: TrajOpt-lite
+    and CHOMP have no randomness, and STOMP's noise and the sampling planner are seeded."""
+    demo14 = importlib.import_module("demos.14_optimization_planning")
+    robot = UR5RobotModel()
+    checker = demo14.WINDOWS.apply_collision(robot)
+    start, goal = importlib.import_module("demos.00_start_here").Q_START, importlib.import_module("demos.00_start_here").Q_GOAL
+    colors = dict(zip(demo14.TOY_METHODS, SERIES))
+
+    fig, (ax1, ax3) = plt.subplots(1, 2, figsize=(FIG_W - 1.0, 3.6))
+    ax1.add_patch(plt.Circle(demo14.TOY_CENTRE, demo14.TOY_RADIUS, fc=C_OBS_FILL, alpha=C_OBS_ALPHA, ec=C_OBS_EDGE, lw=1.5))
+    for bulge, ls in ((0.15, "-"), (-0.15, "--")):
+        seed = demo14.toy_seed(bulge)
+        ax1.plot(*seed.T, color=C_RAW, lw=1, ls=ls, label="seed" if bulge > 0 else None)
+        for name, method in demo14.TOY_METHODS.items():
+            ax1.plot(*method(seed).T, color=colors[name], lw=1.8, ls=ls, label=name if bulge > 0 else None)
+    ax1.set(aspect="equal", xlim=(-0.05, 1.05), ylim=(-0.4, 0.4), xlabel="x [m]", ylabel="y [m]",
+            title="a disk on the straight line:\nthe seed's side is kept")
+    ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, frameon=False, columnspacing=0.8)
+
+    seed_top, result_top = [], []
+    for seed in range(1, 9):
+        sampled = demo14.seed_path(robot, start, goal, seed)
+        result = demo14.trajopt(checker, start, goal, initial=sampled)
+        seed_top.append(demo14.highest_tool(robot, sampled))
+        result_top.append(demo14.highest_tool(robot, result.path))
+    line = demo14.trajopt(checker, start, goal)
+    ax3.plot([0.3, 1.0], [0.3, 1.0], color=C_RAW, lw=0.8, ls=":")
+    ax3.scatter(seed_top, result_top, s=28, color=SERIES[1], zorder=3, label="from RRT-Connect seeds")
+    ax3.scatter([demo14.highest_tool(robot, line.path)] * 2, [demo14.highest_tool(robot, line.path)] * 2, s=28, marker="s",
+                color=SERIES[0], zorder=3, label="from the straight line")
+    ax3.annotate("low window", (0.43, 0.43), (0.5, 0.36), fontsize=9, color=C_OBS_EDGE, arrowprops=dict(arrowstyle="-", color=C_OBS_EDGE))
+    ax3.annotate("high window", (0.7, 0.67), (0.62, 0.86), fontsize=9, color=C_OBS_EDGE, arrowprops=dict(arrowstyle="-", color=C_OBS_EDGE))
+    ax3.set(xlim=(0.3, 1.0), ylim=(0.3, 1.0), xlabel="tool's peak on the seed [m]",
+            ylabel="... after TrajOpt-lite [m]", title="UR5, a wall with two windows:\nthe seed's window is kept")
+    ax3.legend(loc="upper left", frameon=False, fontsize=9)
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
 FIGURES: Dict[str, Tuple[str, object]] = {
     "01": ("01_cspace_2link_twin.png", draw_01_cspace_twin),
     "02": ("02_fk_jacobian.png", draw_02_fk_jacobian),
@@ -957,6 +999,7 @@ FIGURES: Dict[str, Tuple[str, object]] = {
     "08": ("08_toppra_phase_profile.png", draw_08_toppra_phase),
     "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
     "11": ("11_constrained_motion.png", draw_11_constrained_motion),
+    "14": ("14_optimization_planning.png", draw_14_optimization),
     "A1": ("A1_chomp_ur5.png", draw_A1_chomp),
     "A2": ("A2_lp_grid.png", draw_A2_lp_grid),
 }
