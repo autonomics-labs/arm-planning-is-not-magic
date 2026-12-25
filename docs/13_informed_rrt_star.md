@@ -49,11 +49,12 @@ direction. A sample outside it cannot be part of a path shorter than the one you
 ![Left: a 2-joint arm's C-space with a dashed and a solid ellipse and 300 uniform and 300 informed samples; right: path length against collision checks for rrt_star as shipped, the same loop kept going with uniform samples, and Informed RRT*](figures/13_informed_rrt_star.png)
 
 *What to notice:* **left,** the grey uniform samples land all over the square; the blue informed ones land only in
-the dashed ellipse for the first path (3.55 rad). The solid ellipse is the one for the best path (3.08 rad): it is
-smaller, and each better path shrinks it. **Right,** the median over 4 seeds, in the same loop with the same random
-numbers. The orange × is `rrt_star` as shipped, which stops at 2.6k checks. Uniform sampling (dashed) sits near 6 rad
-and only starts to drop at about 24k checks; informed sampling is already near 4.2 rad. The curves start at 10k
-checks because that is when all four seeds have a path.
+the dashed ellipse for the first path (3.55 rad). The solid ellipse is the one for the best path (3.18 rad): it is
+smaller, and each better path shrinks it. **Right,** the median over 3 seeds, in the same loop with the same random
+numbers. The orange × is `rrt_star` as shipped, which stops at 1.8k checks with 6.24 rad. Uniform sampling (dashed)
+is still at 6.24 rad after 6,000 checks; informed sampling is at 4.89 rad. The curves start at 3k checks because that
+is when all three seeds have a path. (Run longer and uniform sampling does start to drop, slowly: `--seeds 3
+--iters 5000` in *Run it* shows it.)
 
 ---
 
