@@ -1029,6 +1029,11 @@ def draw_15_production_speed(out_path: Path) -> None:
     ax1.axhline(CH15_SCALAR_US, color=C_HIT, lw=2, ls="--", label="scalar, one at a time")
     ax1.set(xlabel="batch size B (log scale)", ylabel="microseconds per configuration (log scale)",
             title="A batch beats one-by-one\nonly from a few configurations up")
+    ax1.set_yticks([4, 6, 10, 20, 40, 60])
+    ax1.yaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
+    ax1.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    ax1.set_xticks(sizes)
+    ax1.xaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
     ax1.legend(frameon=False, loc="lower left")
     ax1.grid(alpha=0.25, which="both")
 
@@ -1039,7 +1044,9 @@ def draw_15_production_speed(out_path: Path) -> None:
     ax2.set(ylim=(0, 110), ylabel="paths valid under the capsule checker\n(of 100 RRT-Connect plans)",
             title="A thinner model plans paths\nthat the capsule model rejects")
     ax2.grid(alpha=0.25, axis="y")
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.tight_layout(rect=(0, 0.14, 1, 1))
+    fig.text(0.02, 0.075, "All 100 plans found a path. Capsules: 3 paths pass the planner's 0.1 rad checks but touch an\n"
+             "obstacle between samples at the 0.02 rad re-check (chapter 04's step size lesson).", ha="left")
     fig.text(0.02, 0.01, f"Left panel measured on {CH15_MACHINE}; your numbers will differ, the shape won't.", ha="left")
     _save(fig, out_path)
 
