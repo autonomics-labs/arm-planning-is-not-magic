@@ -174,8 +174,9 @@ the low window too (0.34 m): from a seed it is the *seed* that decides.
 ![Left: a disk on the line, three optimizers, seeds bulging up (solid) or down (dashed). Right: the UR5 and a wall, each seed's route before and after TrajOpt-lite](figures/14_optimization_planning.png)
 
 *What to notice: on the left, every colored line stays on its seed's side. On the right, the wall has a low window
-and is open at its near end (the arm swings in an arc past that end). 14 of the figure's 16 seeds go round the end, 2 go
-through the low window, and TrajOpt-lite keeps each one's route: no point crosses the 0.25 m lines.* Both solvers still shorten the path a great deal (4–6 rad to about 2): the *route* is kept, the *length* is not.
+and is open at its near end (the arm swings in an arc past that end). In the table, 7 of 8 seeds go round the end and one (seed 4)
+goes through the low window; the figure plots three of them. Every solver keeps each seed's route: no point crosses
+the 0.25 m lines.* They still shorten the path a great deal (4–6 rad to about 2): the *route* is kept, the *length* is not.
 
 > [!NOTE]
 > **What we did not find.** The wall has a second, high window (0.7–1.0 m). No seed or optimizer used it: arms
