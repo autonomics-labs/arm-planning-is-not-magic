@@ -66,6 +66,21 @@ def compare(robot, checker):
     print("colliding: samples, every 0.01 rad, where the course's checker (obstacles, floor, self) reports a hit.")
 
 
+def budget(robot, checker, budgets=(600, 3000, 10000)):
+    """Break it 4's follow-up: CHOMP from the sampled path, given more and more iterations."""
+    start, goal = demo00.Q_START, demo00.Q_GOAL
+    raw = ScratchPlanner(JointStateSpace(robot), "RRT-Connect", seed=1).plan(start, goal, timeout=20.0)
+    seed = smooth_path(raw, collision_check=robot.in_collision, joint_limits=robot.joint_limits(),
+                       rng=np.random.RandomState(0))
+    print(f"CHOMP from the sampled path ({compute_path_length(list(seed)):.2f} rad), by iteration budget:")
+    for iterations in budgets:
+        result = chomp(checker, start, goal, initial=seed, iterations=iterations)
+        print(f"{iterations:>6} iterations: {compute_path_length(list(result.path)):5.2f} rad, cost "
+              f"{result.cost_history[-1]:.2f}, {result.seconds:5.1f} s, collision-free: {result.collision_free}", flush=True)
+    line = chomp(checker, start, goal)
+    print(f"from the straight line (600): {compute_path_length(list(line.path)):5.2f} rad, cost {line.cost_history[-1]:.2f}")
+
+
 def solvable_pairs(n, robot, checker, seed=7):
     """``n`` random start/goal pairs that need planning and can be solved.
 
@@ -141,12 +156,15 @@ def main():
     parser = argparse.ArgumentParser(description="CHOMP on the UR5 vs RRT-Connect + smooth_path")
     parser.add_argument("--headless", action="store_true", help="accepted for CI; this demo never opens a viewer")
     parser.add_argument("--sweep", type=int, metavar="N", help="instead: reliability on N random solvable problems")
+    parser.add_argument("--budget", action="store_true", help="instead: CHOMP from the sampled path with 600, 3000, 10000 iterations")
     args = parser.parse_args()
 
     print("=== Appendix A1: CHOMP on the UR5 (demo 00's scene) ===\n")
     robot = UR5RobotModel()
     checker = demo00.SCENE.apply_collision(robot)
-    if args.sweep:
+    if args.budget:
+        budget(robot, checker)
+    elif args.sweep:
         sweep(args.sweep, robot, checker)
     else:
         compare(robot, checker)
