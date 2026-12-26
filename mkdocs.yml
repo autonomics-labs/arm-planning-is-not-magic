@@ -122,6 +122,7 @@ nav:
       - A5 Bring your own arm (SO-101): A5_bring_your_own_arm.md
   - Advanced:              # optional, after chapter 12; each chapter is a demo, an exercise and a figure
       - 13 Informed RRT*: 13_informed_rrt_star.md
+      - 14 Optimization-based planning: 14_optimization_planning.md
       - 15 Production speed: 15_production_speed.md
   - Glossary: glossary.md
   - For instructors: teaching_guide.md
