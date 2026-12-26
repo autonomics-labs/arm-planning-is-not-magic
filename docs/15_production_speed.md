@@ -170,6 +170,11 @@ VAMP for this chapter and we quote no VAMP numbers.
 
 ## Run it
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/15_production_speed.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/15_production_speed.ipynb) *(the first visit downloads about 55 MB)*
+
+The notebook walks through the demo's functions step by step, with small plots and one cell to change and predict. It runs
+in the browser beta too; the timings it prints depend on your machine, and the browser is slower than a laptop.
+
 ```bash
 python demos/15_production_speed.py           # every number above, about 10 seconds
 python demos/15_production_speed.py --quick   # fewer configurations and seeds, a few seconds
