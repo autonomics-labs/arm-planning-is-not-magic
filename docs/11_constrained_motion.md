@@ -179,7 +179,10 @@ line = cartesian_line(robot, start_xyz, end_xyz, q_seed)          # line.path, .
 path, seconds = plan_constrained(space, upright(robot), 2, q_start, q_goal, method="atlas")
 ```
 
-There is no notebook for this optional chapter yet; the demo prints every number quoted here.
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/11_constrained_motion.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/11_constrained_motion.ipynb) *(the first visit downloads about 55 MB)*
+The companion notebook, [11_constrained_motion.ipynb](../notebooks/11_constrained_motion.ipynb), walks through the demo one plot at a
+time: the four lines, the tilt of the cup, the atlas plan and what the shortcut does to it. Its OMPL cells skip themselves
+where OMPL is not installed (the browser). The demo prints every number quoted here.
 
 > [!TIP]
 > **Break it.** Change one setting, predict, then run.

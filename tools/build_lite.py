@@ -54,6 +54,7 @@ NO_BROWSER_BUILD = ("ruckig", "toppra", "ompl", "viser")   # pip packages Pyodid
 IN_BROWSER = (
     "01_configuration_space", "02_forward_kinematics", "03_ik_solutions", "04_collision_checking",
     "05_rrt_step_by_step", "06_path_smoothing", "07_path_vs_trajectory", "10_controllers_and_execution",
+    "11_constrained_motion",
     "13_informed_rrt_star",
 )
 NEEDS_INSTALL = {   # notebook -> why, as NOTE says it
@@ -72,8 +73,9 @@ NOTE = "*Not in the browser beta: this notebook {why}, so use Colab or a local i
 
 PACKAGES = ("core", "planners", "parameterization", "visualization")
 ROBOT_FILES = ("robots/__init__.py", "robots/ur5/__init__.py", "robots/ur5/ur5.urdf")
-DEMO_FILES = ("demos/__init__.py", "demos/10_tracking_controller.py",   # notebook 10 is built on demo 10
-              "demos/13_informed_rrt_star.py", "demos/00_start_here.py", "demos/05_planners_3d.py")   # notebook 13: demo 13 and the two it imports
+DEMO_FILES = ("demos/__init__.py", "demos/10_tracking_controller.py",   # notebooks 10, 11 and 13 are built on demos 10, 11 and 13
+              "demos/11_constrained_motion.py", "demos/13_informed_rrt_star.py",
+              "demos/00_start_here.py", "demos/05_planners_3d.py")   # the two demos 13 imports
 
 
 def notebook_imports(notebook: str) -> list[str]:
