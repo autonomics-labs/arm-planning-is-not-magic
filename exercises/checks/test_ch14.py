@@ -7,7 +7,7 @@ import pytest
 
 import planners.stomp as stomp_module
 from core.robot_model import UR5RobotModel
-from exercises import load
+from exercises import class_seed, load
 
 ex = load("14")
 
@@ -50,6 +50,8 @@ def test_equal_costs_average_the_noise_and_do_not_divide_by_zero():
 
 def test_your_update_plans_demo_00(monkeypatch):
     """The real STOMP, with your update: it must take demo 00's straight line out of collision."""
+    if class_seed():
+        return      # no class-seeded input here: a class variant runs this once, in the public run (a skip would read as "waiting")
     monkeypatch.setattr(stomp_module, "stomp_update", ex.stomp_update)
     demo00 = importlib.import_module("demos.00_start_here")
     checker = demo00.SCENE.apply_collision(UR5RobotModel())
