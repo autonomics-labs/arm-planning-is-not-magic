@@ -78,7 +78,7 @@ test = [
 dev = [
     "arm-planning-is-not-magic[test,all,notebooks]",
     "pre-commit",
-    "ruff==0.17.7",  # keep in sync with .pre-commit-config.yaml
+    "ruff==0.17.8",  # keep in sync with .pre-commit-config.yaml
     "jupyter",
 ]
 
