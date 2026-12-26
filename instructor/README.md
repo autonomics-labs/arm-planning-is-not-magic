@@ -168,7 +168,7 @@ python tools/teaching_materials.py handout --all -o handouts/ --pdf     # lab01.
 The answers are **not** printed. They're in the chapter and in the deck's speaker notes. Print one sheet per
 student per lab (double-sided) and collect it: it is the "prediction journal" of the teaching guide, on paper.
 Students without an install can follow the lab from the badges under each chapter's "Run it": in the browser
-(beta), with no account, for chapters 01–07, 10–11, 13 and 15; or in Colab, with a Google account, for all thirteen. To install the
+(beta), with no account, for chapters 01–07, 10–11, 13 and 15; or in Colab, with a Google account, for all fourteen. To install the
 course on lab machines, follow [chapter 00](../docs/00_setup.md) (pip, or Docker for locked-down lab images).
 
 ## 6. The answers are public: what to grade
