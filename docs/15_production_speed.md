@@ -18,8 +18,10 @@
   with chapter 12. No C++ and no new package.
 
 > Timings in this chapter were measured on an Apple M3 Pro in December 2026, with demo 00's UR5 and scene. Your
-> numbers will differ; the shapes will not. Counts and percentages (agreement, valid paths) are seeded and do not
-> depend on the machine. Every number comes from `python demos/15_production_speed.py`.
+> numbers will differ; the shapes will not. Counts and percentages (agreement, valid paths) are seeded, but floating
+> point differs a little between machines and Python versions, so a valid-path count can move by a path or two
+> (a Linux run printed 57 and 96 where the tables below say 58 and 97). The lesson (about 32 against about 60
+> against about 97) does not move. Every number comes from `python demos/15_production_speed.py`.
 
 ---
 
@@ -143,8 +145,8 @@ where the model is wrong. Plan with the thin model, then re-check each path with
 | capsules | 100 | 97 |
 
 All four models "solve" all 100 problems. With one sphere per capsule only 32 of the paths are valid. Even four
-spheres, which agree with capsules on 97.7% of random configurations, give 60. The capsule planner's own three
-failures are chapter 04's discretization lesson in action: it checked at 0.1 rad and we re-check at 0.02.
+spheres, which agree with capsules on 97.7% of random configurations, give 60. The capsule planner's own few
+failures (three on the author's machine) are chapter 04's discretization lesson in action: it checked at 0.1 rad and we re-check at 0.02.
 
 Production planners deal with this by **inflating** the spheres, by planning with a safety margin and by
 re-validating the final path with an exact model. It is a choice about where to be wrong, and it is made on
@@ -169,17 +171,16 @@ VAMP for this chapter and we quote no VAMP numbers.
 ## Run it
 
 ```bash
-python demos/15_production_speed.py           # every number above, about 1 minute
+python demos/15_production_speed.py           # every number above, about 10 seconds
 python demos/15_production_speed.py --quick   # fewer configurations and seeds, a few seconds
 ```
 
 The demo needs no viewer. It prints the batch curve, the edge table, the RRT-Connect comparison, the sphere table
 and the path-validity table.
 
-## Break it
-
 > [!TIP]
-> **Break it: plan with one sphere per capsule and trust it.**
+> **Break it: trust a thin model.** Save this as `try_spheres.py` in the repo root and run `python try_spheres.py`
+> (a few seconds). The sphere model never reports a collision the capsules deny, so ask how many it misses:
 >
 > ```python
 > import importlib
@@ -187,19 +188,27 @@ and the path-validity table.
 > from core.robot_model import UR5RobotModel
 > from core.sphere_model import sphere_in_collision_batch
 >
+> KS = (1, 2, 4)                                   # Break it: change this
 > demo00 = importlib.import_module("demos.00_start_here")
 > robot = UR5RobotModel()
 > manager = demo00.SCENE.apply_collision(robot)
 > Q = np.random.default_rng(0).uniform(-np.pi, np.pi, (2000, 6))
 > truth = manager.in_collision_batch(Q)
-> for k in (1, 2, 4):
->     missed = (truth & ~sphere_in_collision_batch(manager, Q, k)).sum()
->     print(f"k={k}: {missed} of {truth.sum()} colliding configurations called free")
+> for k in KS:
+>     spheres = sphere_in_collision_batch(manager, Q, k)
+>     print(f"k={k}: {(truth & ~spheres).sum()} of {truth.sum()} colliding configurations called free, "
+>           f"{(~truth & spheres).sum()} free ones called colliding")
 > ```
 >
-> With this seed, one sphere per capsule calls 151 of 1576 colliding configurations free (about 10%) and four call 55;
-> they never report a collision the capsules deny. Now ask
-> whether a planner, which *looks* for those misses, finds them (demo section 5).
+> As written it prints, for k = 1, 2 and 4, about 151, 53 and 55 of 1576 colliding configurations called free and
+> 0 free ones called colliding (exact counts can move by one or two between machines).
+>
+> 1. **Change:** `KS = (8, 16)`. **Predict:** do enough spheres catch every collision? **Then run:** the script.
+>    **You should see:** about 12 and 4 missed. More spheres fill the gaps, but even 16 per capsule still miss a few,
+>    and each one costs more (section 4).
+> 2. **Change:** `KS = (3, 5, 6)`. **Predict:** does the miss count fall steadily with k? **Then run:** the script.
+>    **You should see:** about 50, 27 and 17 missed. The count falls with k but unevenly (k = 2 and k = 4 above are
+>    almost equal), because where the spheres sit decides which gaps they leave. The 'called colliding' count stays 0.
 
 ## Check yourself
 

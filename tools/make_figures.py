@@ -1044,10 +1044,11 @@ def draw_15_production_speed(out_path: Path) -> None:
     ax2.set(ylim=(0, 110), ylabel="paths valid under the capsule checker\n(of 100 RRT-Connect plans)",
             title="A thinner model plans paths\nthat the capsule model rejects")
     ax2.grid(alpha=0.25, axis="y")
-    fig.tight_layout(rect=(0, 0.14, 1, 1))
-    fig.text(0.02, 0.075, "All 100 plans found a path. Capsules: 3 paths pass the planner's 0.1 rad checks but touch an\n"
+    fig.tight_layout(rect=(0, 0.19, 1, 1))
+    fig.text(0.02, 0.115, "All 100 plans found a path. Capsules: a few paths pass the planner's 0.1 rad checks but touch an\n"
              "obstacle between samples at the 0.02 rad re-check (chapter 04's step size lesson).", ha="left")
-    fig.text(0.02, 0.01, f"Left panel measured on {CH15_MACHINE}; your numbers will differ, the shape won't.", ha="left")
+    fig.text(0.02, 0.01, f"Left panel measured on {CH15_MACHINE}; your numbers will differ, the shape won't.\n"
+             "Right-panel counts can shift by a path or two between machines.", ha="left")
     _save(fig, out_path)
 
 
