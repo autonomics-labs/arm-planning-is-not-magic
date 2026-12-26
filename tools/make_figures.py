@@ -1048,6 +1048,8 @@ def draw_15_production_speed(out_path: Path) -> None:
     fig.text(0.02, 0.075, "All 100 plans found a path. Capsules: 3 paths pass the planner's 0.1 rad checks but touch an\n"
              "obstacle between samples at the 0.02 rad re-check (chapter 04's step size lesson).", ha="left")
     fig.text(0.02, 0.01, f"Left panel measured on {CH15_MACHINE}; your numbers will differ, the shape won't.", ha="left")
+    _save(fig, out_path)
+
 
 def draw_14_optimization(out_path: Path) -> None:
     """Chapter 14: which side of the obstacle an optimiser ends on. Left: a disk on the straight line, in

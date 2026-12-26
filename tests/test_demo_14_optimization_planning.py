@@ -3,6 +3,7 @@
 import importlib
 
 import numpy as np
+import pytest
 
 from core.robot_model import UR5RobotModel
 from planners.chomp import path_is_free
@@ -26,6 +27,8 @@ def test_toy_prints_a_table_with_one_row_per_bulge(capsys):
     assert all(f"{b:+.2f}" in out for b in demo.TOY_BULGES) and "its seed bulged to" in out
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(300)      # about 1 s here, but CI has stalled for 30 s
 def test_wall_a_seed_through_the_low_window_stays_there_and_one_round_the_end_stays_round():
     robot = UR5RobotModel()
     checker = demo.WINDOWS.apply_collision(robot)
