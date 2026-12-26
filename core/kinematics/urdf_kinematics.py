@@ -301,6 +301,33 @@ class URDFKinematics:
         h_starts, h_ends = self._housing_ends(frames)
         return np.concatenate((points[:-1], h_starts)), np.concatenate((points[1:], h_ends))
 
+    def capsule_segments_batch(self, Q):
+        """``capsule_segments`` for many configurations at once: ``Q`` is (B, dof), the result two (B, K, 3) arrays.
+
+        The same Rodrigues walk, with a leading batch axis, so NumPy's call overhead is paid once for all B
+        configurations (chapter 15). Only the UR layout is batched; another chain loops over ``capsule_segments``.
+        """
+        Q = np.asarray(Q, dtype=float)
+        if Q.ndim != 2 or Q.shape[1] != len(self.joints) or not np.isfinite(Q).all():
+            raise ValueError(f'Joint configurations must be a finite (B, {len(self.joints)}) array')
+        if self.tip_link is not None:
+            pairs = [self.capsule_segments(q) for q in Q]
+            return (np.array([p[0] for p in pairs]).reshape(len(Q), -1, 3),
+                    np.array([p[1] for p in pairs]).reshape(len(Q), -1, 3))
+        q = Q[:, :, None, None]
+        local = self._origins + np.sin(q) * self._sine_terms + (1 - np.cos(q)) * self._cosine_terms   # (B, n, 4, 4)
+        frames = np.empty((len(Q), len(self._frame_names), 4, 4))
+        frames[:, 0] = self._identity
+        for i in range(len(self.joints)):
+            np.matmul(frames[:, i], local[:, i], out=frames[:, i + 1])
+        np.matmul(frames[:, -2], self._tool.origin, out=frames[:, -1])
+        arm_end = frames[:, 2] @ self._upper_arm_end
+        points = np.concatenate((frames[:, :3, :3, 3], arm_end[:, None, :3], frames[:, 3:, :3, 3]), axis=1)
+        links, ends = self._housing_table
+        world = frames[:, links] @ ends                                    # (B, H, 4, 2)
+        return (np.concatenate((points[:, :-1], world[:, :, :3, 0]), axis=1),
+                np.concatenate((points[:, 1:], world[:, :, :3, 1]), axis=1))
+
     def _housing_ends(self, frames):
         """Both ends of every housing in world coordinates, from the chain's frames: one matrix product."""
         links, ends = self._housing_table

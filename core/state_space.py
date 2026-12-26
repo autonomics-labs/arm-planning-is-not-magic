@@ -28,6 +28,8 @@ class JointStateSpace:
     - Only reasons about valid configurations
     """
 
+    batch_edges = False   # set True to let the scratch planners check each edge's samples in one batch (chapter 15)
+
     def __init__(self, robot_model: RobotModel):
         """Initialize the joint state space."""
         self.robot = robot_model
@@ -77,6 +79,18 @@ class JointStateSpace:
         if not self.within_limits(q):
             return False
         return not self.robot.in_collision(q)
+
+    def is_valid_batch(self, Q: np.ndarray) -> np.ndarray:
+        """``is_valid`` for a (B, dim) batch: a (B,) bool array (chapter 15). Uses the collision manager's
+        ``in_collision_batch`` when it has one, else loops over ``robot.in_collision``."""
+        Q = np.asarray(Q, dtype=float)
+        ok = ((Q >= self.lower) & (Q <= self.upper)).all(axis=1)
+        manager = getattr(self.robot, "_collision_manager", None)
+        if hasattr(manager, "in_collision_batch"):
+            ok[ok] = ~manager.in_collision_batch(Q[ok])
+        else:
+            ok[ok] = [not self.robot.in_collision(q) for q in Q[ok]]
+        return ok
 
     # ------------------------------------------------------------------
     # Distance & Interpolation
