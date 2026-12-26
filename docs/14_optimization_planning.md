@@ -44,7 +44,7 @@ STOMP (Kalakrishnan, Chitta, Theodorou, Pastor and Schaal, 2011) repeats four st
 3. **Weigh them.** At each waypoint, turn the scores into probabilities. Cheap copies are likely, dear ones unlikely:
 
 ```math
-P_k = \frac{e^{-h\,(S_k - S_\min)/(S_\max - S_\min)}}{\sum_j e^{-h\,(S_j - S_\min)/(S_\max - S_\min)}},
+P_k = \frac{e^{-h\,(S_k - S_{\min})/(S_{\max} - S_{\min})}}{\sum_j e^{-h\,(S_j - S_{\min})/(S_{\max} - S_{\min})}},
 \qquad \Delta q = \sum_k P_k\, \varepsilon_k
 ```
 
