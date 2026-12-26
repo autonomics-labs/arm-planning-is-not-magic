@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+- **Chapter 14 demo and figure (Advanced track):** `python demos/14_optimization_planning.py` compares CHOMP, STOMP and TrajOpt-lite on demo 00 (`--toy`: a disk on the straight line; `--windows`: the UR5 and a wall; `--sweep N`: reliability on random problems), plus `docs/figures/14_optimization_planning.png`.
 - **TrajOpt-lite (chapter 14):** `planners/trajopt.py` adds `trajopt` and `TrajOptPlanner`: sequential convex optimisation with each clearance linearised and kept above its margin, a trust region, a growing penalty and a swept check between waypoints. Like CHOMP, it reports success only when the course's checker passes every 0.01 rad.
 - **STOMP (chapter 14):** `planners/stomp.py` adds `stomp_update`, `stomp_path` (STOMP on any cost, no gradient) and `stomp` / `StompPlanner` on the arm, using the same obstacle cost and final 0.01 rad check as CHOMP.
 - **A1, Break it 4 corrected:** CHOMP from the sampled path is not stuck in the seed's valley, its 600-iteration budget stops it on the way (7.70 rad after 600, 3.98 after 3,000, 2.30 after 10,000, at the same cost). New `python demos/A1_chomp_ur5.py --budget` prints those numbers; the default run is unchanged.

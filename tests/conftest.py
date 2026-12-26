@@ -1,6 +1,12 @@
 import os
 
-import pytest
+# One BLAS thread per test process, set before NumPy loads. CI runs two xdist workers on a small runner, and
+# scipy's least_squares (TrajOpt-lite, figure 14) does a dense SVD every iteration: with every worker
+# starting a full set of BLAS threads they fight for the cores and the SVD turns several times slower.
+for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_name, "1")
+
+import pytest  # noqa: E402
 
 try:
     from hypothesis import HealthCheck, settings

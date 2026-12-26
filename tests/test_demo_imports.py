@@ -113,6 +113,7 @@ DEMOS = [  # in chapter order
     "demos.10_tracking_controller",
     "demos.11_constrained_motion",
     "demos.13_informed_rrt_star",
+    "demos.14_optimization_planning",
     "demos.15_production_speed",
     "demos.A1_chomp_ur5",
 ]
