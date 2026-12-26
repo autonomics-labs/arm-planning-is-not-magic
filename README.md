@@ -280,6 +280,17 @@ topic comes up in your own work.
 | A3 | [Appendix: nearest neighbours](docs/A3_nearest_neighbours.md) | ~25 min | | | |
 | A5 | [Bring your own arm: SO-101](docs/A5_bring_your_own_arm.md) | ~40 min | [Notebook](notebooks/A5_bring_your_own_arm.ipynb) | — | `check A5` |
 
+### Advanced: after chapter 12
+
+For readers who have finished the path above and want the next step. Each chapter is a demo, an exercise and a figure
+(no notebook), and none is counted in the 7 hours.
+
+| # | Topic | Time | See it | Write |
+|---|---|---|---|---|
+| 13 | [Informed RRT\*: sample only where a shorter path can be](docs/13_informed_rrt_star.md) | ~60 min | [13_informed_rrt_star](demos/13_informed_rrt_star.py) | [`informed_sample`](exercises/ch13_informed_rrt_star.py) |
+| 14 | [Optimization-based planning beyond CHOMP: STOMP and TrajOpt-lite](docs/14_optimization_planning.md) | ~50 min | [14_optimization_planning](demos/14_optimization_planning.py) | [`stomp_update`](exercises/ch14_optimization_planning.py) |
+| 15 | [Why production planners are so much faster](docs/15_production_speed.md) | ~50 min | [15_production_speed](demos/15_production_speed.py) | [`capsules_hit_sphere_batch`, `edge_free_chunked`](exercises/ch15_production_speed.py) |
+
 Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sentence and links the chapter that teaches it.
 
 Teaching a class? The [instructor kit](instructor/README.md) (grader, class repos, slides, lab handouts) and the reference solutions are in this repository. The teaching guide, with 4- and 10-week syllabi, graded assignments and lab setup, is for instructors on request: see [For instructors](docs/teaching_guide.md).
