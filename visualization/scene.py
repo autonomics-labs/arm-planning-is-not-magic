@@ -101,6 +101,19 @@ class HeadlessVisualizer:
     def url(self) -> str:
         return "(headless)"
 
+    @classmethod
+    def for_notebook(cls, **_kwargs) -> "HeadlessVisualizer":
+        return cls()
+
+    def notebook_url(self) -> str:
+        return self.url
+
+    def notebook_view(self, height: int = 480) -> None:
+        print("Headless: no live viewer to show.")
+
+    def show_in_notebook(self, height: int = 480) -> None:
+        self.notebook_view(height)
+
     def set_joint_positions(self, q: np.ndarray) -> None:
         pass
 

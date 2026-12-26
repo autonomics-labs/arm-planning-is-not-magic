@@ -15,7 +15,9 @@ TCP-vs-goal readout in the panel: position error in mm, orientation error in deg
 This is the only file in the course that imports viser.
 """
 
+import importlib.util
 import os
+import sys
 import time
 import webbrowser
 from pathlib import Path
@@ -71,6 +73,22 @@ def _segments(points: np.ndarray) -> np.ndarray:
     """(N, 3) points -> (N-1, 2, 3) line segments joining them."""
     points = np.asarray(points, dtype=np.float32)
     return np.stack([points[:-1], points[1:]], axis=1)
+
+
+def live_view_problem() -> Optional[str]:
+    """Why a notebook can't show the live viewer here, in one line; None when it can.
+
+    The viewer is a web server in the kernel's process, so it needs a kernel that can open a socket
+    (JupyterLite's in-browser Python can't) and a page that can reach it (Colab's proxy is not known to carry
+    viser's websocket; see .agent-coord/viser-notebooks/REPORT.md).
+    """
+    if sys.platform == "emscripten":
+        return "Live 3D view: not supported in JupyterLite (the viewer is a web server, and a browser tab can't run one)."
+    if "google.colab" in sys.modules:
+        return "Live 3D view: not supported in Google Colab (its proxy has not been shown to carry the viewer's websocket)."
+    if not VISER_AVAILABLE:
+        return 'Live 3D view: viser is not installed. Run  pip install -e ".[notebooks,viser]"  and restart the kernel.'
+    return None
 
 
 def get_default_ur5_urdf() -> Optional[str]:
@@ -362,6 +380,44 @@ class ViserVisualizer:
         """Keep the handle of the node just added under `name` (viser replaces a node added under the same name)."""
         self._handles[name] = handle
         return name
+
+    # In a notebook
+
+    _notebook_viewer: Optional["ViserVisualizer"] = None
+
+    @classmethod
+    def for_notebook(cls, **kwargs) -> "ViserVisualizer":
+        """A viewer for a notebook cell. The kernel's previous one is closed first, so re-running the cell reuses the
+        port (an unclosed server keeps it, and the new viewer would move to the next one). Opens no browser tab."""
+        if cls._notebook_viewer is not None:
+            cls._notebook_viewer.close()
+        kwargs.setdefault("open_browser", False)
+        cls._notebook_viewer = cls(**kwargs)
+        return cls._notebook_viewer
+
+    def notebook_url(self) -> str:
+        """Where this notebook's page reaches the viewer: through jupyter-server-proxy on a JupyterHub or Binder
+        (the page's own address plus /proxy/PORT/, so no extra open port), else the viewer's own address."""
+        prefix = os.environ.get("JUPYTERHUB_SERVICE_PREFIX")
+        if prefix and importlib.util.find_spec("jupyter_server_proxy") is not None:
+            return f"{prefix.rstrip('/')}/proxy/{self._server.get_port()}/"
+        return self.url
+
+    def notebook_view(self, height: int = 480):
+        """The live viewer as an IFrame: ``viz.notebook_view()`` as a cell's last line shows it in the output, and
+        later cells that pose the arm move it. Local Jupyter, VS Code and JupyterHub only (see live_view_problem).
+        The address is printed too, to open in a browser tab."""
+        from IPython.display import IFrame
+
+        url = self.notebook_url()
+        print(f"Live viewer: {self.url}  (the same viewer, in a browser tab)")
+        return IFrame(url, width="100%", height=height)
+
+    def show_in_notebook(self, height: int = 480) -> None:
+        """Display ``notebook_view()`` in the cell's output (for a cell that shows it from inside an ``if``)."""
+        from IPython.display import display
+
+        display(self.notebook_view(height))
 
     # The server
 
