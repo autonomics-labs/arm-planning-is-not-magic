@@ -22,7 +22,7 @@
 All three start from a path and move its waypoints to lower a cost, then hand the result to the same checker. They
 differ in what they ask of the cost:
 
-| | Needs | Moves the path by | In the course |
+| Method | Needs | Moves the path by | In the course |
 |---|---|---|---|
 | **CHOMP** (A1) | the cost's *gradient* | a smooth step downhill | [`planners/chomp.py`](../planners/chomp.py) |
 | **STOMP** | only the cost's *value* | the average of lucky noisy copies | [`planners/stomp.py`](../planners/stomp.py) |
@@ -44,7 +44,7 @@ STOMP (Kalakrishnan, Chitta, Theodorou, Pastor and Schaal, 2011) repeats four st
 3. **Weigh them.** At each waypoint, turn the scores into probabilities. Cheap copies are likely, dear ones unlikely:
 
 ```math
-P_k = \frac{e^{-h\,(S_k - S_{\min})/(S_{\max} - S_{\min})}}{\sum_j e^{-h\,(S_j - S_{\min})/(S_{\max} - S_{\min})}},
+P_k = \frac{e^{-h\,(S_k - S_{\text{min}})/(S_{\text{max}} - S_{\text{min}})}}{\sum_j e^{-h\,(S_j - S_{\text{min}})/(S_{\text{max}} - S_{\text{min}})}},
 \qquad \Delta q = \sum_k P_k\, \varepsilon_k
 ```
 
