@@ -314,3 +314,27 @@ def test_ch13_break_it_numbers_match_the_script():
                                                            seed=seed, max_iters=5000, timeout=1e9, informed=informed,
                                                            max_neighbors=k)[0]), 2) for seed in (1, 2, 3)]
         assert str(row) == want, (informed, k, row, want)
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(300)
+def test_ch15_seeded_numbers_match_the_demo():
+    """The counts and percentages in chapter 15 are seeded, so they must equal what demo 15 prints (timings differ by
+    machine and are not compared)."""
+    import subprocess
+    import sys
+
+    text = doc("15_production_speed.md")
+    out = subprocess.run([sys.executable, "demos/15_production_speed.py", "--headless"], cwd=ROOT, check=True,
+                         capture_output=True, text=True).stdout
+    assert "identical paths: True" in out
+
+    spheres = re.findall(r"^\s+(\d)\s+[\d.]+\s+([\d.]+%)\s+(\d+)\s+(\d+)$", out, re.M)
+    assert [s[0] for s in spheres] == ["1", "2", "4", "6"]
+    doc_spheres = re.findall(r"^\| (\d) \| [\d.]+ \| ([\d.]+%) \| (\d+) \| (\d+) \|$", text, re.M)
+    assert doc_spheres == spheres
+
+    valid = re.findall(r"planned with (.+?)\s+solved (\d+), valid under the capsule checker\s+(\d+)", out)
+    assert len(valid) == 4
+    for name, solved, ok in valid:
+        assert f"| {name} | {solved} | {ok} |" in text, (name, solved, ok)
