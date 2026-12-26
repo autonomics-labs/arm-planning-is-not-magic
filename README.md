@@ -273,7 +273,7 @@ topic comes up in your own work.
 
 | # | Topic | Time | Run | See it | Write |
 |---|---|---|---|---|---|
-| 11 | [Constrained & Cartesian motion](docs/11_constrained_motion.md) | ~60 min | | [11_constrained_motion](demos/11_constrained_motion.py) | [`shortcut_on_manifold`](exercises/ch11_constrained_motion.py) |
+| 11 | [Constrained & Cartesian motion](docs/11_constrained_motion.md) | ~60 min | [notebook](notebooks/11_constrained_motion.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/11_constrained_motion.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/11_constrained_motion.ipynb) | [11_constrained_motion](demos/11_constrained_motion.py) | [`shortcut_on_manifold`](exercises/ch11_constrained_motion.py) |
 | Capstone | [Pick and place, every chapter at once](docs/capstone.md) | ~2–3 h | | | [`pick_and_place`](exercises/my_capstone.py) |
 | A1 | [Appendix: trajectory optimization (CHOMP) & Ceres](docs/A1_ceres_and_trajectory_optimization.md) | ~50 min | | [A1_chomp_ur5](demos/A1_chomp_ur5.py) | [`obstacle_cost`](exercises/a1_trajectory_optimization.py) |
 | A2 | [Appendix: Seidel & linear programming](docs/A2_seidel_and_linear_programming.md) | ~20 min | | | |
@@ -330,7 +330,7 @@ challenges with `python -m exercises challenge`. The rules are in [exercises/REA
 | Folder | What's inside |
 |---|---|
 | [`docs/`](docs) | The explainers (the course text). Start here. |
-| [`notebooks/`](notebooks) | Hands-on, plot-heavy companions to chapters 01 to 10 and 13 |
+| [`notebooks/`](notebooks) | Hands-on, plot-heavy companions to chapters 01 to 11 and 13 |
 | [`demos/`](demos) | Runnable end-to-end scripts (see the [course map](#course-map)) |
 | [`exercises/`](exercises) | Auto-checked exercises and challenges; reference solutions in `exercises/solutions/` |
 | [`core/`](core) | Robot model and kinematics, C-space, collision checking, path smoothing |
