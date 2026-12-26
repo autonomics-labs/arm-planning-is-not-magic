@@ -112,6 +112,7 @@ nav:
       - 08 TOPP-RA phase plane: notebooks/08_timing_comparison.md
       - 09 Ruckig vs TOPP-RA: notebooks/09_ruckig_vs_toppra.md
       - 10 Controllers and execution: notebooks/10_controllers_and_execution.md
+      - 13 Informed RRT*: notebooks/13_informed_rrt_star.md
   - Exercises: exercises.md
   - Optional:              # not part of the main path (00-10, 12) or its time estimate; keep it after Exercises
       - 11 Constrained and Cartesian motion: 11_constrained_motion.md

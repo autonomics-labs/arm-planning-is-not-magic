@@ -142,6 +142,11 @@ fast (chapters 05 and 06).
 
 ## Run it
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/13_informed_rrt_star.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/13_informed_rrt_star.ipynb) *(the first visit downloads about 55 MB)*
+The companion notebook, [13_informed_rrt_star.ipynb](../notebooks/13_informed_rrt_star.ipynb), runs the demo's three
+variants and then takes the idea apart: the ellipsoid in 2-D, the radius $`U^{1/n}`$, the volume table, and a cell to change and predict.
+It takes about 10 seconds.
+
 ```bash
 python demos/13_informed_rrt_star.py                          # seed 1, one-turn box: a few seconds
 python demos/13_informed_rrt_star.py --seeds 3 --iters 5000   # three seeds, the table below
