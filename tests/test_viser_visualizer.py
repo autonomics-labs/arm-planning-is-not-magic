@@ -255,3 +255,17 @@ def test_the_page_renders_and_requests_nothing_from_another_server():
 
     from PIL import Image
     assert len(Image.open(BytesIO(pixels)).convert("L").getcolors(1 << 16)) > 50   # a scene, not a blank page
+
+
+
+def test_for_notebook_closes_the_previous_viewer_so_the_port_is_reused():
+    robot = robot_model("ur5")
+    kwargs = dict(urdf_path=str(robot.kinematics.urdf_path), fk=robot.kinematics, port=_free_port())
+    first = ViserVisualizer.for_notebook(**kwargs)
+    try:
+        second = ViserVisualizer.for_notebook(**kwargs)
+        assert first._closed and not second._closed
+        assert second._server.get_port() == kwargs["port"]                  # not port + 1: the first one let go
+    finally:
+        second.close()
+        ViserVisualizer._notebook_viewer = None
