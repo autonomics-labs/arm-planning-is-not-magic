@@ -413,6 +413,12 @@ class ViserVisualizer:
         print(f"Live viewer: {self.url}  (the same viewer, in a browser tab)")
         return IFrame(url, width="100%", height=height)
 
+    def show_in_notebook(self, height: int = 480) -> None:
+        """Display ``notebook_view()`` in the cell's output (for a cell that shows it from inside an ``if``)."""
+        from IPython.display import display
+
+        display(self.notebook_view(height))
+
     # The server
 
     @property

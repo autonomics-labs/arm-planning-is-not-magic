@@ -46,6 +46,7 @@ def test_each_live_cell_is_off_by_default_and_commits_no_viewer(name):
     source = "".join(live[0]["source"])
     assert "LIVE_VIEW = False" in source and "live_view_problem()" in source and "for_notebook(" in source
     assert "viser" not in source.split("if LIVE_VIEW")[0].replace("viser_visualizer", "").replace(".[notebooks,viser]", "")
+    assert "IPython" not in source             # the browser build runs without it: the viewer's own method displays
     shown = json.dumps(live[0]["outputs"])
     assert "localhost" not in shown and "<iframe" not in shown and "text/html" not in shown
 
@@ -81,3 +82,11 @@ def test_for_notebook_closes_the_previous_viewer_and_opens_no_tab(monkeypatch):
     second = Fake.for_notebook(port=9000)
     assert first._closed and not second._closed
     assert [m["open_browser"] for m in made] == [False, False]
+
+
+def test_show_in_notebook_displays_the_iframe(monkeypatch):
+    monkeypatch.delenv("JUPYTERHUB_SERVICE_PREFIX", raising=False)
+    shown = []
+    monkeypatch.setattr("IPython.display.display", shown.append)
+    _viewer().show_in_notebook(height=200)
+    assert [(f.src, f.height) for f in shown] == [("http://localhost:8080", 200)]
