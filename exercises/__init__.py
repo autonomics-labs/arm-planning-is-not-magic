@@ -30,6 +30,7 @@ CHAPTERS = {
     "11": "ch11_constrained_motion",  # optional chapter
     "13": "ch13_informed_rrt_star",  # optional chapter (advanced track)
     "A1": "a1_trajectory_optimization",  # optional appendix
+    "15": "ch15_production_speed",  # advanced track
     "A5": "a5_bring_your_own_arm",  # optional appendix
 }
 

@@ -1,6 +1,6 @@
 # Exercises: write the function, get instant feedback
 
-Every chapter from 01 to 10, the optional chapter 11, the advanced chapter 13 and appendix A1 have one small file to edit. Each function you write is a real piece of a motion
+Every chapter from 01 to 10, the optional chapter 11, the advanced chapters 13 and 15 and appendix A1 have one small file to edit. Each function you write is a real piece of a motion
 planner, and the checks tell you right away whether it works.
 
 | Chapter | Your file | You write |
@@ -18,6 +18,7 @@ planner, and the checks tell you right away whether it works.
 | 11 Constrained motion (optional) | `ch11_constrained_motion.py` | `edge_on_manifold` and `shortcut_on_manifold` (shortcuts that keep a constraint) |
 | 13 Informed RRT* (advanced, optional) | `ch13_informed_rrt_star.py` | `informed_sample`: a uniform point in the ellipsoid that can hold a shorter path (then it plans demo 00) |
 | A1 Trajectory optimisation (optional) | `a1_trajectory_optimization.py` | `obstacle_cost`: CHOMP's clearance cost and its slope (then it plans demo 00) |
+| 15 Production speed (advanced) | `ch15_production_speed.py` | `capsules_hit_sphere_batch` (ch04's capsule-sphere test for B configurations at once) and `edge_free_chunked` (an edge in two batch calls, so a blocked one still stops early) |
 
 ## How it works
 
