@@ -277,5 +277,4 @@ the path it stopped with, at the number of checks it spent. Informed RRT\* keeps
 ---
 
 **Previous:** [12 From this course to a production robot](12_production_robot.md) ·
-**Next:** this is an optional advanced chapter; go
-[back to the course map](../README.md#course-map).
+**Next:** [14 Optimization-based planning beyond CHOMP](14_optimization_planning.md).

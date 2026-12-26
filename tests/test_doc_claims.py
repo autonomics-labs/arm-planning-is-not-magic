@@ -339,3 +339,107 @@ def test_ch15_seeded_numbers_match_the_demo():
     for name, solved, ok in valid:
         row = re.search(rf"^\| {re.escape(name)} \| (\d+) \| (\d+) \|$", text, re.M)
         assert row and row.group(1) == solved and abs(int(row.group(2)) - int(ok)) <= 2, (name, solved, ok)   # platforms differ by a path or two
+
+
+# --- chapter 14: the tables are the demo's, the counts are the tables' ------------------------------------------------
+# Seeded counts and lengths can differ a little between platforms (BLAS, scipy), so the checks that re-run something
+# allow a small tolerance; the checks on the chapter's own tables and counts are exact.
+
+def _ch14_numbers(text: str) -> list:
+    return [float(x) for x in re.findall(r"[-+]?\d+\.\d+", text)]
+
+
+def _ch14_demo(*args: str) -> str:
+    import subprocess
+    import sys
+
+    return subprocess.run([sys.executable, "demos/14_optimization_planning.py", *args], cwd=ROOT, check=True,
+                          capture_output=True, text=True).stdout
+
+
+def _ch14_block(flag: str) -> str:
+    """The ```text block that follows the chapter's ``flag`` command."""
+    return doc("14_optimization_planning.md").split(f"14_optimization_planning.py {flag}" if flag else "14_optimization_planning.py\n```")[1].split("```text\n")[1].split("```")[0]
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(300)
+def test_ch14_compare_table_matches_the_demo():
+    shown, got = _ch14_block("").strip().splitlines(), _ch14_demo().strip().splitlines()
+    rows = lambda lines: [ln for ln in lines if " rad " in ln and " / " in ln]  # noqa: E731
+    assert len(rows(shown)) == len(rows(got)) == 7
+    for a, b in zip(rows(shown), rows(got)):
+        assert a[:36] == b[:36]                                    # the method
+        (_, len_a, clr_a, _), (_, len_b, clr_b, _) = _ch14_numbers(a), _ch14_numbers(b)   # time, length, clearance, TOPP-RA
+        if "TrajOpt" in a:         # a dense SVD in scipy: older NumPy/SciPy end up to ~0.1 rad and ~1 cm away (CI, Python 3.10)
+            assert abs(len_a - len_b) <= 0.15 and clr_b > 0, (a, b)
+        else:
+            assert abs(len_a - len_b) <= 0.05 and abs(clr_a - clr_b) <= 0.3, (a, b)
+        if "straight" not in a:
+            assert " 0 / " in a and " 0 / " in b                   # no colliding samples on a path the checker accepted
+    kept = lambda lines: float(re.search(r"kept the optimised path \(([\d.]+) rad\)", "\n".join(lines)).group(1))  # noqa: E731
+    assert abs(kept(shown) - kept(got)) <= 0.15
+    length = {ln[:36].strip(): _ch14_numbers(ln)[1] for ln in rows(got)}   # the claims the numbers are there for
+    seeded, line = length["seed + TrajOpt-lite"], length["TrajOpt-lite from the straight line"]
+    assert length["seed + CHOMP"] > 3 * seeded and abs(seeded - line) <= 0.3     # the seed is forgotten, with the stronger solver
+    assert 2.0 < line < 2.5 and 2.0 < seeded < 2.5, (line, seeded)
+
+
+def test_ch14_disk_table_matches_the_demo():
+    shown, got = _ch14_block("--toy").splitlines(), _ch14_demo("--toy").splitlines()
+    rows = lambda lines: [_ch14_numbers(ln) for ln in lines if re.match(r"\s+[-+]\d\.\d\d\s", ln)]  # noqa: E731
+    assert len(rows(shown)) == len(rows(got)) == 6
+    for a, b in zip(rows(shown), rows(got)):
+        assert a[0] == b[0] and all(abs(x - y) <= 0.02 for x, y in zip(a, b)), (a, b)   # heights [m] and clearances [cm]
+    for r in rows(shown):                                          # the claim: every method keeps its seed's side
+        assert all((h > 0) == (r[0] > 0) for h in r[1::2]), r
+
+
+def test_ch14_wall_table_says_what_the_text_says_about_it():
+    block = _ch14_block("--windows 8")
+    rows = [_ch14_numbers(ln) for ln in block.splitlines() if ln.startswith("seed ")]
+    assert len(rows) == 8
+    through = lambda y: y > 0.25                                    # the demo's WALL_Y0  # noqa: E731
+    for row in rows:
+        ys = row[1::2]                                              # reach of the seed, CHOMP, STOMP, TrajOpt-lite
+        assert len({through(y) for y in ys}) == 1, row              # every solver keeps its seed's route
+    assert [i + 1 for i, r in enumerate(rows) if through(r[1])] == [4]       # "7 of 8 go round the end, one (seed 4) through"
+    assert "7 of 8 seeds go round the end and one (seed 4)" in " ".join(doc("14_optimization_planning.md").split())
+
+
+def test_ch14_sweep_counts_are_the_table_rows():
+    block = _ch14_block("--sweep 12")
+    rows = [ln for ln in block.splitlines() if ln.startswith("problem")]
+    assert len(rows) == 12
+    solved = [sum("solved" in ln.split("|")[i] and "FAILED" not in ln.split("|")[i] for ln in rows) for i in range(3)]
+    for solver, count in zip(("CHOMP", "STOMP", "TrajOpt-lite"), solved):
+        assert re.search(rf"^{solver}\s+{count} / 12 solved", block, re.M), (solver, count)
+        assert f"**{count} / 12**" in doc("14_optimization_planning.md")
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(300)
+def test_ch14_break_it_numbers_match_the_scripts():
+    import re as _re
+
+    text = doc("14_optimization_planning.md")
+    code = text.split("## Run it")[1].split("```python\n")
+    stomp_script, count_script = code[1].split("```")[0], code[2].split("```")[0]
+    shown = _re.search(r"```text\n([\d.]+) s, path ([\d.]+) rad.*\nclosest waypoint clearance: ([-+\d.]+) cm\n"
+                       r"collision-free every 0.01 rad: (\w+)", text)
+    expected = {"": (float(shown.group(2)), shown.group(4)),
+                "NOISE = 0.0": (1.57, "False"), "NOISE = 1.0": (2.82, "True"), "ROLLOUTS = 2": (2.19, "True")}
+    for tweak, (length, free) in expected.items():
+        src = stomp_script.replace("\n\nimport", f"\n{tweak}\n\nimport", 1) if tweak else stomp_script
+        out = _run_python(src)
+        assert abs(float(_re.search(r"path ([\d.]+) rad", out).group(1)) - length) <= 0.05, (tweak, out)
+        assert _re.search(r"every 0.01 rad: (\w+)", out).group(1) == free, (tweak, out)
+    before, after = map(int, _re.search(r"(\d+) -> (\d+) colliding", _run_python(count_script)).groups())
+    assert before == 33 and after <= 1, (before, after)             # "33 become 0 (seed 0; other seeds leave 0 or 1)"
+
+
+def _run_python(source: str) -> str:
+    import subprocess
+    import sys
+
+    return subprocess.run([sys.executable, "-c", source], cwd=ROOT, check=True, capture_output=True, text=True).stdout

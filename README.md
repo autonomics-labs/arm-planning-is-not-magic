@@ -288,6 +288,7 @@ For readers who have finished the path above and want the next step. Each chapte
 | # | Topic | Time | See it | Write |
 |---|---|---|---|---|
 | 13 | [Informed RRT\*: sample only where a shorter path can be](docs/13_informed_rrt_star.md) | ~60 min | [13_informed_rrt_star](demos/13_informed_rrt_star.py) | [`informed_sample`](exercises/ch13_informed_rrt_star.py) |
+| 14 | [Optimization-based planning beyond CHOMP: STOMP and TrajOpt-lite](docs/14_optimization_planning.md) | ~50 min | [14_optimization_planning](demos/14_optimization_planning.py) | [`stomp_update`](exercises/ch14_optimization_planning.py) |
 | 15 | [Why production planners are so much faster](docs/15_production_speed.md) | ~50 min | [15_production_speed](demos/15_production_speed.py) | [`capsules_hit_sphere_batch`, `edge_free_chunked`](exercises/ch15_production_speed.py) |
 
 Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sentence and links the chapter that teaches it.
