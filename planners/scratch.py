@@ -130,12 +130,26 @@ def _edge_free(
     pts = state_space.discretize(q_from, q_to, edge_step)
     if len(pts) <= 1:
         return True
+    if getattr(state_space, "batch_edges", False):         # chapter 15: opt-in, same verdict
+        return _edge_free_batched(state_space, pts, stats)
     # Check endpoint first, then interior samples in bisection order for early collision exit.
     if not _is_valid(state_space, pts[-1], stats):
         return False
     for idx in _bisect_indices(1, len(pts) - 2):
         if not _is_valid(state_space, pts[idx], stats):
             return False
+    return True
+
+
+def _edge_free_batched(state_space, pts: List[np.ndarray], stats: Dict[str, Any], first: int = 4) -> bool:
+    """The same samples in the same order, checked in two NumPy calls: a first chunk (the endpoint, then
+    bisection order) so a blocked edge still exits early, then everything else."""
+    order = [len(pts) - 1] + _bisect_indices(1, len(pts) - 2)
+    for chunk in (order[:first], order[first:]):
+        if chunk:
+            stats["collision_checks"] += len(chunk)
+            if not state_space.is_valid_batch(np.array([pts[i] for i in chunk])).all():
+                return False
     return True
 
 
@@ -313,6 +327,9 @@ def rrt_star(
     timeout: float = 5.0,
     seed: Optional[int] = None,
     on_event: Optional[EventCallback] = None,
+    max_neighbors: int = 5,
+    anytime: bool = False,
+    sampler: Optional[Callable[[np.random.Generator, float], np.ndarray]] = None,
 ) -> Tuple[Optional[List[np.ndarray]], Dict[str, Any]]:
     """RRT* as a teaching version: RRT plus RRT*'s best-parent choice and local rewiring.
 
@@ -320,6 +337,12 @@ def rrt_star(
     neighbours still grows like log n; this one uses a fixed radius, at most 5 neighbours, and stops ``refine_iters``
     (50) iterations after its first path. It shortens paths, but it doesn't converge to the shortest one: see chapter
     05's "How far from optimal?" box (docs/05_sampling_based_planning.md).
+
+    Opt-in extras, all off by default (the default run is unchanged): ``max_neighbors`` caps the neighbours
+    considered per new node; ``anytime=True`` keeps refining until ``max_iters`` or ``timeout`` instead of stopping
+    ``refine_iters`` after the first path; ``sampler(rng, best_cost)`` replaces the uniform draw once a path exists
+    (chapter 13's informed sampling, ``planners/informed.py``). With ``anytime`` or ``sampler`` set,
+    ``stats["history"]`` lists ``(seconds, iteration, collision_checks, cost)`` each time the goal's cost drops.
     """
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
@@ -334,16 +357,31 @@ def rrt_star(
     tree = Tree.rooted_at(q_start)
     goal_idx: Optional[int] = None
     first_found_iter: Optional[int] = None
+    history: Optional[List[Tuple[float, int, int, float]]] = [] if (anytime or sampler is not None) else None
+    best_cost = np.inf
+
+    def _record(it: int) -> None:
+        # The goal's cost can drop without a new path (rewiring an ancestor), so read it from the tree.
+        nonlocal best_cost
+        if history is not None and goal_idx is not None and tree.costs[goal_idx] < best_cost - 1e-9:
+            best_cost = tree.costs[goal_idx]
+            history.append((time.perf_counter() - t0, it, stats["collision_checks"], best_cost))
 
     for it in range(1, max_iters + 1):
+        _record(it - 1)
         if time.perf_counter() - t0 >= timeout:
             break
-        if first_found_iter is not None and (it - first_found_iter) > refine_iters:
+        if not anytime and first_found_iter is not None and (it - first_found_iter) > refine_iters:
             break
         stats["iterations"] = it
 
         bias = 0.05 if goal_idx is not None else goal_bias
-        q_rand = q_goal.copy() if rng.random() < bias else state_space.sample_uniform(rng)
+        if rng.random() < bias:
+            q_rand = q_goal.copy()
+        elif sampler is not None and goal_idx is not None:
+            q_rand = sampler(rng, tree.costs[goal_idx])
+        else:
+            q_rand = state_space.sample_uniform(rng)
         _emit(on_event, "sample", q=q_rand, iteration=it)
 
         near_idx = tree.nearest(q_rand)
@@ -354,7 +392,7 @@ def rrt_star(
             continue
 
         # Bounded neighbor radius/count keeps per-iteration collision checks affordable in 6D.
-        candidates = tree.near(q_new, radius, max_neighbors=5)
+        candidates = tree.near(q_new, radius, max_neighbors=max_neighbors)
         if near_idx not in candidates:
             candidates.append(near_idx)
 
@@ -429,7 +467,10 @@ def rrt_star(
                         q_new_parent=q_new,
                     )
 
+    _record(stats["iterations"])
     stats.update(nodes=len(tree.nodes), planning_time=time.perf_counter() - t0)
+    if history is not None:
+        stats["history"] = history
     return (tree.path_to(goal_idx) if goal_idx is not None else None), stats
 
 

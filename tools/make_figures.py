@@ -897,6 +897,66 @@ def draw_11_constrained_motion(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+def draw_13_informed_rrt_star(out_path: Path) -> None:
+    """Ch 13: the ellipse that can hold a shorter path (2-DOF scene), and cost against collision checks on demo 00's
+    scene (UR5, one turn per joint): rrt_star as shipped, the same loop kept going, and Informed RRT*."""
+    from matplotlib.patches import Ellipse
+
+    from planners import ellipsoid_volume_ratio, informed_rrt_star, informed_sample
+
+    demo13 = importlib.import_module("demos.13_informed_rrt_star")
+    robot = Planar2LinkRobot(CH05_DISKS)
+    space = JointStateSpace(robot)
+    T1, T2, occ = _cspace_obstacle_grid(robot, n=180)
+    q_start, q_goal = np.array([-0.5, -1.0]), np.array([1.6, -1.0])  # a band of C_obs part-way in the line
+    assert not robot.in_collision(q_start) and not robot.in_collision(q_goal)
+    path, stats = informed_rrt_star(space, q_start, q_goal, step_size=0.5, edge_step=0.05, rewire_radius=1.1,
+                                    seed=42, max_iters=2000, timeout=1e9)
+    assert path is not None
+    costs = [h[3] for h in stats["history"]]
+    c_first, c_last = costs[0], costs[-1]
+    c_min = float(np.linalg.norm(q_goal - q_start))
+    centre, angle = (q_start + q_goal) / 2, 0.0   # the start-goal line is the theta_1 axis here
+
+    ur5, iters, curves = demo13.make_space(full=False), 1000, {name: [] for name in demo13.VARIANTS}
+    for seed in range(1, 4):
+        for name in demo13.VARIANTS:
+            curves[name].append(demo13.run(ur5, name, seed, iters)[1])
+    seed1 = curves[demo13.VARIANTS[2]][0]
+    lo, hi = ur5.lower, ur5.upper
+    ratios = [1 / ellipsoid_volume_ratio(demo13.demo00.Q_START, demo13.demo00.Q_GOAL, c, lo, hi)
+              for c in (seed1[0][1], seed1[-1][1])]
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(FIG_W, 4.6), gridspec_kw={"width_ratios": [1, 1.05]})
+    _cspace_axes(ax1, T1, T2, occ)
+    rng = np.random.default_rng(0)
+    uniform = rng.uniform(-np.pi, np.pi, size=(300, 2))
+    informed = np.array([informed_sample(q_start, q_goal, c_first, rng) for _ in range(300)])
+    ax1.scatter(*uniform.T, s=7, color=C_RAW, alpha=0.7, lw=0, label="uniform samples")
+    ax1.scatter(*informed.T, s=9, color=C_MAIN, lw=0, label=f"informed samples ({c_first:.2f} rad path)")
+    for c, ls in [(c_first, "--"), (c_last, "-")]:
+        ax1.add_patch(Ellipse(centre, c, np.sqrt(c**2 - c_min**2), angle=angle, fill=False, color=C_PATH, lw=1.4,
+                              ls=ls))
+    pts = np.vstack(path)
+    ax1.plot(pts[:, 0], pts[:, 1], "-o", color=C_PATH, lw=2.2, ms=3, zorder=5, label=f"best path ({c_last:.2f} rad)")
+    ax1.scatter([q_start[0]], [q_start[1]], c=C_START, ec=BLACK, s=90, zorder=6)
+    ax1.scatter([q_goal[0]], [q_goal[1]], c=C_GOAL, ec=BLACK, marker="*", s=170, zorder=6)
+    ax1.set(xlim=(-np.pi, np.pi), ylim=(-np.pi, np.pi), xlabel=r"$\theta_1$ [rad]" + f"\nUR5, 6 joints: 1 in {ratios[0]:,.0f} of the box at the first path,\n1 in {ratios[1]:,.0f} at {seed1[-1][1]:.2f} rad",
+            ylabel=r"$\theta_2$ [rad]",
+            title=f"2-joint arm: a path shorter than {c_first:.2f} rad lies inside\nthe dashed ellipse, one shorter than {c_last:.2f} inside the solid")
+    ax1.grid(alpha=0.2)
+
+    demo13.draw_curves(ax2, curves, 6_000, colors=[C_ALT, C_HIT, C_MAIN])  # every run is longer than 6,000 checks
+    ax2.set_title("UR5, demo 00's scene: cost of the best\npath so far (median and range, 3 seeds)")
+    ax2.grid(alpha=0.25)
+    handles = [*ax1.get_legend_handles_labels()[0], *ax2.get_legend_handles_labels()[0]]
+    fig.legend(handles=[plt.Line2D([], [], color=C_PATH, lw=1.4, ls="--", label="ellipse, first path"),
+                        plt.Line2D([], [], color=C_PATH, lw=1.4, label="ellipse, best path"), *handles,
+                        _wrap_handle()], loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.27, 1, 1))
+    _save(fig, out_path)
+
+
 def draw_A1_chomp(out_path: Path) -> None:
     """Appendix A1: CHOMP vs RRT-Connect + smooth_path on demo 00's scene: clearance along each path, and how
     CHOMP's cost falls. Deterministic: CHOMP has no randomness, and the sampling planner and shortcuts are seeded."""
@@ -946,6 +1006,96 @@ def draw_A1_chomp(out_path: Path) -> None:
     _save(fig, out_path)
 
 
+# Chapter 15's timings. Wall-clock time cannot be redrawn to the pixel, so the left panel plots the numbers section 1
+# of ``python demos/15_production_speed.py`` printed (5000 random configurations, best of 3, on the machine named in
+# CH15_MACHINE): re-run that command and paste its section 1 here when the chapter's text changes. The right panel
+# is recomputed: the planners are seeded.
+CH15_MACHINE = "Apple M3 Pro, Dec 2026"
+CH15_SCALAR_US = 32.7
+CH15_BATCH_US = {1: 53.45, 10: 16.95, 100: 6.01, 1000: 4.31}
+
+
+def draw_15_production_speed(out_path: Path) -> None:
+    """Chapter 15: the cost of one check against the size of the batch, and what a thinner robot model does to the
+    paths it plans (demo 00's scene, UR5)."""
+    demo15 = importlib.import_module("demos.15_production_speed")
+    robot = UR5RobotModel()
+    manager = demo15.demo00.SCENE.apply_collision(robot)
+    rows = demo15.path_validity(robot, manager, range(1, 101))
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(FIG_W, 4.2))
+    sizes = list(CH15_BATCH_US)
+    ax1.loglog(sizes, list(CH15_BATCH_US.values()), "o-", color=C_MAIN, lw=2, label="batch of B")
+    ax1.axhline(CH15_SCALAR_US, color=C_HIT, lw=2, ls="--", label="scalar, one at a time")
+    ax1.set(xlabel="batch size B (log scale)", ylabel="microseconds per configuration (log scale)",
+            title="A batch beats one-by-one\nonly from a few configurations up")
+    ax1.set_yticks([4, 6, 10, 20, 40, 60])
+    ax1.yaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
+    ax1.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    ax1.set_xticks(sizes)
+    ax1.xaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
+    ax1.legend(frameon=False, loc="lower left")
+    ax1.grid(alpha=0.25, which="both")
+
+    names = ["1\nsphere", "2\nspheres", "4\nspheres", "capsules"]
+    valid = [r[2] for r in rows]
+    bars = ax2.bar(names, valid, color=[C_HIT, C_HIT, C_HIT, C_OK])
+    ax2.bar_label(bars, labels=[f"{v}" for v in valid], padding=2)
+    ax2.set(ylim=(0, 110), ylabel="paths valid under the capsule checker\n(of 100 RRT-Connect plans)",
+            title="A thinner model plans paths\nthat the capsule model rejects")
+    ax2.grid(alpha=0.25, axis="y")
+    fig.tight_layout(rect=(0, 0.19, 1, 1))
+    fig.text(0.02, 0.115, "All 100 plans found a path. Capsules: a few paths pass the planner's 0.1 rad checks but touch an\n"
+             "obstacle between samples at the 0.02 rad re-check (chapter 04's step size lesson).", ha="left")
+    fig.text(0.02, 0.01, f"Left panel measured on {CH15_MACHINE}; your numbers will differ, the shape won't.\n"
+             "Right-panel counts can shift by a path or two between machines.", ha="left")
+    _save(fig, out_path)
+
+
+def draw_14_optimization(out_path: Path) -> None:
+    """Chapter 14: which side of the obstacle an optimiser ends on. Left: a disk on the straight line, in
+    2-D, three optimisers started from paths that bulge above or below it. Right: the UR5 and a wall: how far along the wall the arm
+    reaches as it passes the wall's plane, on the seed against on TrajOpt-lite's result. Deterministic: TrajOpt-lite
+    and CHOMP have no randomness, and STOMP's noise and the sampling planner are seeded."""
+    demo14 = importlib.import_module("demos.14_optimization_planning")
+    robot = UR5RobotModel()
+    checker = demo14.WINDOWS.apply_collision(robot)
+    start, goal = importlib.import_module("demos.00_start_here").Q_START, importlib.import_module("demos.00_start_here").Q_GOAL
+    colors = dict(zip(demo14.TOY_METHODS, SERIES))
+
+    fig, (ax1, ax3) = plt.subplots(1, 2, figsize=(FIG_W - 1.0, 3.6))
+    ax1.add_patch(plt.Circle(demo14.TOY_CENTRE, demo14.TOY_RADIUS, fc=C_OBS_FILL, alpha=C_OBS_ALPHA, ec=C_OBS_EDGE, lw=1.5))
+    for bulge, ls in ((0.15, "-"), (-0.15, "--")):
+        seed = demo14.toy_seed(bulge)
+        ax1.plot(*seed.T, color=C_RAW, lw=1, ls=ls, label="seed" if bulge > 0 else None)
+        for name, method in demo14.TOY_METHODS.items():
+            ax1.plot(*method(seed).T, color=colors[name], lw=1.8, ls=ls, label=name if bulge > 0 else None)
+    ax1.plot([], [], color="black", ls="-", label="solid: bulge up")
+    ax1.plot([], [], color="black", ls="--", label="dashed: bulge down")
+    ax1.set(aspect="equal", xlim=(-0.05, 1.05), ylim=(-0.4, 0.4), xlabel="x [m]", ylabel="y [m]",
+            title="a disk on the straight line:\nthe seed's side is kept")
+    ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, frameon=False, columnspacing=0.8)
+
+    bodies = demo14.BodyPoints(checker)
+    seed_y, result_y = [], []
+    for seed in (1, 2, 4):          # 1 and 2 go round the near end, 4 through the low window
+        sampled = demo14.seed_path(robot, start, goal, seed)
+        result = demo14.trajopt(checker, start, goal, initial=sampled)
+        seed_y.append(demo14.wall_crossing(bodies, sampled))
+        result_y.append(demo14.wall_crossing(bodies, result.path))
+    ax3.axhline(demo14.WALL_Y0, color=C_OBS_EDGE, lw=0.8)
+    ax3.axvline(demo14.WALL_Y0, color=C_OBS_EDGE, lw=0.8)
+    ax3.plot([0, 0.6], [0, 0.6], color=C_RAW, lw=0.8, ls=":")
+    ax3.scatter(seed_y, result_y, s=28, color=SERIES[1], zorder=3, label="3 RRT-Connect seeds")
+    ax3.text(0.59, 0.02, "round the wall's\nnear end", ha="right", va="bottom", color=C_OBS_EDGE)
+    ax3.text(0.59, 0.59, "through the\nlow window", ha="right", va="top", color=C_OBS_EDGE)
+    ax3.set(xlim=(0, 0.6), ylim=(0, 0.6), xlabel="seed: reach along the wall [m]", ylabel="after TrajOpt-lite [m]",
+            title="UR5 and a wall: the seed's\nroute is kept (lines: the wall's start)")
+    ax3.legend(loc="center left", bbox_to_anchor=(0.0, 0.62), frameon=False, handletextpad=0.2)
+    fig.tight_layout()
+    _save(fig, out_path)
+
+
 FIGURES: Dict[str, Tuple[str, object]] = {
     "01": ("01_cspace_2link_twin.png", draw_01_cspace_twin),
     "02": ("02_fk_jacobian.png", draw_02_fk_jacobian),
@@ -957,6 +1107,9 @@ FIGURES: Dict[str, Tuple[str, object]] = {
     "08": ("08_toppra_phase_profile.png", draw_08_toppra_phase),
     "09": ("09_ruckig_vs_toppra.png", draw_09_ruckig_vs_toppra),
     "11": ("11_constrained_motion.png", draw_11_constrained_motion),
+    "13": ("13_informed_rrt_star.png", draw_13_informed_rrt_star),
+    "14": ("14_optimization_planning.png", draw_14_optimization),
+    "15": ("15_production_speed.png", draw_15_production_speed),
     "A1": ("A1_chomp_ur5.png", draw_A1_chomp),
     "A2": ("A2_lp_grid.png", draw_A2_lp_grid),
 }

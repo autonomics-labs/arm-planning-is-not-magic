@@ -312,6 +312,26 @@ def _clamp01(x):
     return 0.0 if x < 0.0 else 1.0 if x > 1.0 else x
 
 
+def segment_segment_distance_batch(p1, q1, p2, q2) -> np.ndarray:
+    """``segment_segment_distance`` for arrays of segments (shape (..., 3) each): the same Ericson algorithm and
+    the same degenerate-case tolerances, with ``np.where`` in place of ``if`` so one call handles them all."""
+    d1, d2, r = q1 - p1, q2 - p2, p1 - p2
+    a, e, b = (d1 * d1).sum(-1), (d2 * d2).sum(-1), (d1 * d2).sum(-1)
+    c, f = (d1 * r).sum(-1), (d2 * r).sum(-1)
+    pt1, pt2 = a <= _POINT_LENGTH_SQ, e <= _POINT_LENGTH_SQ
+    safe_a, safe_e = np.where(pt1, 1.0, a), np.where(pt2, 1.0, e)
+    denom = a * e - b * b
+    parallel = denom <= _PARALLEL_SIN_SQ * a * e
+    s = np.where(parallel, 0.0, np.clip((b * f - c * e) / np.where(parallel, 1.0, denom), 0.0, 1.0))
+    t = (b * s + f) / safe_e
+    s = np.where(t < 0.0, np.clip(-c / safe_a, 0.0, 1.0), np.where(t > 1.0, np.clip((b - c) / safe_a, 0.0, 1.0), s))
+    t = np.clip(t, 0.0, 1.0)
+    # A segment shorter than a micrometre is a point: the other segment is projected onto.
+    s = np.where(pt1, 0.0, np.where(pt2, np.clip(-c / safe_a, 0.0, 1.0), s))
+    t = np.where(pt2, 0.0, np.where(pt1, np.clip(f / safe_e, 0.0, 1.0), t))
+    return np.linalg.norm(r + s[..., None] * d1 - t[..., None] * d2, axis=-1)
+
+
 def self_collision_pairs(link_lengths: Sequence[float], radii: Sequence[float]) -> np.ndarray:
     """Capsule index pairs (i, j) to check for self-collision.
 
@@ -510,6 +530,46 @@ class ShapeCollisionManager(CollisionManager):
                     return self._hit(q, p1[a], p2[a], radii[a], "self")
 
         return False
+
+    def in_collision_batch(self, Q: np.ndarray) -> np.ndarray:
+        """``in_collision`` for B configurations at once: ``Q`` is (B, dof), the result a (B,) bool array (chapter 15).
+
+        The same two-phase check, with the loop over configurations moved inside NumPy: floor, then one AABB
+        broadphase for all (configuration, capsule) pairs, then exact distances for the survivors only. It agrees
+        with ``in_collision`` on every configuration (tests/test_batch_collision.py) but does not touch the
+        collision log or ``CHECKS``: it is a measuring tool, not a second implementation of the contract.
+        """
+        Q = np.asarray(Q, dtype=float)
+        if len(Q) == 0:
+            return np.zeros(0, dtype=bool)
+        if hasattr(self.robot, "capsule_segments_batch") and len(self._housing_radii):
+            p1, p2 = self.robot.capsule_segments_batch(Q)
+        else:                                                      # a robot without batch kinematics: loop FK
+            points = np.array([self.robot.link_positions(q) for q in Q]).reshape(len(Q), -1, 3)
+            p1, p2 = points[:, :-1], points[:, 1:]
+        radii, hit = self._radii, np.zeros(len(Q), dtype=bool)
+        lo = np.minimum(p1, p2) - radii[None, :, None]             # every capsule's AABB: (B, K, 3)
+        hi = np.maximum(p1, p2) + radii[None, :, None]
+
+        if self.floor_z is not None and self._floor_capsules:
+            hit |= (lo[:, self._floor_capsules, 2] < self.floor_z).any(axis=1)
+
+        for shape in self.shapes:                                  # broadphase, then narrowphase on survivors
+            s_lo, s_hi = (np.asarray(corner, dtype=float) for corner in shape.bounds())
+            b, k = np.nonzero(((lo <= s_hi) & (hi >= s_lo)).all(axis=-1) & ~hit[:, None])
+            if len(b):
+                d = type(shape).segment_distances([shape], p1[b, k], p2[b, k], radii.max())[0]
+                hit[b[d <= radii[k]]] = True
+
+        if self.self_collision and self._all_self_pairs:
+            pairs = np.asarray(self._all_self_pairs)
+            a, c = pairs[:, 0], pairs[:, 1]
+            near = ((lo[:, a] <= hi[:, c]) & (hi[:, a] >= lo[:, c])).all(axis=-1) & ~hit[:, None]
+            b, i = np.nonzero(near)
+            if len(b):
+                d = segment_segment_distance_batch(p1[b, a[i]], p2[b, a[i]], p1[b, c[i]], p2[b, c[i]])
+                hit[b[d <= radii[a[i]] + radii[c[i]]]] = True
+        return hit
 
     def _hit(self, q, a, b, radius, what: str) -> bool:
         """Remember the collision (the log is bounded) and report it."""

@@ -43,6 +43,13 @@ PLANNERS: Dict[str, Any] = {
     "BKPIECE1": og.BKPIECE1,
 }
 
+# Anytime planners (chapter 13): they keep improving until the time budget ends, so they are kept out of PLANNERS,
+# which ``benchmark()`` runs for one second each. ``OMPLPlanner`` accepts either dict.
+ANYTIME_PLANNERS: Dict[str, Any] = {
+    "Informed RRT*": og.InformedRRTstar,
+    "BIT*": og.BITstar,
+}
+
 # Single-tree RRT* spends much of its budget rewiring for optimality rather than
 # aggressively connecting to the goal. Raising goal-sampling bias (OMPL default
 # is 0.05) and default range helps the tree reach the goal in tight scenes.
@@ -52,6 +59,12 @@ _PLANNER_TUNING: Dict[str, Dict[str, Any]] = {
         "default_range": 1.0,
         "objective": ob.PathLengthOptimizationObjective,
     },
+    "Informed RRT*": {
+        "goal_bias": 0.2,
+        "default_range": 1.0,
+        "objective": ob.PathLengthOptimizationObjective,
+    },
+    "BIT*": {"objective": ob.PathLengthOptimizationObjective},
 }
 
 
@@ -110,6 +123,7 @@ class OMPLPlanner:
         Args:
             state_space: JointStateSpace instance
             algorithm: Key in PLANNERS (e.g. "RRT", "RRT-Connect", "RRT*", "PRM", "KPIECE1", "BKPIECE1")
+                or in ANYTIME_PLANNERS ("Informed RRT*", "BIT*": they use the whole ``timeout``)
             step_size: Optional max extension step size in radians
             edge_step: Check every edge for collisions at least every ``edge_step`` radians,
                 the same resolution ``smooth_path`` re-checks a path at. OMPL's own default
@@ -120,9 +134,9 @@ class OMPLPlanner:
                 a process; subsequent seeded calls in the same process warn and run
                 without re-seeding. Use ``ScratchPlanner`` for isolated per-run seeds.
         """
-        if algorithm not in PLANNERS:
+        if algorithm not in PLANNERS and algorithm not in ANYTIME_PLANNERS:
             raise ValueError(
-                f"Unknown planner {algorithm!r}. Available: {list(PLANNERS)}"
+                f"Unknown planner {algorithm!r}. Available: {list(PLANNERS) + list(ANYTIME_PLANNERS)}"
             )
         if not np.isfinite(edge_step) or edge_step <= 0:
             raise ValueError("edge_step must be finite and > 0")
@@ -168,7 +182,7 @@ class OMPLPlanner:
 
     def _create_planner(self, si, pdef):
         """Instantiate and configure the underlying OMPL planner."""
-        planner = PLANNERS[self.algorithm](si)
+        planner = {**PLANNERS, **ANYTIME_PLANNERS}[self.algorithm](si)
         tuning = _PLANNER_TUNING.get(self.algorithm, {})
 
         if "objective" in tuning:

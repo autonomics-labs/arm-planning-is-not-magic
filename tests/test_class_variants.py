@@ -40,6 +40,8 @@ def test_class_seed_zero_keeps_the_public_inputs_and_other_seeds_are_fixed_varia
     assert np.array_equal(variant, check_rng(4).uniform(size=5))          # the same variant every time
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(300)      # three runs of every chapter's checks: about 12 s here, 30 s is too close on CI
 def test_the_reference_solutions_pass_every_class_variant():
     for seed in ("0", "7", "12345"):
         run = _check(ROOT, "all", "--solutions", "--class-seed", seed)
