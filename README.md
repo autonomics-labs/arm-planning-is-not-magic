@@ -283,13 +283,13 @@ topic comes up in your own work.
 ### Advanced: after chapter 12
 
 For readers who have finished the path above and want the next step. Each chapter is a demo, an exercise and a figure
-(chapter 13 also has a notebook; none has a widget or a video), and none is counted in the 7 hours.
+(chapters 13, 14 and 15 also have a notebook; none has a widget or a video), and none is counted in the 7 hours.
 
 | # | Topic | Time | See it | Write |
 |---|---|---|---|---|
 | 13 | [Informed RRT\*: sample only where a shorter path can be](docs/13_informed_rrt_star.md) | ~60 min | [13_informed_rrt_star](demos/13_informed_rrt_star.py), [notebook](notebooks/13_informed_rrt_star.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/13_informed_rrt_star.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/13_informed_rrt_star.ipynb) | [`informed_sample`](exercises/ch13_informed_rrt_star.py) |
 | 14 | [Optimization-based planning beyond CHOMP: STOMP and TrajOpt-lite](docs/14_optimization_planning.md) | ~50 min | [14_optimization_planning](demos/14_optimization_planning.py) | [`stomp_update`](exercises/ch14_optimization_planning.py) |
-| 15 | [Why production planners are so much faster](docs/15_production_speed.md) | ~50 min | [15_production_speed](demos/15_production_speed.py) | [`capsules_hit_sphere_batch`, `edge_free_chunked`](exercises/ch15_production_speed.py) |
+| 15 | [Why production planners are so much faster](docs/15_production_speed.md) | ~50 min | [15_production_speed](demos/15_production_speed.py), [notebook](notebooks/15_production_speed.ipynb) [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/15_production_speed.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/15_production_speed.ipynb) | [`capsules_hit_sphere_batch`, `edge_free_chunked`](exercises/ch15_production_speed.py) |
 
 Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sentence and links the chapter that teaches it.
 
@@ -330,7 +330,7 @@ challenges with `python -m exercises challenge`. The rules are in [exercises/REA
 | Folder | What's inside |
 |---|---|
 | [`docs/`](docs) | The explainers (the course text). Start here. |
-| [`notebooks/`](notebooks) | Hands-on, plot-heavy companions to chapters 01 to 11 and 13 |
+| [`notebooks/`](notebooks) | Hands-on, plot-heavy companions to chapters 01 to 11, 13, 14 and 15 |
 | [`demos/`](demos) | Runnable end-to-end scripts (see the [course map](#course-map)) |
 | [`exercises/`](exercises) | Auto-checked exercises and challenges; reference solutions in `exercises/solutions/` |
 | [`core/`](core) | Robot model and kinematics, C-space, collision checking, path smoothing |
