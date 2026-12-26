@@ -14,6 +14,25 @@ class _Server:
         return 8080
 
 
+@pytest.fixture
+def ipython(monkeypatch):
+    """CI's test job has no IPython: a stand-in with the two names the viewer imports, which records what is shown."""
+    import types
+
+    class IFrame:
+        def __init__(self, src, width, height):
+            self.src, self.width, self.height = src, width, height
+
+    shown = []
+    display = types.ModuleType("IPython.display")
+    display.IFrame, display.display = IFrame, shown.append
+    package = types.ModuleType("IPython")
+    package.display = display
+    monkeypatch.setitem(sys.modules, "IPython", package)
+    monkeypatch.setitem(sys.modules, "IPython.display", display)
+    return shown
+
+
 def _viewer(cls=vv.ViserVisualizer):
     """A viewer without a server behind it: notebook_url and notebook_view only need the address."""
     viewer = cls.__new__(cls)
@@ -51,7 +70,7 @@ def test_each_live_cell_is_off_by_default_and_commits_no_viewer(name):
     assert "localhost" not in shown and "<iframe" not in shown and "text/html" not in shown
 
 
-def test_notebook_view_is_an_iframe_to_the_viewer(monkeypatch, capsys):
+def test_notebook_view_is_an_iframe_to_the_viewer(ipython, monkeypatch, capsys):
     monkeypatch.delenv("JUPYTERHUB_SERVICE_PREFIX", raising=False)
     frame = _viewer().notebook_view(height=300)
     assert frame.src == "http://localhost:8080" and frame.height == 300
@@ -84,9 +103,14 @@ def test_for_notebook_closes_the_previous_viewer_and_opens_no_tab(monkeypatch):
     assert [m["open_browser"] for m in made] == [False, False]
 
 
-def test_show_in_notebook_displays_the_iframe(monkeypatch):
+def test_show_in_notebook_displays_the_iframe(ipython, monkeypatch):
     monkeypatch.delenv("JUPYTERHUB_SERVICE_PREFIX", raising=False)
-    shown = []
-    monkeypatch.setattr("IPython.display.display", shown.append)
     _viewer().show_in_notebook(height=200)
-    assert [(f.src, f.height) for f in shown] == [("http://localhost:8080", 200)]
+    assert [(f.src, f.height) for f in ipython] == [("http://localhost:8080", 200)]
+
+
+def test_headless_has_the_notebook_methods(capsys):
+    from visualization.scene import HeadlessVisualizer
+
+    viz = HeadlessVisualizer.for_notebook(urdf_path="x", fk=None)
+    assert viz.notebook_url() == viz.url and viz.notebook_view() is None and viz.show_in_notebook() is None
