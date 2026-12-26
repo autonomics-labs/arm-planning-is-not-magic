@@ -102,10 +102,12 @@ seed + TrajOpt-lite                     2.73 s     2.11 rad     +2.8 cm     0 / 
 plan, optimise, verify: kept the optimised path (2.11 rad)
 ```
 
-(Compute times are the optimizer's; seeding adds the sampler's. Yours will differ by machine.)
+(Compute times are the optimizer's; seeding adds the sampler's. Yours will differ by machine. TrajOpt-lite's
+lengths and clearances can also move, by about 0.1 rad and 1 cm, across NumPy and SciPy versions: an older SciPy gave
+2.18 rad, +2.6 cm for the straight-line row. The comparison does not depend on it.)
 
 Read the last two rows against A1's Break it 4. CHOMP from the 9.51 rad seed ends at 7.70 rad. TrajOpt-lite from the
-*same* seed ends at 2.11 rad, shorter than anything started from the straight line. Same seed, same cost, a
+*same* seed ends at 2.11 rad, as short as anything started from the straight line. Same seed, same cost, a
 stronger solver: the seed was forgotten.
 
 ---
