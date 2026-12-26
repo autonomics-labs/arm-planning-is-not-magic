@@ -31,7 +31,8 @@ def test_sweep_jacobian_matches_finite_differences():
 
 
 def test_demo00_solved_with_fixed_ends_and_the_checker_agrees():
-    result = trajopt(CHECKER, demo00.Q_START, demo00.Q_GOAL)
+    # 16 waypoints and 12 iterations (the defaults are 40 and 30): this test must stay far under CI's 30 s timeout.
+    result = trajopt(CHECKER, demo00.Q_START, demo00.Q_GOAL, waypoints=16, iterations=12)
     np.testing.assert_array_equal(result.path[0], demo00.Q_START)
     np.testing.assert_array_equal(result.path[-1], demo00.Q_GOAL)
     assert result.collision_free and path_is_free(CHECKER, result.path, 0.01)
