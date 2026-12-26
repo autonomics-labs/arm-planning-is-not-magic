@@ -34,7 +34,7 @@ from planners import (
 )
 
 demo00 = importlib.import_module("demos.00_start_here")
-UR5OneTurn = importlib.import_module("demos.05_compare_planners").UR5OneTurn  # joints limited to -pi..pi
+UR5OneTurn = importlib.import_module("demos.05_planners_3d").UR5OneTurn  # joints limited to -pi..pi
 
 BUDGETS = (5_000, 10_000, 15_000)  # collision checks
 VARIANTS = ("rrt_star as shipped", "kept going, uniform", "informed")
