@@ -29,6 +29,7 @@ CHAPTERS = {
     "10": "ch10_controllers_and_execution",
     "11": "ch11_constrained_motion",  # optional chapter
     "13": "ch13_informed_rrt_star",  # optional chapter (advanced track)
+    "14": "ch14_optimization_planning",  # advanced track
     "A1": "a1_trajectory_optimization",  # optional appendix
     "15": "ch15_production_speed",  # advanced track
     "A5": "a5_bring_your_own_arm",  # optional appendix
