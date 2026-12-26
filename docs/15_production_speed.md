@@ -261,4 +261,4 @@ random samples says little about agreement on what a planner chooses.
 
 ---
 
-**Previous:** [13 Informed RRT*](13_informed_rrt_star.md) · **Next:** this is the last advanced chapter; go back to the [capstone](capstone.md)
+**Previous:** [13 Informed RRT\*](13_informed_rrt_star.md) · **Next:** this is the last advanced chapter; go back to the [capstone](capstone.md)
