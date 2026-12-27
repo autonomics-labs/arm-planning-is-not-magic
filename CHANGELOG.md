@@ -3,9 +3,14 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+
+## [2.3.1] - 2026-12-27
+
 - **Licenses and a JOSE paper:** the course text and figures are offered under MIT or CC BY 4.0 (`LICENSE-docs`, the official legal text; the code stays MIT only), with a third-party list in the README's License section and a note in CONTRIBUTING. `paper/paper.md` and `paper/paper.bib` are a draft learning-module paper for the Journal of Open Source Education.
 - **Clips for chapters 13, 14 and 15:** `tools/videos.json` refreshed from the videos site (16 clips), and each of those chapters has its "Watch the N-second clip" line in "At a glance". The README says there is a clip for nearly every chapter (chapter 12 has none).
-- **Site navigation:** a Previous | Next bar at the top of every page (the footer keeps its own), top-level tabs with a **Videos** tab to the videos site, and a Videos link beside "Try it now" on the home page. Each chapter's "Watch the video" line moved from under "Run it" into "At a glance" and shows the video's length from `tools/videos.json`.
+- **Site navigation:** a Previous | Next bar of two buttons at the top of every page below the home page (the footer keeps its own; on a phone the buttons read "Previous" and "Next" at the two edges), top-level tabs with a **Video clips** tab to the videos site, and a "Watch the short video clips" link beside "Try it now" on the home page. Each chapter's clip line moved from "Run it" into "At a glance".
+- **Videos are labelled as short clips:** each chapter's line reads "Watch the 20-second clip" (the length is `duration_s` from `tools/videos.json`, written by `refresh_videos.py --links`; no length is shown when the list has none), and the README says so.
 
 
 ## [2.3.0] - 2026-12-26
