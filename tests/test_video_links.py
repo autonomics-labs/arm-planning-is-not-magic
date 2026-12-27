@@ -39,25 +39,25 @@ def test_every_video_in_the_list_has_one_chapter_page():
 def test_the_build_puts_one_watch_line_on_each_video_page(page, video):
     text = prep.link_video((ROOT / "docs" / page).read_text(encoding="utf-8"), page, video)
     line = prep.watch_line(video)
-    assert text.count(line) == 1 and text.count("[Watch the video](") == 1
+    assert text.count(line) == 1 and len(re.findall(r"\[Watch the [^\]]*\]\(", text)) == 1
     glance = text.index("\n## At a glance\n")
     assert glance < text.index(line) < text.index("\n---\n", glance)   # inside "At a glance", the top of the page
 
 
 def test_the_length_is_the_lists_own_and_never_invented():
     video = {"id": "x", "title": "X", "duration_s": 27.7}
-    assert prep.watch_line(video).endswith("with captions (0:28).")
-    assert prep.watch_line({"id": "x", "title": "X", "duration_s": 61.2}).endswith("with captions (1:01).")
-    assert prep.watch_line({"id": "x", "title": "X"}).endswith("with captions.")
+    assert prep.watch_line(video).startswith("[Watch the 28-second clip](")
+    assert prep.watch_line({"id": "x", "title": "X", "duration_s": 19.7}).startswith("[Watch the 20-second clip](")
+    assert prep.watch_line({"id": "x", "title": "X"}).startswith("[Watch the clip](")      # no length without duration_s
 
 
 def test_a_page_with_nowhere_for_the_link_fails_the_build():
     video = {"id": "x", "title": "X"}
     glance = prep.link_video("# A\n\n## At a glance\n\n- one\n\n---\n\n## 1. B\n", "a.md", video)
-    assert glance.index("- one") < glance.index("[Watch the video](") < glance.index("---")
+    assert glance.index("- one") < glance.index("[Watch the") < glance.index("---")
     old = "# A\n\n## At a glance\n\n- one\n\n---\n\n## Run it\n\n[Watch the video](" + prep.VIDEOS_SITE + "#x): old.\n\ntext\n"
     moved = prep.link_video(old, "a.md", video)                  # an older page's line under "Run it" moves up
-    assert moved.count("[Watch the video](") == 1 and moved.index("[Watch the video](") < moved.index("---")
+    assert moved.count("[Watch the") == 1 and moved.index("[Watch the") < moved.index("---")
     assert moved.endswith("## Run it\n\ntext\n") and prep.link_video(moved, "a.md", video) == moved
     with pytest.raises(ValueError, match="no '## At a glance'"):
         prep.link_video("# A\n\n## Run it\n\ntext\n", "a.md", video)
@@ -72,7 +72,7 @@ def test_each_page_has_exactly_the_video_link_the_list_gives_it_and_embeds_none(
     text = page.read_text(encoding="utf-8")
     video = prep.video_pages(ROOT).get(page.name) if page.parent == ROOT / "docs" else None
     if video is None:
-        assert "[Watch the video](" not in text, f"{page.name}: the list has no video for it"
+        assert "[Watch the" not in text, f"{page.name}: the list has no video for it"
     else:
         assert prep.link_video(text, page.name, video) == text, \
             f"{page.name}: its video link is missing or differs from {prep.VIDEOS}: run python tools/refresh_videos.py --links"
@@ -105,7 +105,7 @@ def test_links_writes_each_line_once_and_then_changes_nothing(tmp_path, monkeypa
     (tmp_path / prep.VIDEOS).write_bytes((ROOT / prep.VIDEOS).read_bytes())
     for page in prep.video_pages(ROOT):
         text = (ROOT / "docs" / page).read_text(encoding="utf-8")
-        stale = re.sub(r"^\[Watch the video\].*\n\n", "", text, flags=re.M) if page < "05" else text.replace(
+        stale = re.sub(r"^\[Watch the .*\n\n", "", text, flags=re.M) if page < "05" else text.replace(
             "narrated, with captions.", "narrated.", 1)                       # half missing, half out of date
         (tmp_path / "docs" / page).write_text(stale, encoding="utf-8")
     monkeypatch.setattr(refresh, "COPY", tmp_path / prep.VIDEOS)

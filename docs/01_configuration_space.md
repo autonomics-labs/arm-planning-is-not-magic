@@ -9,7 +9,7 @@
 - **Estimate** why grids stop working past a few joints, which is the reason sampling-based planners exist.
 - **Time:** ~20 min reading + ~20 min notebook. **Prerequisites:** [Setup](00_setup.md), comfort with sine and cosine.
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#01-configuration-space): *Configuration space: where obstacles really live*, narrated, with captions (0:28).
+[Watch the 28-second clip](https://autonomics-labs.github.io/arm-planning-videos/#01-configuration-space): *Configuration space: where obstacles really live*, narrated, with captions.
 
 ---
 

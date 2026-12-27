@@ -9,7 +9,7 @@
 - You will **compute** the top speed around a bend from the curvature term q''(s)·ṡ², and check it against TOPP-RA.
 - **Time:** ~30 min reading + ~20 min notebook. **Prerequisites:** [07 Path vs Trajectory](07_path_vs_trajectory.md).
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#08-toppra): *TOPP-RA: which limit sets the time?*, narrated, with captions (0:33).
+[Watch the 33-second clip](https://autonomics-labs.github.io/arm-planning-videos/#08-toppra): *TOPP-RA: which limit sets the time?*, narrated, with captions.
 
 ---
 

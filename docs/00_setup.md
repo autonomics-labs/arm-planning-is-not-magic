@@ -9,7 +9,7 @@ This guide gets you from a fresh checkout to a robot arm planning around obstacl
 - **Find** your way around: chapter `NN` is `docs/NN_*.md`, `notebooks/NN_*.ipynb`, `demos/NN_*.py` and `exercises/chNN_*.py`.
 - **Time:** ~10 min. **Prerequisites:** Python 3.10–3.13 and Git.
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#00-start-here): *Start here: plan, smooth, time, execute*, narrated, with captions (0:31).
+[Watch the 31-second clip](https://autonomics-labs.github.io/arm-planning-videos/#00-start-here): *Start here: plan, smooth, time, execute*, narrated, with captions.
 
 ---
 
