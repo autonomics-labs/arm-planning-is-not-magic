@@ -8,7 +8,7 @@ authors:
     family-names: Khan
 repository-code: "https://github.com/autonomics-labs/arm-planning-is-not-magic"
 url: "https://autonomics-labs.github.io/arm-planning-is-not-magic/"
-license: MIT
+license: MIT   # the code; the text and figures are MIT or CC-BY-4.0, recipient's choice (LICENSE-docs)
 version: "2.3.0"
 date-released: "2026-12-26"
 keywords:
