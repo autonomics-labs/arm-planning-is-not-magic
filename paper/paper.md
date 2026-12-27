@@ -33,7 +33,7 @@ MoveIt [@chitta2012moveit], teaches how to call a planner, so the planner stays 
 configure a robot but do not explain why a planner returns a jagged path or why timing is a separate problem.
 
 This course sits between them. Each algorithm is small enough to read in one sitting and is written in plain Python
-with NumPy, so a learner can change a line and see the result. It then points to production tools: appendix A4 bridges to MoveIt 2 and chapter 12 maps the course onto a production robot.
+with NumPy, so a learner can change a line and see the result. It then points to production tools: appendix A4 bridges to MoveIt 2 and chapter 12 maps the course onto a production robot. The only stated prerequisites are Python (3.10 to 3.13) and Git (chapter 00).
 
 # Learning objectives
 
@@ -58,7 +58,8 @@ a Seidel linear-programming solver [@seidel1991lp], nearest-neighbour search, a 
 another arm (the SO-101).
 
 Besides the text, the repository holds 18 exercise modules, 15 notebooks, ten interactive widgets on the course site, and
-16 short narrated video clips.
+16 short narrated video clips (20 to 45 seconds each, hosted in a separate repository). The clips are not lectures; they
+show one idea each.
 
 # Instructional design
 
@@ -66,7 +67,8 @@ Besides the text, the repository holds 18 exercise modules, 15 notebooks, ten in
 so a learner can check a claim by running one command.
 
 **Exercises with checks.** The learner writes one function per chapter, for example `nearest()` and `steer()` for
-sampling-based planning. The checks fail with a message that says what was expected.
+sampling-based planning. The checks fail with a message that says what was expected. The solutions are public, and the
+instructor kit says how to plan for that.
 
 **Notebooks and widgets.** Notebooks walk through a demo one plot at a time and end with a cell that asks the learner
 to change a setting and predict the result. Widgets on the site let a learner drag an obstacle or a joint without
