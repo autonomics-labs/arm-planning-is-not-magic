@@ -296,7 +296,7 @@ Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sent
 Teaching a class? The [instructor kit](instructor/README.md) (grader, class repos, slides, lab handouts) and the reference solutions are in this repository. The teaching guide, with 4- and 10-week syllabi, graded assignments and lab setup, is for instructors on request: see [For instructors](docs/teaching_guide.md).
 Pin your class to the newest `v2.2.x` release: only fixes ship there, for the whole term ([the support window](MAINTAINING.md#the-support-window)).
 
-Prefer watching first? The [course video clips](https://autonomics-labs.github.io/arm-planning-videos/) are short narrated clips, with captions and transcripts, one for each chapter and the capstone (CC BY 4.0). Each chapter's "Run it" links its clip.
+Prefer watching first? The [course video clips](https://autonomics-labs.github.io/arm-planning-videos/) are short narrated clips, with captions and transcripts, one for each chapter and the capstone (CC BY 4.0). Each chapter's "At a glance" links its clip.
 
 > [!NOTE]
 > The IK chapter uses an exact, closed-form UR solver (`URKinematics`, after Hawkins 2013). It inverts the
