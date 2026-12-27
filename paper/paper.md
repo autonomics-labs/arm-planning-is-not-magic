@@ -105,6 +105,6 @@ Matplotlib. The 3D viewer uses viser, the site widgets use three.js and urdf-loa
 Zensical and KaTeX. The UR5 model comes from Universal Robots' ROS 2 description (BSD-3-Clause), and the SO-101 model from
 TheRobotStudio's SO-ARM100 project (Apache-2.0). We thank the maintainers of these projects.
 
-**Funding.** This work received no external funding. (TO CONFIRM.)
+**Funding.** This work received no external funding.
 
 # References
