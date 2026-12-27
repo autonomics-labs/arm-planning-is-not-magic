@@ -121,3 +121,11 @@ dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
    see where focus was (#160). The header's own text colour keeps the ring's contrast in light and dark. */
 .md-version__current:focus-visible, .md-version__current.focus-visible,
 .md-version__link:focus-visible, .md-version__link.focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* The Previous | Next bar at the top of a page (overrides/main.html): one line, each title cut with an ellipsis, so it
+   takes the same height on a phone and a laptop. The links keep the underline above, and a 24 px tap target. */
+.arm-prevnext { display: flex; justify-content: space-between; gap: 1em; margin: 0 0 0.8em; font-size: 0.7rem; }
+.arm-prevnext a { display: block; min-height: 24px; padding: 0.2em 0; max-width: 48%; overflow: hidden;
+                  text-overflow: ellipsis; white-space: nowrap; }
+.arm-prevnext a:last-child { margin-left: auto; text-align: right; }
+.arm-prevnext span { display: inline; }

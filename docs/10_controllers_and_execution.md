@@ -9,6 +9,8 @@
 - **Measure** how sparse waypoints and latency turn a perfect plan into a sloppy motion, in a 1 kHz joint simulation.
 - **Time:** ~15 min reading + ~10 min demo. **Prerequisites:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md).
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#10-controllers-and-execution): *Feedforward, feedback, and the delay no gain fixes*, narrated, with captions (0:40).
+
 ---
 
 ## 1. Planning vs Execution (The Hard Truth)
@@ -179,8 +181,6 @@ order and the units (radians) against your robot's driver before the first run.
 ---
 
 ## Run it
-
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#10-controllers-and-execution): *Feedforward, feedback, and the delay no gain fixes*, narrated, with captions.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/10_controllers_and_execution.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/10_controllers_and_execution.ipynb) *(the first visit downloads about 55 MB)*
 The companion notebook, [10_controllers_and_execution.ipynb](../notebooks/10_controllers_and_execution.ipynb), takes

@@ -3,6 +3,7 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+- **Site navigation:** a Previous | Next bar at the top of every page (the footer keeps its own), top-level tabs with a **Videos** tab to the videos site, and a Videos link beside "Try it now" on the home page. Each chapter's "Watch the video" line moved from under "Run it" into "At a glance" and shows the video's length from `tools/videos.json`.
 
 
 ## [2.3.0] - 2026-12-26

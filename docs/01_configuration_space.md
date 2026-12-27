@@ -9,6 +9,8 @@
 - **Estimate** why grids stop working past a few joints, which is the reason sampling-based planners exist.
 - **Time:** ~20 min reading + ~20 min notebook. **Prerequisites:** [Setup](00_setup.md), comfort with sine and cosine.
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#01-configuration-space): *Configuration space: where obstacles really live*, narrated, with captions (0:28).
+
 ---
 
 ## 1. What Is Configuration Space?
@@ -231,8 +233,6 @@ Once that clicks, everything else becomes engineering.
 ---
 
 ## Run it
-
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#01-configuration-space): *Configuration space: where obstacles really live*, narrated, with captions.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb) *(the first visit downloads about 55 MB)*
 

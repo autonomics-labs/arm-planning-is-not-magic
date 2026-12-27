@@ -21,6 +21,8 @@ In [Chapter 1](01_configuration_space.md), forward kinematics was a black box $`
 
 * Code in this repo: [`core/kinematics/urdf_kinematics.py`](../core/kinematics/urdf_kinematics.py), [`core/robot_model.py`](../core/robot_model.py), [`robots/ur5/ur5.urdf`](../robots/ur5/ur5.urdf)
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#02-forward-kinematics): *The Jacobian: what the elbow singularity costs*, narrated, with captions (0:36).
+
 ---
 
 ## 1. Why Forward Kinematics Comes First
@@ -253,8 +255,6 @@ You now have both directions of local kinematics:
 Next, we ask the global inverse question: given a target pose $`T_{\text{target}}`$, how do we find **all** joint configurations $`q`$ that reach it—and why is even exact IK still not motion planning?
 
 ## Run it
-
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#02-forward-kinematics): *The Jacobian: what the elbow singularity costs*, narrated, with captions.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/02_forward_kinematics.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/02_forward_kinematics.ipynb) *(the first visit downloads about 55 MB)*
 
