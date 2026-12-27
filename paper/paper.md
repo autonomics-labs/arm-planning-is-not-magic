@@ -8,7 +8,7 @@ tags:
   - education
 authors:
   - name: Shahwaz Khan
-    # orcid: 0000-0000-0000-0000   (TO CONFIRM: add the author's ORCID, or delete this line)
+    orcid: 0009-0008-5353-1653
     affiliation: 1
 affiliations:
   - name: Autonomics Labs
