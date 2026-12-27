@@ -326,6 +326,7 @@ def test_a_notebook_page_has_no_edit_button():
     ("https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic", "release.svg", "release", "v1.3.0"),
     ("https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml/badge.svg?branch=master",
      "ci.svg", "CI", "GitHub Actions"),
+    ("https://zenodo.org/badge/DOI/10.5281/zenodo.25690391.svg", "doi.svg", "DOI", "10.5281/zenodo.25690391"),
     ("https://img.shields.io/badge/license-MIT-green", "license-mit.svg", "license", "MIT"),
     ("https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue",
      "python-3-10-3-11-3-12-3-13.svg", "python", "3.10 | 3.11 | 3.12 | 3.13"),

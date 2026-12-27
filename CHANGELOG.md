@@ -3,6 +3,7 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+- **DOI:** Zenodo archives each release; the concept DOI 10.5281/zenodo.25690391 (always the latest) is in `CITATION.cff`, the README's badges and Cite section, and the paper.
 
 
 ## [2.3.1] - 2026-12-27

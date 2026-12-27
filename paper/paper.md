@@ -107,4 +107,7 @@ TheRobotStudio's SO-ARM100 project (Apache-2.0). We thank the maintainers of the
 
 **Funding.** This work received no external funding.
 
+**Archive.** Each release is archived on Zenodo. The concept DOI [10.5281/zenodo.25690391](https://doi.org/10.5281/zenodo.25690391)
+resolves to the latest version, and version 2.3.1 is [10.5281/zenodo.25690392](https://doi.org/10.5281/zenodo.25690392).
+
 # References
