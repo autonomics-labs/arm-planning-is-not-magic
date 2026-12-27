@@ -16,8 +16,8 @@
 {% block content %}
   {%- if page.previous_page %}
   <nav class="arm-prevnext" aria-label="Previous and next page">
-    {%- if page.previous_page %}<a href="{{ page.previous_page.url | url }}" rel="prev">← <span>Previous: {{ page.previous_page.title }}</span></a>{% else %}<span></span>{% endif %}
-    {%- if page.next_page %}<a href="{{ page.next_page.url | url }}" rel="next"><span>Next: {{ page.next_page.title }}</span> →</a>{% endif %}
+    {%- if page.previous_page %}<a class="md-button md-button--primary" href="{{ page.previous_page.url | url }}" rel="prev">← <span class="arm-word">Previous: </span>{{ page.previous_page.title }}</a>{% endif %}
+    {%- if page.next_page %}<a class="md-button md-button--primary" href="{{ page.next_page.url | url }}" rel="next"><span class="arm-word">Next: </span>{{ page.next_page.title }} →</a>{% endif %}
   </nav>
   {%- endif %}
   {{ super() }}

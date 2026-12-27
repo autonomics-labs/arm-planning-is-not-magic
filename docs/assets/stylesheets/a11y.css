@@ -122,10 +122,15 @@ dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
 .md-version__current:focus-visible, .md-version__current.focus-visible,
 .md-version__link:focus-visible, .md-version__link.focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
-/* The Previous | Next bar at the top of a page (overrides/main.html): one line, each title cut with an ellipsis, so it
-   takes the same height on a phone and a laptop. The links keep the underline above, and a 24 px tap target. */
-.arm-prevnext { display: flex; justify-content: space-between; gap: 1em; margin: 0 0 0.8em; font-size: 0.7rem; }
-.arm-prevnext a { display: block; min-height: 24px; padding: 0.2em 0; max-width: 48%; overflow: hidden;
-                  text-overflow: ellipsis; white-space: nowrap; }
-.arm-prevnext a:last-child { margin-left: auto; text-align: right; }
-.arm-prevnext span { display: inline; }
+/* The Previous | Next bar at the top of a page (overrides/main.html): two theme buttons (md-button--primary: white on
+   the theme's indigo, about 7.6:1 in light and dark) in one row of a fixed height, so it never shifts the page. A title
+   too long for its half is cut with an ellipsis; on a phone the words "Previous:" and "Next:" go and the arrows stay.
+   Hover darkens the button: the theme's own hover (orange behind white) would fall under 4.5:1. */
+.md-typeset .arm-prevnext { display: flex; justify-content: space-between; gap: 0.6rem; margin: 0 0 0.8rem; }
+.md-typeset .arm-prevnext .md-button { display: block; box-sizing: border-box; height: 2.2rem; margin: 0; padding: 0 0.9em;
+    max-width: calc(50% - 0.3rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.7rem; line-height: 2rem; text-decoration: none; }
+.md-typeset .arm-prevnext .md-button[rel="next"] { margin-left: auto; }
+.md-typeset .arm-prevnext .md-button:hover { color: var(--md-primary-bg-color); filter: brightness(0.82); }
+.md-typeset .arm-prevnext .md-button:focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: 2px; }
+@media (max-width: 30em) { .arm-prevnext .arm-word { display: none; } }
