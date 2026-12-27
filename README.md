@@ -7,7 +7,7 @@ by running, plotting and breaking every step yourself.**
 
 [![CI](https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic)](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases)
-[![License: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE) [![Text and figures: MIT or CC BY 4.0](https://img.shields.io/badge/text_and_figures-MIT_or_CC_BY_4.0-green)](LICENSE-docs)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25690391.svg)](https://doi.org/10.5281/zenodo.25690391) [![License: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE) [![Text and figures: MIT or CC BY 4.0](https://img.shields.io/badge/text_and_figures-MIT_or_CC_BY_4.0-green)](LICENSE-docs)
 
 **[▶ Try it now in your browser, no install](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/)** · **[🎬 Watch the short video clips](https://autonomics-labs.github.io/arm-planning-videos/)**<br>
 or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
@@ -364,7 +364,8 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 ## Cite
 
 If you use this material in teaching or research, please cite it. GitHub's **Cite this repository** button
-(from [CITATION.cff](CITATION.cff)) gives APA and BibTeX.
+(from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. Each release is archived on Zenodo; the DOI
+[10.5281/zenodo.25690391](https://doi.org/10.5281/zenodo.25690391) always points to the latest one.
 
 ## License
 

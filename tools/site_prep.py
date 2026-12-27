@@ -59,6 +59,7 @@ _HTML_IMAGE_URL = re.compile(r"(?<![\w-])(?:src|srcset)\s*=\s*(?:\"([^\"]*)\"|'(
 _SHIELDS_STATIC = re.compile(r"https://img\.shields\.io/badge/([^?]+)")
 _SHIELDS_COLORS = {"brightgreen": "#4c1", "green": "#97ca00", "yellowgreen": "#a4a61d", "yellow": "#dfb317",
                    "orange": "#fe7d37", "red": "#e05d44", "blue": "#007ec6", "lightgrey": "#9f9f9f", "grey": "#555"}
+_ZENODO_BADGE = re.compile(r"https://zenodo\.org/badge/DOI/(10\.5281/zenodo\.\d+)\.svg")   # the DOI badge
 _RELEASE_BADGE = "https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic"
 _COLAB_BADGE = "https://colab.research.google.com/assets/colab-badge.svg"
 _CI_BADGE = re.compile(re.escape(REPO_URL) + r"/actions/workflows/[\w.-]+/badge\.svg(\?\S*)?")
@@ -176,6 +177,9 @@ def badge_for(url: str, version: str):
         return "colab.svg", "Open in", "Colab", "#f9ab00"
     if url == _RELEASE_BADGE:
         return "release.svg", "release", f"v{version}", "blue"
+    doi = _ZENODO_BADGE.fullmatch(url)
+    if doi:
+        return "doi.svg", "DOI", doi.group(1), "blue"
     if _CI_BADGE.fullmatch(url):
         return "ci.svg", "CI", "GitHub Actions", "grey"   # a live status would need GitHub: the link has it
     m = _SHIELDS_STATIC.fullmatch(url.split("?")[0])
