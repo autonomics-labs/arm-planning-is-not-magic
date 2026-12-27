@@ -14,6 +14,8 @@
   (RRT\*, and its "How far from optimal?" box), [06 Path smoothing](06_path_smoothing.md) (why raw and smoothed
   lengths differ). This chapter is optional: the main path ends with chapter 12.
 
+[Watch the 42-second clip](https://autonomics-labs.github.io/arm-planning-videos/#13-informed-rrt-star): *Keep sampling, but only where it can help*, narrated, with captions.
+
 ---
 
 ## 1. The first path is an upper bound

@@ -220,6 +220,48 @@
   ]
  },
  {
+  "id": "13-informed-rrt-star",
+  "chapter": "13",
+  "title": "Keep sampling, but only where it can help",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/13_informed_rrt_star/",
+  "shows": "Demo 13's cost-against-checks curves (seed 1) on demo 00's scene: rrt_star as shipped, the same loop with uniform samples, and Informed RRT*",
+  "duration_s": 41.6,
+  "mp4_kb": 648,
+  "webm_kb": 742,
+  "status": "narrated",
+  "narration": [
+   "That ellipse is one in 17 of the space at first, one in 119 at the end."
+  ]
+ },
+ {
+  "id": "14-optimization-planning",
+  "chapter": "14",
+  "title": "The seed picks the side",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/14_optimization_planning/",
+  "shows": "Demo 14's disk on the straight line (--toy): CHOMP, TrajOpt-lite and STOMP end on the side the seed bulged to, plus the demo's lengths from a sampled seed",
+  "duration_s": 44.5,
+  "mp4_kb": 777,
+  "webm_kb": 834,
+  "status": "narrated",
+  "narration": [
+   "An optimiser polishes a path. It does not choose the side."
+  ]
+ },
+ {
+  "id": "15-production-speed",
+  "chapter": "15",
+  "title": "Fast, because the model is thin",
+  "course_page": "https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/15_production_speed/",
+  "shows": "Chapter 15's batch-check costs and sphere-model trade-off: how many planned paths stay valid under the capsule checker (demo 15)",
+  "duration_s": 43.2,
+  "mp4_kb": 742,
+  "webm_kb": 797,
+  "status": "narrated",
+  "narration": [
+   "Agreement on random samples is not validity: a planner hunts for the gaps the model misses."
+  ]
+ },
+ {
   "id": "capstone-pick-and-place",
   "chapter": "Capstone",
   "title": "Pick, carry, place (optional)",
