@@ -121,3 +121,22 @@ dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
    see where focus was (#160). The header's own text colour keeps the ring's contrast in light and dark. */
 .md-version__current:focus-visible, .md-version__current.focus-visible,
 .md-version__link:focus-visible, .md-version__link.focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* The Previous | Next bar at the top of a page (overrides/main.html): two theme buttons (md-button--primary: white on
+   the theme's indigo, about 7.6:1 in light and dark) in one row of a fixed height, so it never shifts the page. A title
+   too long for its half is cut with an ellipsis; on a phone the words "Previous:" and "Next:" go and the arrows stay.
+   Hover darkens the button: the theme's own hover (orange behind white) would fall under 4.5:1. */
+.md-typeset .arm-prevnext { display: flex; justify-content: space-between; gap: 0.6rem; margin: 0 0 0.8rem; }
+.md-typeset .arm-prevnext .md-button { display: block; box-sizing: border-box; height: 2.2rem; margin: 0; padding: 0 0.9em;
+    max-width: calc(50% - 0.3rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.7rem; line-height: 2rem; text-decoration: none; }
+.md-typeset .arm-prevnext .md-button[rel="next"] { margin-left: auto; }
+.md-typeset .arm-prevnext .md-button:hover { color: var(--md-primary-bg-color); filter: brightness(0.82); }
+.md-typeset .arm-prevnext .md-button:focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: 2px; }
+/* A phone: just "← Previous" and "Next →" (the title stays in the link's title and aria-label), each as wide as its
+   words, at the two edges with at least 16px between, and 44px tall to tap. */
+@media (max-width: 30em) {
+  .md-typeset .arm-prevnext { gap: 16px; }
+  .md-typeset .arm-prevnext .md-button { height: 44px; line-height: 42px; padding: 0 1.1em; flex: none; }
+  .arm-prevnext .arm-title { display: none; }
+}

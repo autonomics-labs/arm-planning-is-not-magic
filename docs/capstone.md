@@ -17,7 +17,7 @@
 - **Time:** 2–3 h. **Prerequisites:** chapters [03](03_ik_vs_planning.md) to [06](06_path_smoothing.md),
   [08](08_toppra.md) and [10](10_controllers_and_execution.md), and their exercises.
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#capstone-pick-and-place): *Pick, carry, place (optional)*, narrated, with captions.
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#capstone-pick-and-place): *Pick, carry, place (optional)*, narrated, with captions (0:44).
 
 ---
 

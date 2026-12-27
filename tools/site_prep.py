@@ -437,8 +437,15 @@ def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
 # changes nothing on such a page (and adds the line to an older release's pages, which don't have it).
 VIDEOS = "tools/videos.json"
 VIDEOS_SITE = "https://autonomics-labs.github.io/arm-planning-videos/"
-WATCH = "[Watch the video](" + VIDEOS_SITE + "#{id}): *{title}*, narrated, with captions."
-_WATCH_LINE = re.compile(r"^\[Watch the video\]\(" + re.escape(VIDEOS_SITE) + r"#[^)]*\)[^\n]*$", re.M)
+WATCH = "[Watch the video](" + VIDEOS_SITE + "#{id}): *{title}*, narrated, with captions{length}."
+_WATCH_LINE = re.compile(r"^\[Watch the video\]\(" + re.escape(VIDEOS_SITE) + r"#[^)]*\)[^\n]*\n\n?", re.M)
+
+
+def watch_line(video: dict) -> str:
+    """The line, with the length only when the list gives one (`duration_s`): never a number of our own."""
+    seconds = video.get("duration_s")
+    length = "" if seconds is None else f" ({round(seconds) // 60}:{round(seconds) % 60:02d})"
+    return WATCH.format(id=video["id"], title=video["title"], length=length)
 
 
 def video_pages(root: Path = ROOT) -> dict:
@@ -460,16 +467,13 @@ def video_pages(root: Path = ROOT) -> dict:
 
 
 def link_video(markdown: str, page_src: str, video: dict) -> str:
-    """The page with its "Watch the video" line: an existing line is replaced in place; otherwise the line goes first
-    under its "## Run it", or, without one (the capstone), at the end of its "## At a glance"."""
-    line = WATCH.format(id=video["id"], title=video["title"])
-    if _WATCH_LINE.search(markdown):
-        return _WATCH_LINE.sub(lambda _: line, markdown, count=1)
-    if "\n## Run it\n" in markdown:
-        return markdown.replace("\n## Run it\n", f"\n## Run it\n\n{line}\n", 1)
+    """The page with its "Watch the video" line at the end of its "## At a glance" block, the top of the page: a line
+    anywhere else (older pages had it under "## Run it") is removed first."""
+    line = watch_line(video)
+    markdown = _WATCH_LINE.sub("", markdown, count=1)
     glance = re.search(r"\n## At a glance\n.*?(?=\n---\n|\n## )", markdown, re.S)
     if glance is None:
-        raise ValueError(f"{page_src}: no '## Run it' or '## At a glance' to put its video link under")
+        raise ValueError(f"{page_src}: no '## At a glance' to put its video link under")
     return f"{markdown[:glance.end()]}\n{line}\n{markdown[glance.end():]}"
 
 

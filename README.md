@@ -9,7 +9,7 @@ by running, plotting and breaking every step yourself.**
 [![Release](https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic)](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**[▶ Try it now in your browser, no install](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/)**<br>
+**[▶ Try it now in your browser, no install](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/)** · **[🎬 Watch the videos](https://autonomics-labs.github.io/arm-planning-videos/)**<br>
 or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
 
 </div>

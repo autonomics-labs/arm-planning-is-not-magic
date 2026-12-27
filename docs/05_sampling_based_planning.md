@@ -10,6 +10,8 @@
 - You will implement `nearest()` and `steer()` in [`exercises/ch05_sampling_based_planning.py`](../exercises/ch05_sampling_based_planning.py) and beat the baseline planner in [`exercises/my_challenges.py`](../exercises/my_challenges.py).
 - **Time:** ~25 min reading + ~20 min notebook. **Prerequisites:** [04 Collision Checking](04_collision_checking.md).
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#05-sampling-based-planning): *RRT and a narrow passage*, narrated, with captions (0:20).
+
 ---
 
 ## 1. The Planning Problem (Restated Precisely)
@@ -303,8 +305,6 @@ It is the solution.
 ---
 
 ## Run it
-
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#05-sampling-based-planning): *RRT and a narrow passage*, narrated, with captions.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/05_rrt_step_by_step.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/05_rrt_step_by_step.ipynb) *(the first visit downloads about 55 MB)*
 

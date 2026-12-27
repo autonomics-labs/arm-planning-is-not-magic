@@ -21,6 +21,8 @@ theme:
   font: false  # the system font stack: no Google Fonts request (~150 kB a page), and no reflow when it arrives
   features:
     - navigation.footer
+    - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.top
     - navigation.indexes
     - toc.follow
@@ -101,6 +103,7 @@ nav:
       - 09 Ruckig vs TOPP-RA: 09_ruckig_vs_toppra.md
       - 10 Controllers and execution: 10_controllers_and_execution.md
       - 12 From this course to a production robot: 12_production_robot.md
+  - Videos: https://autonomics-labs.github.io/arm-planning-videos/   # the videos site (external)
   - Notebooks:
       - 01 Configuration space: notebooks/01_configuration_space.md
       - 02 Forward kinematics: notebooks/02_forward_kinematics.md

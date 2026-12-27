@@ -10,6 +10,8 @@
 - You will **compute** what smoothing buys in execution time, with `smooth_path` followed by TOPP-RA.
 - **Time:** ~20 min reading + ~15 min demo and exercises. **Prerequisites:** [05 Sampling-Based Planning](05_sampling_based_planning.md).
 
+[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#06-path-smoothing): *Shortcut first, then fit the curve*, narrated, with captions (0:32).
+
 ---
 
 ## 1. Why Raw RRT Paths Are Jagged
@@ -193,8 +195,6 @@ Path smoothing is geometry refinement. **It is not replanning.**
 ---
 
 ## Run it
-
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#06-path-smoothing): *Shortcut first, then fit the curve*, narrated, with captions.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/06_path_smoothing.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/06_path_smoothing.ipynb) *(the first visit downloads about 55 MB)*
 
