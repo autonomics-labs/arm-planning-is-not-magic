@@ -23,6 +23,8 @@
 > (a Linux run printed 57 and 96 where the tables below say 58 and 97). The lesson (about 32 against about 60
 > against about 97) does not move. Every number comes from `python demos/15_production_speed.py`.
 
+[Watch the 43-second clip](https://autonomics-labs.github.io/arm-planning-videos/#15-production-speed): *Fast, because the model is thin*, narrated, with captions.
+
 ---
 
 ## 1. Where we start

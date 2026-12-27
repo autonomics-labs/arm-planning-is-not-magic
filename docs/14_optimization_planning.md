@@ -15,6 +15,8 @@
   [05 Sampling-Based Planning](05_sampling_based_planning.md). This chapter is optional: the main path ends with
   chapter 12.
 
+[Watch the 44-second clip](https://autonomics-labs.github.io/arm-planning-videos/#14-optimization-planning): *The seed picks the side*, narrated, with captions.
+
 ---
 
 ## 1. Three ways to bend a path
