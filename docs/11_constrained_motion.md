@@ -21,7 +21,7 @@ It also shows how each one fails on our UR5. Most of it runs without OMPL; plann
 - **Time:** ~30 min reading + ~10 min demo + ~20 min exercise. **Prerequisites:** [03](03_ik_vs_planning.md),
   [05](05_sampling_based_planning.md), [06](06_path_smoothing.md).
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#11-constrained-motion): *Constrained motion: keep the cup upright (optional)*, narrated, with captions (0:42).
+[Watch the 42-second clip](https://autonomics-labs.github.io/arm-planning-videos/#11-constrained-motion): *Constrained motion: keep the cup upright (optional)*, narrated, with captions.
 
 ---
 

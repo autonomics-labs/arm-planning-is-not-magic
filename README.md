@@ -9,7 +9,7 @@ by running, plotting and breaking every step yourself.**
 [![Release](https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic)](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**[▶ Try it now in your browser, no install](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/)** · **[🎬 Watch the videos](https://autonomics-labs.github.io/arm-planning-videos/)**<br>
+**[▶ Try it now in your browser, no install](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/)** · **[🎬 Watch the short video clips](https://autonomics-labs.github.io/arm-planning-videos/)**<br>
 or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
 
 </div>
@@ -296,7 +296,7 @@ Stuck on a word? The [glossary](docs/glossary.md) defines every term in one sent
 Teaching a class? The [instructor kit](instructor/README.md) (grader, class repos, slides, lab handouts) and the reference solutions are in this repository. The teaching guide, with 4- and 10-week syllabi, graded assignments and lab setup, is for instructors on request: see [For instructors](docs/teaching_guide.md).
 Pin your class to the newest `v2.2.x` release: only fixes ship there, for the whole term ([the support window](MAINTAINING.md#the-support-window)).
 
-Prefer watching first? The [course videos](https://autonomics-labs.github.io/arm-planning-videos/) are short narrated clips, with captions and transcripts, one for each chapter and the capstone (CC BY 4.0). Each chapter's "Run it" links its clip.
+Prefer watching first? The [course video clips](https://autonomics-labs.github.io/arm-planning-videos/) are short narrated clips, with captions and transcripts, one for each chapter and the capstone (CC BY 4.0). Each chapter's "At a glance" links its clip.
 
 > [!NOTE]
 > The IK chapter uses an exact, closed-form UR solver (`URKinematics`, after Hawkins 2013). It inverts the

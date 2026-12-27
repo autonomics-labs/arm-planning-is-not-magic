@@ -13,7 +13,7 @@
 
 This document explains **what inverse kinematics actually does**, what it **cannot do**, and how it fits into the broader motion‑planning pipeline.
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#03-ik-vs-planning): *IK is not planning*, narrated, with captions (0:37).
+[Watch the 37-second clip](https://autonomics-labs.github.io/arm-planning-videos/#03-ik-vs-planning): *IK is not planning*, narrated, with captions.
 
 ---
 

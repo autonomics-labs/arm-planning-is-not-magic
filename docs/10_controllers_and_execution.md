@@ -9,7 +9,7 @@
 - **Measure** how sparse waypoints and latency turn a perfect plan into a sloppy motion, in a 1 kHz joint simulation.
 - **Time:** ~15 min reading + ~10 min demo. **Prerequisites:** [09 Ruckig vs TOPP-RA](09_ruckig_vs_toppra.md).
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#10-controllers-and-execution): *Feedforward, feedback, and the delay no gain fixes*, narrated, with captions (0:40).
+[Watch the 40-second clip](https://autonomics-labs.github.io/arm-planning-videos/#10-controllers-and-execution): *Feedforward, feedback, and the delay no gain fixes*, narrated, with captions.
 
 ---
 

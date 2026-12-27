@@ -21,7 +21,7 @@ In [Chapter 1](01_configuration_space.md), forward kinematics was a black box $`
 
 * Code in this repo: [`core/kinematics/urdf_kinematics.py`](../core/kinematics/urdf_kinematics.py), [`core/robot_model.py`](../core/robot_model.py), [`robots/ur5/ur5.urdf`](../robots/ur5/ur5.urdf)
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#02-forward-kinematics): *The Jacobian: what the elbow singularity costs*, narrated, with captions (0:36).
+[Watch the 36-second clip](https://autonomics-labs.github.io/arm-planning-videos/#02-forward-kinematics): *The Jacobian: what the elbow singularity costs*, narrated, with captions.
 
 ---
 

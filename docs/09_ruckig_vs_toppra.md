@@ -10,7 +10,7 @@
 - You will **compute** the time a jerk limit adds to a speed-up, and check it against Ruckig itself.
 - **Time:** ~20 min reading + ~15 min demo and notebook. **Prerequisites:** [08 TOPP-RA](08_toppra.md).
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#09-ruckig-vs-toppra): *Where does Ruckig's extra time go?*, narrated, with captions (0:34).
+[Watch the 34-second clip](https://autonomics-labs.github.io/arm-planning-videos/#09-ruckig-vs-toppra): *Where does Ruckig's extra time go?*, narrated, with captions.
 
 ---
 

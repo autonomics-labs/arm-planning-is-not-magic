@@ -10,7 +10,7 @@
 - You will **predict** why doubling the speed limit does not halve the execution time, and why waypoints must not be used as stops.
 - **Time:** ~20 min reading + ~15 min demos and exercises. **Prerequisites:** [06 Path Smoothing](06_path_smoothing.md).
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#07-path-vs-trajectory): *Do more waypoints make the robot slower?*, narrated, with captions (0:27).
+[Watch the 27-second clip](https://autonomics-labs.github.io/arm-planning-videos/#07-path-vs-trajectory): *Do more waypoints make the robot slower?*, narrated, with captions.
 
 ---
 

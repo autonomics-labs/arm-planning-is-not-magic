@@ -4,7 +4,7 @@
     python tools/refresh_videos.py --links   # only write the chapters' links, from the copy (no network)
     python tools/refresh_videos.py --check   # exit 1 if the copy differs from the live list (CI, weekly)
 
-Each chapter's "Watch the video" line is written into its Markdown from the copy (tools/site_prep.py's
+Each chapter's "Watch the clip" line is written into its Markdown from the copy (tools/site_prep.py's
 write_video_links), so GitHub and the site show the same link, and a build never needs the network. The videos site
 publishes the list at URL, byte for byte as its repo has it. --check uses the standard library only.
 """
@@ -27,7 +27,7 @@ def fetch(url: str = URL) -> bytes:
 
 
 def write_links() -> list:
-    """The chapters' "Watch the video" lines, from the copy: site_prep's write_video_links, loaded only here."""
+    """The chapters' "Watch the clip" lines, from the copy: site_prep's write_video_links, loaded only here."""
     spec = importlib.util.spec_from_file_location("site_prep", Path(__file__).with_name("site_prep.py"))
     site_prep = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(site_prep)

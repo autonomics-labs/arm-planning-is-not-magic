@@ -10,7 +10,7 @@
 - You will **compute** what smoothing buys in execution time, with `smooth_path` followed by TOPP-RA.
 - **Time:** ~20 min reading + ~15 min demo and exercises. **Prerequisites:** [05 Sampling-Based Planning](05_sampling_based_planning.md).
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#06-path-smoothing): *Shortcut first, then fit the curve*, narrated, with captions (0:32).
+[Watch the 32-second clip](https://autonomics-labs.github.io/arm-planning-videos/#06-path-smoothing): *Shortcut first, then fit the curve*, narrated, with captions.
 
 ---
 

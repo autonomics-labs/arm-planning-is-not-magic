@@ -10,7 +10,7 @@
 - You will compute capsule-to-sphere clearance in [`exercises/ch04_collision_checking.py`](../exercises/ch04_collision_checking.py) and predict false negatives caused by missing radii or disabled checks.
 - **Time:** ~25 min reading. **Prerequisites:** [03 IK vs Planning](03_ik_vs_planning.md).
 
-[Watch the video](https://autonomics-labs.github.io/arm-planning-videos/#04-collision-checking): *Collision checking and tunnelling*, narrated, with captions (0:45).
+[Watch the 45-second clip](https://autonomics-labs.github.io/arm-planning-videos/#04-collision-checking): *Collision checking and tunnelling*, narrated, with captions.
 
 ---
 

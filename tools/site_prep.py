@@ -437,15 +437,16 @@ def notebook_to_markdown(path: Path, out_dir: Path, ref: str = "master") -> str:
 # changes nothing on such a page (and adds the line to an older release's pages, which don't have it).
 VIDEOS = "tools/videos.json"
 VIDEOS_SITE = "https://autonomics-labs.github.io/arm-planning-videos/"
-WATCH = "[Watch the video](" + VIDEOS_SITE + "#{id}): *{title}*, narrated, with captions{length}."
-_WATCH_LINE = re.compile(r"^\[Watch the video\]\(" + re.escape(VIDEOS_SITE) + r"#[^)]*\)[^\n]*\n\n?", re.M)
+WATCH = "[Watch the {clip}](" + VIDEOS_SITE + "#{id}): *{title}*, narrated, with captions."
+_WATCH_LINE = re.compile(r"^\[Watch the [^\]\n]*\]\(" + re.escape(VIDEOS_SITE) + r"#[^)]*\)[^\n]*\n\n?", re.M)
 
 
 def watch_line(video: dict) -> str:
-    """The line, with the length only when the list gives one (`duration_s`): never a number of our own."""
+    """The line, naming the clip's length (rounded seconds) only when the list gives one (`duration_s`): never a number
+    of our own. The clips are 20 to 45 seconds, and the line says so, so nobody expects a lecture."""
     seconds = video.get("duration_s")
-    length = "" if seconds is None else f" ({round(seconds) // 60}:{round(seconds) % 60:02d})"
-    return WATCH.format(id=video["id"], title=video["title"], length=length)
+    clip = "clip" if seconds is None else f"{round(seconds)}-second clip"
+    return WATCH.format(clip=clip, id=video["id"], title=video["title"])
 
 
 def video_pages(root: Path = ROOT) -> dict:
@@ -467,7 +468,7 @@ def video_pages(root: Path = ROOT) -> dict:
 
 
 def link_video(markdown: str, page_src: str, video: dict) -> str:
-    """The page with its "Watch the video" line at the end of its "## At a glance" block, the top of the page: a line
+    """The page with its "Watch the N-second clip" line at the end of its "## At a glance" block, the top of the page: a line
     anywhere else (older pages had it under "## Run it") is removed first."""
     line = watch_line(video)
     markdown = _WATCH_LINE.sub("", markdown, count=1)
@@ -478,7 +479,7 @@ def link_video(markdown: str, page_src: str, video: dict) -> str:
 
 
 def write_video_links(root: Path = ROOT) -> list:
-    """Write each chapter's "Watch the video" line into its Markdown under docs/, from the copy of the list; return
+    """Write each chapter's "Watch the clip" line into its Markdown under docs/, from the copy of the list; return
     the pages that changed."""
     changed = []
     for name, video in video_pages(root).items():
