@@ -7,7 +7,7 @@ by running, plotting and breaking every step yourself.**
 
 [![CI](https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/autonomics-labs/arm-planning-is-not-magic/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/autonomics-labs/arm-planning-is-not-magic)](https://github.com/autonomics-labs/arm-planning-is-not-magic/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE) [![Text and figures: MIT or CC BY 4.0](https://img.shields.io/badge/text_and_figures-MIT_or_CC_BY_4.0-green)](LICENSE-docs)
 
 **[▶ Try it now in your browser, no install](https://autonomics-labs.github.io/arm-planning-is-not-magic/latest/01_configuration_space/)** · **[🎬 Watch the short video clips](https://autonomics-labs.github.io/arm-planning-videos/)**<br>
 or run chapter 01's notebook: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/01_configuration_space.ipynb) [![Run in your browser (beta)](https://img.shields.io/badge/run_in_your_browser-beta-F37726?logo=jupyter&logoColor=white)](https://autonomics-labs.github.io/arm-planning-is-not-magic/lite/lab/index.html?path=notebooks/01_configuration_space.ipynb)
@@ -283,7 +283,7 @@ topic comes up in your own work.
 ### Advanced: after chapter 12
 
 For readers who have finished the path above and want the next step. Each chapter is a demo, an exercise and a figure
-(chapters 13, 14 and 15 also have a notebook; none has a widget or a video), and none is counted in the 7 hours.
+(chapters 13, 14 and 15 also have a notebook; none has a widget), and none is counted in the 7 hours.
 
 | # | Topic | Time | See it | Write |
 |---|---|---|---|---|
@@ -370,7 +370,15 @@ If you use this material in teaching or research, please cite it. GitHub's **Cit
 
 [MIT](LICENSE): use it, break it, teach with it.
 
-The UR5 meshes in `robots/ur5/meshes/` are © Universal Robots (BSD-3-Clause), copied unmodified from their
-official ROS 2 description; see [robots/ur5/meshes/NOTICE](robots/ur5/meshes/NOTICE).
-The SO-101 model in `robots/so101/` is from TheRobotStudio's SO-ARM100 project (Apache-2.0), with fitted collision
-capsules and decimated meshes; see [robots/so101/NOTICE](robots/so101/NOTICE).
+The course text and figures (`docs/`, the notebooks' prose, `docs/figures/`, `instructor/`) are also offered under
+[CC BY 4.0](LICENSE-docs) ([legal text](https://creativecommons.org/licenses/by/4.0/legalcode)): use them under MIT
+**or** CC BY 4.0, whichever suits you. The code is MIT only. Third-party material keeps its own license (below).
+
+**Third-party** (each keeps its own license):
+the UR5, UR3e and UR10e meshes in `robots/` are © Universal Robots (BSD-3-Clause), unmodified from their official ROS 2
+description ([notice](robots/ur5/meshes/NOTICE));
+the SO-101 model in `robots/so101/` is from TheRobotStudio's SO-ARM100 project (Apache-2.0), with fitted collision capsules
+and decimated meshes ([notice](robots/so101/NOTICE));
+the vendored KaTeX in `docs/assets/katex/` is MIT; the widgets bundle built from `web/` includes three.js (MIT) and
+urdf-loader (Apache-2.0). The [course video clips](https://autonomics-labs.github.io/arm-planning-videos/) live in their
+own repository (CC BY 4.0).

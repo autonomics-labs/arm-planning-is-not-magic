@@ -394,7 +394,7 @@ SO-101 walkthrough uses a named tip, fitted capsules and numerical IK.
    00 stops with a clear error if no scale near its reach keeps its task.
 6. **Test it:** `pytest tests/test_more_robots.py tests/test_fit_capsules.py tests/test_ur5_meshes.py` picks the new
    entry up: every mesh point inside the capsules, the capsules as the tool fits them, demo 00's task at its scale,
-   and the package data and licence. To check its FK against UR's DH table too, add your arm's DH values
+   and the package data and license. To check its FK against UR's DH table too, add your arm's DH values
    to `UR_DH` (and its upstream frames to `UPSTREAM`) in `tests/test_more_robots.py`, and its name to `E_SERIES`.
 
 ## How to Add a New Planner
@@ -505,3 +505,8 @@ For a versioned build, pass `site/v1` and `--site-url https://autonomics-labs.gi
 Each GitHub Release carries this PDF and the lab handouts to print (`arm-planning-is-not-magic-<version>.pdf` and
 `-handouts.zip`, printed by `tools/teaching_materials.py` from the same commit). Post-Merge builds them with `python tools/release_assets.py site --version <version>`, from a site
 prepared with `python tools/site_prep.py --ref v<version>`, and the Pages job builds them from `site/dev` on every PR.
+
+## License of your contribution
+
+Code contributions are under the project's [MIT license](LICENSE). Contributions to the course text and figures
+(`docs/`, the notebooks' prose, `instructor/`) are under both MIT and [CC BY 4.0](LICENSE-docs), the licenses the text is offered under.
