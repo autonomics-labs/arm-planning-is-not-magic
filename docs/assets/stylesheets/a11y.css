@@ -133,4 +133,10 @@ dialog.figure-zoom::backdrop { background: rgba(0, 0, 0, 0.6); }
 .md-typeset .arm-prevnext .md-button[rel="next"] { margin-left: auto; }
 .md-typeset .arm-prevnext .md-button:hover { color: var(--md-primary-bg-color); filter: brightness(0.82); }
 .md-typeset .arm-prevnext .md-button:focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: 2px; }
-@media (max-width: 30em) { .arm-prevnext .arm-word { display: none; } }
+/* A phone: just "← Previous" and "Next →" (the title stays in the link's title and aria-label), each as wide as its
+   words, at the two edges with at least 16px between, and 44px tall to tap. */
+@media (max-width: 30em) {
+  .md-typeset .arm-prevnext { gap: 16px; }
+  .md-typeset .arm-prevnext .md-button { height: 44px; line-height: 42px; padding: 0 1.1em; flex: none; }
+  .arm-prevnext .arm-title { display: none; }
+}
