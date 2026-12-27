@@ -11,10 +11,10 @@
   You're reading an archived or development version of the course.
   <a href="{{ '../latest/' | url }}"><strong>Read the current release.</strong></a>
 {% endblock %}
-{#- A compact Previous | Next bar at the top of every page that has neighbours (the footer keeps its own). It is plain
-    HTML in the page, so it adds no request and no layout shift. The home page has no chapter before it. -#}
+{#- A compact Previous | Next bar at the top of every page that has a page before it (the footer keeps its own). It is plain
+    HTML in the page, so it adds no request and no layout shift. The home page has no page before it, so no bar. -#}
 {% block content %}
-  {%- if not page.is_homepage and (page.previous_page or page.next_page) %}
+  {%- if page.previous_page %}
   <nav class="arm-prevnext" aria-label="Previous and next page">
     {%- if page.previous_page %}<a href="{{ page.previous_page.url | url }}" rel="prev">← <span>Previous: {{ page.previous_page.title }}</span></a>{% else %}<span></span>{% endif %}
     {%- if page.next_page %}<a href="{{ page.next_page.url | url }}" rel="next"><span>Next: {{ page.next_page.title }}</span> →</a>{% endif %}
