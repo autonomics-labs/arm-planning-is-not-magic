@@ -240,6 +240,13 @@ checker's verdict is the only one that counts.** None of the three beat sampling
 
 ## Run it
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/autonomics-labs/arm-planning-is-not-magic/blob/master/notebooks/14_optimization_planning.ipynb)
+
+The notebook walks through the demo's toy world and the UR5 comparison step by step, with small plots and one cell to change and predict. The timings it
+prints depend on your machine.
+
+*Not in the browser beta: this notebook uses toppra (through demo A1's time parameterization), which has no browser build, so use Colab or a local install.*
+
 ```bash
 python demos/14_optimization_planning.py              # section 4's table (about 20 s)
 python demos/14_optimization_planning.py --toy        # section 5's disk

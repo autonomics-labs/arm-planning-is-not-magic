@@ -60,6 +60,7 @@ IN_BROWSER = (
 NEEDS_INSTALL = {   # notebook -> why, as NOTE says it
     "08_timing_comparison": "uses the real toppra's solver internals, which the browser's teaching port doesn't have",
     "09_ruckig_vs_toppra": "is about Ruckig, which has no browser build",
+    "14_optimization_planning": "uses toppra (through demo A1's time parameterization), which has no browser build",
 }
 # Next to the Colab badge of every IN_BROWSER notebook (chapter pages and README), and the line under the Colab
 # badge of every NEEDS_INSTALL notebook's chapter.
