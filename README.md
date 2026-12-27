@@ -283,7 +283,7 @@ topic comes up in your own work.
 ### Advanced: after chapter 12
 
 For readers who have finished the path above and want the next step. Each chapter is a demo, an exercise and a figure
-(chapters 13, 14 and 15 also have a notebook; none has a widget or a video), and none is counted in the 7 hours.
+(chapters 13, 14 and 15 also have a notebook; none has a widget), and none is counted in the 7 hours.
 
 | # | Topic | Time | See it | Write |
 |---|---|---|---|---|
