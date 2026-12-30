@@ -35,7 +35,7 @@ def test_a_memorised_path_scores_zero_checks_on_the_public_scene_but_fails_every
 
     public = challenges.score_planner(replay, challenges.PUBLIC_SEED)
     assert public["problem"] is None and public["checks"] == 0      # why the score is never taken on seed 0
-    entry = SimpleNamespace(plan=replay, time_path=reference.time_path)
+    entry = SimpleNamespace(plan=replay, time_path=reference.time_path, gentle_time_path=reference.gentle_time_path)
     result = challenges.score(entry, seeds=challenges.DEFAULT_SEEDS)["fewest-checks"]
     assert result["score"] is None and result["problem"].startswith("seed 1:")
 
@@ -102,7 +102,8 @@ def test_the_json_result_is_stable_and_has_no_wall_clock_time(tmp_path):
     data = json.loads(text)
     assert data["format"] == challenges.RESULT_FORMAT
     assert data["scene_seeds"] == [1]
-    assert set(data["challenges"]) == {"fewest-checks", "shortest-path", "fastest-trajectory"}
+    assert set(data["challenges"]) == {"fewest-checks", "shortest-path", "fastest-trajectory", "gentlest-trajectory"}
+    assert data["challenges"]["gentlest-trajectory"]["unit"] == "rad/s^2"
     for result in data["challenges"].values():
         assert set(result) == {"score", "per_seed", "problem", "unit", "par"}
     assert "seconds" not in text and "wall" not in text
@@ -166,3 +167,40 @@ def test_fastest_trajectory_rejects_nan_time_stamps_and_a_clock_started_early():
     assert "finite" in challenges.score_timing(nan_times, seed=1)["problem"]
     assert "t = 0" in challenges.score_timing(early_clock, seed=1)["problem"]
     assert challenges.score_timing(reference.time_path, seed=1)["problem"] is None
+
+
+def test_gentle_stretch_scales_peak_acceleration_and_uses_the_deadline():
+    fast = challenges.run_timing(reference.time_path, seed=1)
+    gentle = challenges.run_gentle(reference.gentle_time_path, seed=1)
+    assert gentle["t"][-1] == challenges.DEADLINE
+    assert gentle["q"] == fast["q"]
+    scale = challenges.DEADLINE / fast["t"][-1]
+    peak = challenges.verify_gentle(fast, seed=1)["peak_acceleration"]
+    assert peak == pytest.approx(2.0, abs=0.01)
+    result = challenges.verify_gentle(gentle, seed=1)
+    assert result["problem"] is None
+    assert result["peak_acceleration"] == pytest.approx(peak / scale**2)
+
+
+def test_only_gentle_disqualifies_a_valid_trajectory_just_over_the_deadline():
+    raw = challenges.run_gentle(reference.gentle_time_path, seed=2)
+    raw["t"][-1] = np.nextafter(challenges.DEADLINE, np.inf)
+    assert challenges.verify_timing(raw, seed=2)["problem"] is None
+    result = challenges.verify_gentle(raw, seed=2)
+    assert "deadline" in result["problem"]
+    assert result["peak_acceleration"] is None
+
+
+def test_gentle_rechecks_acceleration_from_the_samples():
+    raw = challenges.run_gentle(reference.gentle_time_path, seed=3)
+    # A small jump stays near the path but changes the velocity abruptly.
+    raw["q"][len(raw["q"]) // 2][-1] += 0.00025
+    result = challenges.verify_gentle(raw, seed=3)
+    assert "acceleration" in result["problem"]
+    assert result["peak_acceleration"] is None
+
+
+def test_both_timing_challenges_reject_a_column_of_time_stamps():
+    raw = {"t": [[0], [1], [2]], "q": np.zeros((3, 6))}
+    for verify in (challenges.verify_timing, challenges.verify_gentle):
+        assert "shape" in verify(raw)["problem"]

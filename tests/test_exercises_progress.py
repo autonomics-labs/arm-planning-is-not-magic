@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from exercises.challenges import CHALLENGES
+
 EXERCISES = Path(__file__).resolve().parents[1] / "exercises"
 
 
@@ -63,7 +65,8 @@ def test_with_the_reference_solutions_everything_is_done_and_at_par(tmp_path):
     assert "read from the reference solutions" in out
     assert "Main path (00-10 and 12): 10 of the 10 chapters with exercises done." in out
     assert "12  To a production robot" in out and "reading only, no checks" in out
-    assert out.count("= par:") == 3, out
+    for name, *_ in CHALLENGES:
+        assert re.search(rf"^  {re.escape(name)} += par:", out, re.M), out
     assert "Next: the main path's exercises are done. Finish with chapter 12 (reading only)" in out
 
 

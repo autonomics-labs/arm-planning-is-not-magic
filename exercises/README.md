@@ -40,7 +40,7 @@ Reference solutions are in [`solutions/`](solutions). Try first: a failing check
 
 ## Challenges: beat par
 
-`my_challenges.py` holds two entries. They work, but they're naive. Improve them and run:
+`my_challenges.py` holds a planner and two timing entries. They work, but they're naive. Improve them and run:
 
 ```bash
 python -m exercises challenge          # the scoreboard
@@ -53,6 +53,7 @@ challenge            score (lower wins)          you        par
 fewest-checks        collision checks           6320        418
 shortest-path        path length [rad]         12.10       9.48
 fastest-trajectory   duration [s]               5.90       2.25
+gentlest-trajectory  peak accel [rad/s^2]       2.00       1.12
 ```
 
 **Par** is one reference entry (`exercises/solutions/my_challenges.py`), scored the same way. Its planner is the
@@ -67,6 +68,9 @@ not the best a planner can do: changing the step, the edge order or the shortcut
   both?
 - **fastest-trajectory:** time a 12-waypoint path within velocity and acceleration limits, staying within 0.01 rad of
   it. The starter stops at every waypoint. Can you get under par?
+- **gentlest-trajectory:** follow the same path under the same limits and arrive by 3.0 s. Minimise the largest
+  absolute joint acceleration over the whole motion. The starter finishes early. Stretching every time stamp by
+  a factor of `k` divides accelerations by `k²`. Can you do better by changing where you slow down?
 
 **How a score is made:**
 - Your entries run on **3 scene variants** (seeds 1, 2, 3). Each variant moves the goal and nudges the obstacles, and
@@ -74,7 +78,8 @@ not the best a planner can do: changing the step, the edge order or the shortcut
 - `--scene-seed 0` runs only the public demo 00 scene, for practice, and `--scene-seed` takes any other seeds too
   (`--scene-seed 17 42 91`). Try new ones as well as 1, 2 and 3: an entry tuned to the seeds it practised on may
   not hold up on others.
-- Scores are counts and lengths (checks, rad, seconds of *trajectory*), never how long your computer took.
+- Scores measure collision checks, path length (rad), trajectory time (s) and peak joint acceleration (rad/s²).
+  Your computer's speed does not affect them.
 - Your paths and trajectories are re-checked outside your code, but your check count can only be measured while it
   runs. So an entry that does more with the collision checker or the scorer than call `robot.in_collision()` or
   `state_space.is_valid()` has no fair fewest-checks score, and only its code shows that (#94).

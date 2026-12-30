@@ -8,14 +8,15 @@
     shortest-path       Same run, scored by joint-space path length.
     fastest-trajectory  Time a 6-joint path as fast as possible within velocity and acceleration
                         limits, without straying more than 0.01 rad from it.
+    gentlest-trajectory Follow the same path in at most 3.0 s with the lowest peak joint acceleration.
 
 How a score is made, so it means the same thing on every machine:
 - Every entry runs on 3 scene variants (seeds 1, 2, 3 by default). A variant moves the goal and nudges the
   obstacles (seed 0 is the public demo 00 scene). The score is the median, and an entry that fails any
   variant is invalid. Any other seeds work too (--scene-seed), and an entry tuned to the default seeds may not
   hold up on new ones.
-- Scores are counts and lengths, never wall-clock time: collision checks (every call into the course's
-  collision checker during your entry, however you reach it), path length in rad, and trajectory duration in s.
+- Scores measure collision checks (every call into the course's collision checker during your entry),
+  path length in rad, trajectory duration in s and peak acceleration in rad/s^2. Wall-clock time is irrelevant.
 - NumPy's global random generator and Python's `random` are seeded with the scene seed before each run, so an
   entry that uses them (or seeds its own) scores the same every time. The course's shortcutting draws from the
   global one too, unless an entry passes it an ``rng`` of its own (core.path_smoothing).
@@ -75,6 +76,7 @@ def _timing_curve(amplitudes):
 TIMING_PATH = _timing_curve(_TIMING_AMPLITUDES)
 V_MAX = np.full(6, 1.0)  # rad/s
 A_MAX = np.full(6, 2.0)  # rad/s^2
+DEADLINE = 3.0          # s for gentlest-trajectory
 MAX_DEVIATION = 0.012    # rad from the path (0.01 + a little sampling slack)
 LIMIT_SLACK = 1.05       # finite differences of sampled motion are noisy: allow 5%
 
@@ -205,15 +207,20 @@ def run_timing(time_path, seed=PUBLIC_SEED):
     return {"t": np.asarray(t, dtype=float).tolist(), "q": np.asarray(q, dtype=float).tolist()}
 
 
-def verify_timing(raw, seed=PUBLIC_SEED):
-    """Judge a ``run_timing`` result on its own: ``{"problem", "duration"}`` (see ``verify_planner``)."""
+def run_gentle(gentle_time_path, seed=PUBLIC_SEED):
+    """Run the entry with the same path and limits as fastest-trajectory, plus the deadline."""
+    return run_timing(lambda path, v_max, a_max: gentle_time_path(path, v_max, a_max, DEADLINE), seed)
+
+
+def _check_trajectory(raw, seed):
+    """Return (problem, duration, peak acceleration) from the samples alone for both timing challenges."""
     path = timing_path(seed)
     t, q = np.asarray(raw["t"], dtype=float), np.asarray(raw["q"], dtype=float)
 
     def bad(problem):
-        return {"problem": problem, "duration": None}
+        return problem, None, None
 
-    if q.ndim != 2 or q.shape[1] != 6 or len(t) != len(q) or len(t) < 3:
+    if t.ndim != 1 or q.ndim != 2 or q.shape[1] != 6 or len(t) != len(q) or len(t) < 3:
         return bad("return (t, q) with t of shape (N,) and q of shape (N, 6)")
     # Every check below compares numbers, and a comparison with NaN is always false (#98).
     if not (np.all(np.isfinite(t)) and np.all(np.isfinite(q))):
@@ -234,9 +241,21 @@ def verify_timing(raw, seed=PUBLIC_SEED):
         return bad(f"velocity reaches {np.abs(velocity).max():.2f} rad/s (limit {V_MAX[0]})")
     if np.any(np.abs(acceleration) > A_MAX * LIMIT_SLACK):
         return bad(f"acceleration reaches {np.abs(acceleration).max():.2f} rad/s^2 (limit {A_MAX[0]})")
-    return {"problem": None, "duration": float(t[-1])}
+    return None, float(t[-1]), float(np.abs(acceleration).max())
 
 
+def verify_timing(raw, seed=PUBLIC_SEED):
+    """Judge a ``run_timing`` result on its own: ``{"problem", "duration"}`` (see ``verify_planner``)."""
+    problem, duration, _ = _check_trajectory(raw, seed)
+    return {"problem": problem, "duration": duration}
+
+
+def verify_gentle(raw, seed=PUBLIC_SEED):
+    """Measure the peak absolute acceleration across all joints and time steps for an on-time trajectory."""
+    problem, duration, peak = _check_trajectory(raw, seed)
+    if problem is None and duration > DEADLINE:
+        return {"problem": f"trajectory exceeds the {DEADLINE} s deadline", "peak_acceleration": None}
+    return {"problem": problem, "peak_acceleration": peak}
 
 
 def score_timing(time_path, seed=PUBLIC_SEED):
@@ -250,26 +269,29 @@ CHALLENGES = (  # name, scoreboard label, unit, which scorer, which value, decim
     ("fewest-checks", "collision checks", "collision checks", "plan", "checks", 0),
     ("shortest-path", "path length [rad]", "rad", "plan", "length", 4),
     ("fastest-trajectory", "duration [s]", "s", "time", "duration", 4),
+    ("gentlest-trajectory", "peak accel [rad/s^2]", "rad/s^2", "gentle", "peak_acceleration", 4),
 )
 
 
 def score(entries, seeds=DEFAULT_SEEDS):
-    """Score a module with ``plan`` and ``time_path`` on every seed. Returns ``{challenge: result}``, where a result
+    """Score a module's planner and both timing entries on every seed. Returns ``{challenge: result}``, where a result
     is ``{"score", "per_seed", "problem"}``: the median over seeds, or ``None`` and the first problem found."""
     return score_runs(run_entry(entries, seeds), seeds)
 
 
 def run_entry(entries, seeds=DEFAULT_SEEDS):
-    """What a module's ``plan`` and ``time_path`` return on every seed, unjudged: plain lists, safe to send as JSON."""
+    """Collect the planner and both timings on each seed, unjudged, as plain lists for JSON."""
     return {"plan": [run_planner(entries.plan, s) for s in seeds],
-            "time": [run_timing(entries.time_path, s) for s in seeds]}
+            "time": [run_timing(entries.time_path, s) for s in seeds],
+            "gentle": [run_gentle(entries.gentle_time_path, s) for s in seeds]}
 
 
 def score_runs(runs, seeds=DEFAULT_SEEDS):
     """Judge ``run_entry``'s output: every path and trajectory is re-verified here, so the result depends only on
     what the entry returned, not on anything it did to this process (#94)."""
     runs = {"plan": [verify_planner(r, s) for r, s in zip(runs["plan"], seeds)],
-            "time": [verify_timing(r, s) for r, s in zip(runs["time"], seeds)]}
+            "time": [verify_timing(r, s) for r, s in zip(runs["time"], seeds)],
+            "gentle": [verify_gentle(r, s) for r, s in zip(runs["gentle"], seeds)]}
     return median_results(CHALLENGES, runs, seeds)
 
 

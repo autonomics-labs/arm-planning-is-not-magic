@@ -3,6 +3,7 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+- Add the `gentlest-trajectory` challenge to minimise peak joint acceleration within a 3.0 s deadline (#70).
 - **DOI:** Zenodo archives each release; the concept DOI 10.5281/zenodo.25690391 (always the latest) is in `CITATION.cff`, the README's badges and Cite section, and the paper.
 
 
