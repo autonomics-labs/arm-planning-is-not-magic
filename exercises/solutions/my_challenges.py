@@ -21,3 +21,10 @@ def plan(state_space, q_start, q_goal):
 def time_path(path, v_max, a_max):
     """TOPP-RA's default mode: one smooth curve within 0.01 rad of the path, no stops."""
     return ToppraTimeParameterizer(v_max, a_max, n_samples=400).compute(path)
+
+
+def gentle_time_path(path, v_max, a_max, deadline):
+    """Stretch the smooth timing by k to divide velocities by k and accelerations by k squared."""
+    t, q = time_path(path, v_max, a_max)
+    # Normalise first so the last time stamp lands exactly on the deadline.
+    return t / t[-1] * deadline, q

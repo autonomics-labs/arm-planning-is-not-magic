@@ -9,6 +9,8 @@
     - the chapters (00–10 and 12, plus chapter 11, the capstone and the appendices);
     - notebooks, demos and interactive widgets;
     - the auto-checked exercises (`python -m exercises check NN`), the challenges and the capstone.
+    - After chapter 10, compare [fastest and gentlest trajectory timing](../exercises/README.md#challenges-beat-par)
+      on the same path. How much peak acceleration can you save by using the full 3 seconds?
 - **The [instructor kit](../instructor/README.md):**
     - one private repository per student, with two commands;
     - feedback on every push, and a grader that runs at the deadline in a sandbox, with copy flags and per-class

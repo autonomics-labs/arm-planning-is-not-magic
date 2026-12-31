@@ -28,3 +28,12 @@ def time_path(path, v_max, a_max):
     0.01 rad of the path (see docs/08_toppra.md).
     """
     return ToppraTimeParameterizer(v_max, a_max, n_samples=400, mode="stop_at_waypoints").compute(path)
+
+
+def gentle_time_path(path, v_max, a_max, deadline):
+    """Return (t, q) by the deadline. Minimise the peak absolute acceleration over all joints.
+
+    The starter runs at full speed. How could you use the spare time to reduce acceleration
+    without moving a single waypoint?
+    """
+    return ToppraTimeParameterizer(v_max, a_max, n_samples=400).compute(path)
