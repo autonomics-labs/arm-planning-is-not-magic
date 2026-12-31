@@ -304,11 +304,16 @@ def check_site(site_dir: Path, expect_widgets: bool = False, axe: bool = True) -
                         and not msg.text.startswith("Failed to load resource")
                         and errors.append(f"console: {msg.text}"))
                 page.on("pageerror", lambda exc: errors.append(f"exception: {exc}"))
+                stub = REDIRECT in html.read_text(encoding="utf-8")
+                # A redirect stub's location.replace() supersedes its own load. When it runs before Chromium has
+                # finished that load, the stub's request is reported as net::ERR_ABORTED: the redirect working,
+                # not a failure (Pages runs 52894642696, 52896520516). Where the page lands is checked below.
+                stub_url = url + KEEP.split("#")[0]
                 page.on("requestfailed", lambda req: req.url.startswith(base)
+                        and not (stub and req.url == stub_url and req.failure == "net::ERR_ABORTED")
                         and errors.append(f"request failed ({req.failure}): {req.url}"))
                 page.on("response", lambda r: r.status >= 400 and r.url.startswith(base)
                         and errors.append(f"HTTP {r.status}: {r.url}"))
-                stub = REDIRECT in html.read_text(encoding="utf-8")
                 # A redirect is loaded with a query and an anchor, which an old link may carry: both must survive.
                 page.goto(url + (KEEP if stub else ""), wait_until="networkidle")
                 if stub:
